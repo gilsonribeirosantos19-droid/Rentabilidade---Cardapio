@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -8,6 +8,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl, parseQtdBR, fmtQtdBR } from '../lib/format'
 import { isoD } from '../lib/date'
+import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string }
@@ -144,13 +145,31 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   const isAtivo = inv?.status === 'ativo'
   const [counts, setCounts] = useState<Record<string, string>>({})
   const [orig, setOrig] = useState<Record<string, string>>({})
+  // salvamento automático da contagem (não mexe no estoque — isso só no "Encerrar")
+  const itemPorId = useRef<Record<string, InvItem>>({})
+  const auto = useAutoSalvarContagem(async (iid, vals) => {
+    const rows = Object.entries(vals)
+      .filter(([id, v]) => itemPorId.current[id] && (!String(v || '').trim() || parseQtdBR(v) != null))
+      .map(([id, v]) => { const it = itemPorId.current[id]; return { id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id || iid, insumo_id: it.insumo_id, qtd_contada: String(v || '').trim() ? parseQtdBR(v) : null } })
+    if (!rows.length) return
+    const { error } = await supabase.from('inventario_itens').upsert(rows, { onConflict: 'id' }); if (error) throw error
+  })
+  const stSalvo = textoStatus(auto.status)
   useEffect(() => {
     const c: Record<string, string> = {}
     // vem EM BRANCO: só mostra valor nos itens já contados (qtd_contada salva). Em branco = ainda não contado.
     // padrão BR no campo (2,125 / 1.550) — o campo lê vírgula=decimal e ponto=milhar (parseQtdBR)
     itens.forEach((it) => { c[it.id] = it.qtd_contada != null ? fmtQtdBR(Number(it.qtd_contada)) : '' })
-    setCounts(c); setOrig(c)
-  }, [itens])
+    itemPorId.current = Object.fromEntries(itens.map((it) => [it.id, it]))
+    setOrig(c)
+    // contagem que ficou só neste aparelho (ex.: caiu o login antes de gravar) volta pra tela e é gravada
+    const rec = itens.length && inv?.status === 'ativo' ? auto.recuperar(invId, c) : {}
+    const nRec = Object.keys(rec).length
+    setCounts(nRec ? { ...c, ...rec } : c)
+    if (nRec) showToast(`${nRec} contagem(ns) que não tinham sido salvas foram recuperadas deste aparelho.`, 'ok')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [itens, inv?.status])
+  const digitar = (id: string, v: string) => { setCounts((c) => ({ ...c, [id]: v })); if (isAtivo && canEdit) auto.marcar(invId, id, v) }
 
   const visItens = itens.filter((it) => insMap[it.insumo_id])
     .sort((a, b) => (insMap[a.insumo_id]?.nome || '').localeCompare(insMap[b.insumo_id]?.nome || '', 'pt-BR', { sensitivity: 'base' }))   // ordem alfabética por nome
@@ -211,7 +230,8 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
           <div style={{ fontWeight: 700, fontSize: 14 }}>{inv ? `${grupoMap[inv.grupo_id || ''] || 'Inventário'} · ${lojaMap[inv.loja_id || ''] || '—'}` : 'Inventário'}</div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>{inv ? `${TIPO_LABEL[inv.tipo || ''] || inv.tipo} · ${fmtD(inv.data_inicial)} a ${fmtD(inv.data_final)} · ${inv.status === 'ativo' ? 'Ativo' : 'Encerrado'}` : ''}</div>
         </div>
-        <button className="btn-sec" onClick={onBack}>← Voltar</button>
+        {isAtivo && canEdit && stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
+        <button className="btn-sec" onClick={() => { void auto.flush(); onBack() }}>← Voltar</button>
         {isAtivo && canEdit && <button className="btn-sec btn-del" disabled={cancelarMut.isPending} onClick={() => cancelarMut.mutate()}>{cancelarMut.isPending ? 'Cancelando…' : '✕ Cancelar inventário'}</button>}
         {isAtivo && canEdit && <button className="btn-pri" disabled={encMut.isPending} onClick={() => encMut.mutate()}>{encMut.isPending ? 'Encerrando…' : '✓ Encerrar e ajustar estoque'}</button>}
         {inv && !isAtivo && canEdit && <button className="btn-sec" disabled={reabrirMut.isPending} onClick={() => reabrirMut.mutate()}>↺ Reabrir</button>}
@@ -233,7 +253,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <td>{ins?.nome || it.insumo_id}</td>
                     <td style={{ color: '#94a3b8' }}>{un}</td>
                     <td className="r mono">{qtd(sys)}</td>
-                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title="Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco" style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => setCounts((c) => ({ ...c, [it.id]: e.target.value }))} onBlur={() => { const n = parseQtdBR(counts[it.id]); if (n != null) setCounts((c) => ({ ...c, [it.id]: fmtQtdBR(n) })) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
+                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title="Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco" style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQtdBR(counts[it.id]); if (n != null && fmtQtdBR(n) !== counts[it.id]) digitar(it.id, fmtQtdBR(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + qtd(dif)}</td>
                     <td className="r mono">{brl(it.custo_medio)}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + brl(vDif)}</td>
