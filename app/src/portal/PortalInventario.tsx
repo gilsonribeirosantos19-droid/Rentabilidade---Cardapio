@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useToastErr } from '../lib/toast'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { parseQtdBR, fmtQtdBR } from '../lib/format'
+import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 
 // Portal › Inventário — consulta inventários da loja e preenche a contagem.
 // Fiel ao loja.html: salvar só GRAVA a contagem (o estoque só ajusta ao FECHAR o inventário).
@@ -63,14 +64,35 @@ export function PortalInventario() {
   const [wide, setWide] = useState(false)
   const [fCat, setFCat] = useState(''); const [fBusca, setFBusca] = useState(''); const [fMostrar, setFMostrar] = useState<'todos' | 'sim' | 'nao'>('todos')
 
+  // salvamento automático: cada número digitado vai pro rascunho do aparelho e pro banco ~1 s depois
+  const insumoDe = useRef<Record<string, string>>({})
+  const auto = useAutoSalvarContagem(async (invId, vals) => {
+    const rows = Object.entries(vals)
+      .filter(([, v]) => !String(v || '').trim() || parseQtdBR(v) != null)   // texto inválido (vermelho) não vai pro banco
+      .map(([id, v]) => ({ id, inventario_id: invId, insumo_id: insumoDe.current[id], qtd_contada: String(v || '').trim() ? parseQtdBR(v) : null, tenant_id: tenantId }))
+    if (!rows.length) return
+    const { error } = await supabase.from('inventario_itens').upsert(rows, { onConflict: 'id' }); if (error) throw error
+  })
+  const stSalvo = textoStatus(auto.status)
+
   const abrir = async (i: Inv) => {
     const { data } = await supabase.from('inventario_itens').select('id,inventario_id,insumo_id,qtd_contada').eq('inventario_id', i.id)
     const its = (data ?? []) as InvItem[]
-    setLinhas(its.map((it) => { const ins = insMap[it.insumo_id]; return { id: it.id, insumo_id: it.insumo_id, codigo: fmtCod(ins?.codigo_interno), nome: ins?.nome || it.insumo_id, categoria: ins?.categoria || '', embalagem: embalagem(ins), unidade: unidade(ins), qtd: it.qtd_contada == null ? '' : fmtQtdBR(Number(it.qtd_contada)) } }))   // padrão BR no campo (String(2.125) seria lido como 2125)
+    insumoDe.current = Object.fromEntries(its.map((it) => [it.id, it.insumo_id]))
+    const ls = its.map((it) => { const ins = insMap[it.insumo_id]; return { id: it.id, insumo_id: it.insumo_id, codigo: fmtCod(ins?.codigo_interno), nome: ins?.nome || it.insumo_id, categoria: ins?.categoria || '', embalagem: embalagem(ins), unidade: unidade(ins), qtd: it.qtd_contada == null ? '' : fmtQtdBR(Number(it.qtd_contada)) } })   // padrão BR no campo (String(2.125) seria lido como 2125)
+    // contagem que ficou só no aparelho (ex.: caiu o login antes de salvar) volta pra tela e é gravada
+    const rec = i.contagem_concluida ? {} : auto.recuperar(i.id, Object.fromEntries(ls.map((l) => [l.id, l.qtd])))
+    const nRec = Object.keys(rec).length
+    setLinhas(nRec ? ls.map((l) => (l.id in rec ? { ...l, qtd: rec[l.id] } : l)) : ls)
+    if (nRec) showToast(`${nRec} contagem(ns) que não tinham sido salvas foram recuperadas deste aparelho.`)
     setFCat(''); setFBusca(''); setFMostrar('todos'); setWide(false); setInv(i)
   }
   const cats = useMemo(() => [...new Set(linhas.map((l) => l.categoria).filter(Boolean))].sort(), [linhas])
-  const setQtd = (id: string, v: string) => setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, qtd: v } : l)))
+  const setQtd = (id: string, v: string) => {
+    setLinhas((ls) => ls.map((l) => (l.id === id ? { ...l, qtd: v } : l)))
+    if (inv && !inv.contagem_concluida) auto.marcar(inv.id, id, v)
+  }
+  const fechar = () => { void auto.flush(); setInv(null) }
   const lancado = (l: Linha) => l.qtd !== '' && l.qtd != null
   // campo no padrão BR: vírgula = decimal, ponto = milhar ("1.550" = 1550 · "1,55" = 1,55)
   const num = (v: string) => parseQtdBR(v) ?? 0
@@ -152,13 +174,13 @@ export function PortalInventario() {
 
       {/* ===== modal preenchimento ===== */}
       {inv && (
-        <div className="p-ov" onClick={(e) => { if (e.target === e.currentTarget) setInv(null) }}>
+        <div className="p-ov" onClick={(e) => { if (e.target === e.currentTarget) fechar() }}>
           <div className={'p-modal' + (wide ? ' wide' : '')}>
             <div className="mh">
               <div><h2>{inv.numero ? `Nº ${inv.numero} — ` : ''}{inv.descricao || 'Inventário'}</h2><div className="info">{inv.data_inicial ? `Período: ${fmtData(inv.data_inicial)} a ${fmtData(inv.data_final)}` : ''}</div></div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button className="p-btn p-btn-sm" onClick={() => setWide((w) => !w)}>{wide ? '↙ Recolher' : '⤢ Expandir'}</button>
-                <button className="p-mx" onClick={() => setInv(null)}>✕</button>
+                <button className="p-mx" onClick={fechar}>✕</button>
               </div>
             </div>
             <div className="mb">
@@ -198,7 +220,8 @@ export function PortalInventario() {
                 <button className="p-btn" onClick={() => setInv(null)}>Fechar</button>
                 <button className="p-btn" disabled={reabrirMut.isPending} onClick={() => reabrirMut.mutate()}>{reabrirMut.isPending ? 'Reabrindo…' : '↺ Reabrir pra editar'}</button>
               </> : <>
-                <button className="p-btn" onClick={() => setInv(null)}>Fechar</button>
+                {stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
+                <button className="p-btn" onClick={fechar}>Fechar</button>
                 <button className="p-btn" disabled={salvarMut.isPending || total === 0} onClick={() => salvarMut.mutate()}>{salvarMut.isPending ? 'Salvando…' : 'Salvar'}</button>
                 <button className="p-btn p-btn-pri" disabled={concluirMut.isPending || total === 0} onClick={() => concluirMut.mutate()}>{concluirMut.isPending ? 'Concluindo…' : '✓ Concluir contagem'}</button>
               </>}
