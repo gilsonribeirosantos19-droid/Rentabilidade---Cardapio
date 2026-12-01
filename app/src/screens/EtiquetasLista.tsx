@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
@@ -35,10 +35,14 @@ export function EtiquetasLista({ lojaId }: { lojaId: string | null }) {
   const { tenantId } = useAuth()
   const { podeEditar } = usePerms()
   const canEdit = podeEditar('etiquetas/lista')
+  const canBaixa = podeEditar('etiquetas/baixa')
+  const qc = useQueryClient()
   const { toast, showToast } = useToastTipo(2600)
   const [busca, setBusca] = useState('')
   const [fGrupo, setFGrupo] = useState('')
-  const [fSit, setFSit] = useState('')
+  const [fSit, setFSit] = useState('uso')   // padrão: só as que ainda estão em uso (baixadas ficam no histórico)
+  const [sel, setSel] = useState<Set<string>>(new Set())
+  const [baixando, setBaixando] = useState(false)
   const [fModo, setFModo] = useState('')
   const [fResp, setFResp] = useState('')
   const [printData, setPrintData] = useState<PrintData>(null)
@@ -67,10 +71,34 @@ export function EtiquetasLista({ lojaId }: { lojaId: string | null }) {
       if (fGrupo && (r.grupo_snap || '') !== fGrupo) return false
       if (fModo && r.modo !== fModo) return false
       if (fResp && (r.responsavel_nome || '') !== fResp) return false
-      if (fSit && situacao(r).bucket !== fSit) return false
+      if (fSit === 'uso' ? r.status !== 'ativa' : fSit && situacao(r).bucket !== fSit) return false
       return true
     })
   }, [lista, busca, fGrupo, fModo, fResp, fSit, lojaId])
+
+  const vencidas = useMemo(() => rows.filter((r) => r.status === 'ativa' && situacao(r).bucket === 'vd'), [rows])
+  const selVencidas = useMemo(() => vencidas.filter((r) => sel.has(r.id)), [vencidas, sel])
+  const toggle = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const todasMarcadas = vencidas.length > 0 && vencidas.slice(0, 500).every((r) => sel.has(r.id))
+
+  // baixa das vencidas = "Descartada (vencido)": sai da lista, mas fica no histórico e nos Relatórios
+  async function baixarVencidas(alvo: Row[]) {
+    if (!alvo.length || baixando) return
+    if (!confirm(`Dar baixa em ${alvo.length} etiqueta(s) vencida(s)?
+
+Elas saem desta lista como "Descartada – vencido" e continuam no histórico e nos Relatórios.`)) return
+    setBaixando(true)
+    let ok = 0; const erros: string[] = []
+    for (let i = 0; i < alvo.length; i += 8) {
+      const lote = alvo.slice(i, i + 8)
+      const res = await Promise.all(lote.map((r) => supabase.rpc('baixar_etiqueta', { p_codigo: r.codigo, p_status: 'descartada', p_motivo: 'vencido' })))
+      res.forEach((x, k) => { if (x.error) erros.push(`${lote[k].codigo}: ${x.error.message}`); else ok++ })
+    }
+    setBaixando(false); setSel(new Set())
+    qc.invalidateQueries({ queryKey: ['etq-lista'] })
+    if (erros.length) showToast(`${ok} baixada(s). ${erros.length} com erro: ${erros[0]}`, 'err')
+    else showToast(`${ok} etiqueta(s) vencida(s) baixada(s) como descartadas.`, 'ok')
+  }
 
   async function reimprimir(r: Row) {
     try {
@@ -113,6 +141,7 @@ export function EtiquetasLista({ lojaId }: { lojaId: string | null }) {
           {respsDistintos.map((r) => <option key={r} value={r}>{r}</option>)}
         </select>
         <select className="etq-sel" value={fSit} onChange={(e) => setFSit(e.target.value)} style={{ minWidth: 160 }}>
+          <option value="uso">Em uso (ativas e vencidas)</option>
           <option value="">Todas situações</option>
           <option value="ok">OK</option>
           <option value="venc">Vence em breve</option>
@@ -123,16 +152,25 @@ export function EtiquetasLista({ lojaId }: { lojaId: string | null }) {
         </select>
       </div>
 
+      {canBaixa && vencidas.length > 0 && (
+        <div className="etq-bulk">
+          <span><b>{vencidas.length}</b> etiqueta(s) vencida(s) sem baixa{selVencidas.length ? <> · <b>{selVencidas.length}</b> marcada(s)</> : ''}</span>
+          {selVencidas.length > 0 && <button className="etq-btn" disabled={baixando} onClick={() => baixarVencidas(selVencidas)}>Dar baixa nas marcadas ({selVencidas.length})</button>}
+          <button className="etq-btn etq-btn-pri" disabled={baixando} onClick={() => baixarVencidas(vencidas)}>{baixando ? 'Dando baixa…' : `Dar baixa nas vencidas (${vencidas.length})`}</button>
+        </div>
+      )}
+
       <div className="etq-card">
         <table className="etq-tbl">
-          <thead><tr><th>Código</th><th>Produto</th><th>Grupo</th><th>Modo</th><th>Manipulação</th><th>Validade</th><th>Situação</th><th className="r">Ações</th></tr></thead>
+          <thead><tr>{canBaixa && <th style={{ width: 34 }}>{vencidas.length > 0 && <input type="checkbox" checked={todasMarcadas} onChange={() => setSel(todasMarcadas ? new Set() : new Set(vencidas.slice(0, 500).map((r) => r.id)))} title="Marcar todas as vencidas" aria-label="Marcar todas as vencidas" />}</th>}<th>Código</th><th>Produto</th><th>Grupo</th><th>Modo</th><th>Manipulação</th><th>Validade</th><th>Situação</th><th className="r">Ações</th></tr></thead>
           <tbody>
-            {isLoading ? <tr><td colSpan={8} className="etq-empty">Carregando…</td></tr>
-              : rows.length === 0 ? <tr><td colSpan={8} className="etq-empty">Nenhuma etiqueta encontrada.</td></tr>
+            {isLoading ? <tr><td colSpan={canBaixa ? 9 : 8} className="etq-empty">Carregando…</td></tr>
+              : rows.length === 0 ? <tr><td colSpan={canBaixa ? 9 : 8} className="etq-empty">{fSit === 'uso' ? 'Nenhuma etiqueta em uso. As baixadas estão em “Todas situações”.' : 'Nenhuma etiqueta encontrada.'}</td></tr>
               : rows.slice(0, 500).map((r) => {
                 const s = situacao(r)
                 return (
                   <tr key={r.id}>
+                    {canBaixa && <td>{r.status === 'ativa' && s.bucket === 'vd' && <input type="checkbox" checked={sel.has(r.id)} onChange={() => toggle(r.id)} aria-label={`Marcar ${r.codigo}`} />}</td>}
                     <td style={{ fontFamily: "'Roboto Condensed', monospace", fontWeight: 600 }}>{r.codigo}</td>
                     <td>{r.nome_snap}</td>
                     <td style={{ color: '#64748b', textTransform: 'lowercase' }}>{r.grupo_snap || '—'}</td>
@@ -147,7 +185,7 @@ export function EtiquetasLista({ lojaId }: { lojaId: string | null }) {
           </tbody>
         </table>
       </div>
-      <div className="etq-hint" style={{ marginTop: 10 }}>{rows.length} etiqueta(s){rows.length > 500 ? ' (mostrando as 500 mais recentes)' : ''}. A baixa é feita na aba “Baixa”.</div>
+      <div className="etq-hint" style={{ marginTop: 10 }}>{rows.length} etiqueta(s){rows.length > 500 ? ' (mostrando as 500 mais recentes)' : ''}. Baixadas (utilizadas/descartadas) continuam no histórico: escolha “Todas situações” para vê-las.</div>
 
       <EtqPrintArea data={printData} />
       {toast && <div className={'etq-toast ' + toast.tipo}>{toast.msg}</div>}

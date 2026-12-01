@@ -180,3 +180,7 @@
   .etq-plabel { page-break-after: always; background: #fff !important; }
   @page { size: 60mm 40mm; margin: 0; }
 }
+
+/* Lista: baixa em lote das vencidas */
+.etq-bulk { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 14px; background: #fff1f2; border: 1px solid #fecdd3; border-radius: 10px; font-size: 13px; color: #9f1239; }
+.etq-bulk span { flex: 1; min-width: 200px; }
