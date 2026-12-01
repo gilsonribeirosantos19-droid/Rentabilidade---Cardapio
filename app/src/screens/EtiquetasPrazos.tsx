@@ -45,13 +45,14 @@ export function EtiquetasPrazos() {
   const [busca, setBusca] = useState('')
   const [fGrupo, setFGrupo] = useState('')
   const [editing, setEditing] = useState<Form | null>(null)
+  const [verInativos, setVerInativos] = useState(false)
 
   const { data: grupos = [] } = useQuery({
     queryKey: ['etq-grupos', tenantId], enabled: !!tenantId,
     queryFn: () => fetchAll<Grupo>((f, t) => supabase.from('etiqueta_grupos').select('id,nome').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)),
   })
   const { data: itens = [], isLoading } = useQuery({
-    queryKey: ['etq-itens', tenantId], enabled: !!tenantId,
+    queryKey: ['etq-itens', tenantId, 'todos'], enabled: !!tenantId,   // chave própria: o Emitir cacheia só os ativos em ['etq-itens', tenantId]
     queryFn: () => fetchAll<Item>((f, t) => supabase.from('etiqueta_itens').select('*').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)),
   })
   const { data: prazos = [] } = useQuery({
@@ -77,9 +78,10 @@ export function EtiquetasPrazos() {
   const rows = useMemo(() => {
     const q = busca.trim().toLowerCase()
     return itens
-      .filter((it) => (!q || it.nome.toLowerCase().includes(q)) && (!fGrupo || it.grupo_id === fGrupo))
+      .filter((it) => (verInativos ? it.ativo === false : it.ativo !== false) && (!q || it.nome.toLowerCase().includes(q)) && (!fGrupo || it.grupo_id === fGrupo))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-  }, [itens, busca, fGrupo])
+  }, [itens, busca, fGrupo, verInativos])
+  const nInativos = useMemo(() => itens.filter((it) => it.ativo === false).length, [itens])
 
   const save = useMutation({
     mutationFn: async (form: Form) => {
@@ -134,9 +136,10 @@ export function EtiquetasPrazos() {
     onError: (e: Error) => showToast(e.message, 'err'),
   })
 
-  const del = useMutation({
-    mutationFn: async (id: string) => { const { error } = await supabase.from('etiqueta_itens').delete().eq('id', id); if (error) throw error },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['etq-itens'] }); qc.invalidateQueries({ queryKey: ['etq-prazos'] }); showToast('Produto removido.', 'ok') },
+  // nunca apaga: desativa (some do Emitir, prazos e histórico ficam) e dá para reativar
+  const setAtivo = useMutation({
+    mutationFn: async ({ id, ativo }: { id: string; ativo: boolean }) => { const { error } = await supabase.from('etiqueta_itens').update({ ativo }).eq('id', id).eq('tenant_id', tenantId); if (error) throw error; return ativo },
+    onSuccess: (ativo) => { qc.invalidateQueries({ queryKey: ['etq-itens'] }); showToast(ativo ? 'Produto reativado.' : 'Produto desativado. Para voltar, use “Ver desativados”.', 'ok') },
     onError: (e: Error) => showToast(e.message, 'err'),
   })
 
@@ -172,6 +175,7 @@ export function EtiquetasPrazos() {
         {canEdit
           ? <button className="etq-btn etq-btn-pri" onClick={() => setEditing({ nome: '', grupoNome: '', tipoVinc: 'nenhum', produtoId: '', marca: '', sif: '', alerg: '', prazos: emptyPrazos() })}>+ Novo produto</button>
           : <span className="etq-ro">👁 Somente leitura</span>}
+        {(nInativos > 0 || verInativos) && <button className="etq-btn" onClick={() => setVerInativos((v) => !v)}>{verInativos ? '← Voltar aos ativos' : `Ver desativados (${nInativos})`}</button>}
       </div>
 
       <div className="etq-card">
@@ -179,7 +183,7 @@ export function EtiquetasPrazos() {
           <thead><tr><th>Produto</th><th>Grupo</th><th>Prazos por modo</th><th className="r">Ações</th></tr></thead>
           <tbody>
             {isLoading ? <tr><td colSpan={4} className="etq-empty">Carregando…</td></tr>
-              : rows.length === 0 ? <tr><td colSpan={4} className="etq-empty">Nenhum produto. Clique em “+ Novo produto”.</td></tr>
+              : rows.length === 0 ? <tr><td colSpan={4} className="etq-empty">{verInativos ? 'Nenhum produto desativado.' : 'Nenhum produto. Clique em “+ Novo produto”.'}</td></tr>
               : rows.map((it) => {
                 const ps = prazosByItem[it.id] || []
                 return (
@@ -193,7 +197,9 @@ export function EtiquetasPrazos() {
                           <span key={p.id} className="etq-chip">{MODO_LABEL[p.modo] || p.modo} <b>{fmtPrazo(p.prazo_horas)}</b></span>
                         ))}
                     </td>
-                    <td className="r">{canEdit && <button className="etq-btn etq-btn-sm" onClick={(e) => { e.stopPropagation(); if (confirm(`Remover "${it.nome}"?`)) del.mutate(it.id) }}>Remover</button>}</td>
+                    <td className="r">{canEdit && (it.ativo === false
+                      ? <button className="etq-btn etq-btn-sm" onClick={(e) => { e.stopPropagation(); setAtivo.mutate({ id: it.id, ativo: true }) }}>Reativar</button>
+                      : <button className="etq-btn etq-btn-sm" onClick={(e) => { e.stopPropagation(); if (confirm(`Desativar "${it.nome}"? Ele some do Emitir, mas fica guardado e pode ser reativado.`)) setAtivo.mutate({ id: it.id, ativo: false }) }}>Desativar</button>)}</td>
                   </tr>
                 )
               })}
