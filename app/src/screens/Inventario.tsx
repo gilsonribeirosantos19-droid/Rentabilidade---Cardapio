@@ -11,7 +11,7 @@ import { isoD } from '../lib/date'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
 
-type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string }
+type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string; categoria?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
 type Inv = { id: string; loja_id?: string; grupo_id?: string; status?: string; tipo?: string; data_inicial?: string; data_final?: string; criado_em?: string; contagem_concluida?: boolean; concluida_em?: string | null; concluida_por?: string | null }
 type InvItem = { id: string; tenant_id?: string; inventario_id: string; insumo_id: string; qtd_sistema?: number; qtd_contada?: number | null; custo_medio?: number }
@@ -37,7 +37,7 @@ export function Inventario() {
   const [novoOpen, setNovoOpen] = useState(false); const [gruposOpen, setGruposOpen] = useState(false)
   const { toast, setToast, showToast } = useToastTipo(2800)
 
-  const { data: insumos = [] } = useQuery({ queryKey: ['inv-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida,unidade_compra,preco_compra,participa_cmv').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
+  const { data: insumos = [] } = useQuery({ queryKey: ['inv-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida,unidade_compra,preco_compra,participa_cmv,categoria').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   const { data: saldos = [] } = useQuery({ queryKey: ['inv-saldos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Saldo>((f, t) => supabase.from('saldo_estoque').select('*').eq('tenant_id', tenantId).order('insumo_id').order('id').range(f, t)) })
   const { data: invs = [], isLoading } = useQuery({ queryKey: ['inv-list', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Inv>((f, t) => supabase.from('inventarios').select('*').eq('tenant_id', tenantId).order('criado_em', { ascending: false }).order('id').range(f, t)) })
   // contador "X/Y contados" por inventário (itens com qtd_contada preenchida / total)
@@ -184,6 +184,20 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     return { it, sys, cnt, dif, vDif, contado }
   })
   const totalDif = rows.reduce((s, r) => s + r.vDif, 0)
+  // filtros da contagem (só na tela; o total do ajuste continua sendo o do inventário inteiro)
+  const [fCat, setFCat] = useState('')
+  const [fBusca, setFBusca] = useState('')
+  const [fMostrar, setFMostrar] = useState<'todos' | 'sim' | 'nao'>('todos')
+  const catDe = (insumoId: string) => (insMap[insumoId]?.categoria || '').trim() || 'Sem categoria'
+  const cats = useMemo(() => [...new Set(visItens.map((it) => catDe(it.insumo_id)))].sort((a, b) => a.localeCompare(b, 'pt-BR')), [visItens])   // eslint-disable-line react-hooks/exhaustive-deps
+  const rowsVis = rows.filter((r) => {
+    if (fCat && catDe(r.it.insumo_id) !== fCat) return false
+    const b = fBusca.trim().toLowerCase(); if (b && !(insMap[r.it.insumo_id]?.nome || '').toLowerCase().includes(b)) return false
+    if (fMostrar === 'sim' && !r.contado) return false
+    if (fMostrar === 'nao' && r.contado) return false
+    return true
+  })
+  const nContados = rows.filter((r) => r.contado).length
 
   const encMut = useMutation({
     mutationFn: async () => {
@@ -238,19 +252,32 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
         {!canEdit && <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
       </div>
 
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 10px' }}>
+        <select className="field" style={{ height: 34, minWidth: 190 }} value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Filtrar por categoria">
+          <option value="">Todas as categorias</option>
+          {cats.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+        <input className="field" style={{ height: 34, flex: 1, minWidth: 180, maxWidth: 320 }} placeholder="Buscar insumo…" value={fBusca} onChange={(e) => setFBusca(e.target.value)} />
+        <select className="field" style={{ height: 34 }} value={fMostrar} onChange={(e) => setFMostrar(e.target.value as 'todos' | 'sim' | 'nao')} aria-label="Mostrar">
+          <option value="todos">Todos</option><option value="nao">Não contados</option><option value="sim">Contados</option>
+        </select>
+        <span style={{ fontSize: 12.5, color: '#64748b', fontWeight: 600 }}>{nContados} de {rows.length} contados{rowsVis.length !== rows.length ? ` · mostrando ${rowsVis.length}` : ''}</span>
+      </div>
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Insumo</th><th>Un.</th><th className="r">Saldo sistema</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
-          <tfoot><tr><td colSpan={6} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste:</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
+          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r">Saldo sistema</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
+          <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro):</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
           <tbody>
-            {isLoading ? <tr><td colSpan={7} className="empty">Carregando…</td></tr>
-              : rows.length === 0 ? <tr><td colSpan={7} className="empty">Sem itens.</td></tr>
-              : rows.map(({ it, sys, cnt, dif, vDif, contado }) => {
+            {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>
+              : rows.length === 0 ? <tr><td colSpan={8} className="empty">Sem itens.</td></tr>
+              : rowsVis.length === 0 ? <tr><td colSpan={8} className="empty">Nenhum item para este filtro.</td></tr>
+              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado }) => {
                 const ins = insMap[it.insumo_id]; const un = ins?.unidade_medida || ins?.unidade_compra || '—'
                 const cls = dif == null ? '#cbd5e1' : dif > 0.001 ? '#16a34a' : dif < -0.001 ? '#e11d48' : '#94a3b8'; const sinal = (dif || 0) > 0 ? '+' : ''
                 return (
                   <tr key={it.id}>
                     <td>{ins?.nome || it.insumo_id}</td>
+                    <td style={{ color: '#64748b', fontSize: 12.5 }}>{catDe(it.insumo_id)}</td>
                     <td style={{ color: '#94a3b8' }}>{un}</td>
                     <td className="r mono">{qtd(sys)}</td>
                     <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title="Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco" style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQtdBR(counts[it.id]); if (n != null && fmtQtdBR(n) !== counts[it.id]) digitar(it.id, fmtQtdBR(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
