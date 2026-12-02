@@ -199,6 +199,39 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   })
   const nContados = rows.filter((r) => r.contado).length
 
+  // + Adicionar item (inventário ATIVO): entra com o saldo/custo da loja agora, igual aos itens criados no início
+  const [addOpen, setAddOpen] = useState(false)
+  const [addNome, setAddNome] = useState('')
+  const [addGrupo, setAddGrupo] = useState(true)
+  const [adding, setAdding] = useState(false)
+  const jaTem = useMemo(() => new Set(itens.map((it) => it.insumo_id)), [itens])
+  const addOpcoes = useMemo(() => Object.values(insMap).filter((i) => !jaTem.has(i.id)).map((i) => i.nome).sort((a, b) => a.localeCompare(b, 'pt-BR')), [insMap, jaTem])
+  async function adicionarItem() {
+    if (!inv || adding) return
+    const ins = Object.values(insMap).find((i) => i.nome === addNome && !jaTem.has(i.id))
+    if (!ins) { showToast('Escolha um insumo da lista.', 'err'); return }
+    setAdding(true)
+    try {
+      const { data: sal } = await supabase.from('saldo_estoque').select('quantidade,custo_medio').eq('tenant_id', tenantId).eq('loja_id', inv.loja_id).eq('insumo_id', ins.id).limit(1)
+      const s = (sal?.[0] || {}) as { quantidade?: number; custo_medio?: number }
+      const { error } = await supabase.from('inventario_itens').insert({ tenant_id: tenantId, inventario_id: invId, insumo_id: ins.id, qtd_sistema: s.quantidade || 0, qtd_contada: null, custo_medio: s.custo_medio || 0 })
+      if (error) throw error
+      let noGrupo = ''
+      if (addGrupo && inv.grupo_id) {
+        const { data: g } = await supabase.from('grupos_inventario_itens').select('insumo_id,ordem').eq('grupo_id', inv.grupo_id)
+        const lista = (g ?? []) as { insumo_id: string; ordem?: number | null }[]
+        if (!lista.some((x) => x.insumo_id === ins.id)) {
+          const ordem = lista.reduce((m, x) => Math.max(m, Number(x.ordem) || 0), 0) + 1
+          const { error: eg } = await supabase.from('grupos_inventario_itens').insert({ tenant_id: tenantId, grupo_id: inv.grupo_id, insumo_id: ins.id, ordem })
+          noGrupo = eg ? ' (não consegui incluir no grupo: ' + eg.message + ')' : ' e no grupo (vem nos próximos inventários)'
+        }
+      }
+      qc.invalidateQueries({ queryKey: ['inv-itens', invId] }); qc.invalidateQueries({ queryKey: ['inv-grupos'] })
+      showToast(`${ins.nome} adicionado ao inventário${noGrupo}.`, 'ok')
+      setAddNome('')
+    } catch (e) { showToast('Erro: ' + (e as Error).message, 'err') } finally { setAdding(false) }
+  }
+
   const encMut = useMutation({
     mutationFn: async () => {
       if (!inv) return
@@ -246,12 +279,28 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
         </div>
         {isAtivo && canEdit && stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
         <button className="btn-sec" onClick={() => { void auto.flush(); onBack() }}>← Voltar</button>
+        {isAtivo && canEdit && <button className="btn-sec" onClick={() => { setAddNome(''); setAddOpen(true) }}>+ Adicionar item</button>}
         {isAtivo && canEdit && <button className="btn-sec btn-del" disabled={cancelarMut.isPending} onClick={() => cancelarMut.mutate()}>{cancelarMut.isPending ? 'Cancelando…' : '✕ Cancelar inventário'}</button>}
         {isAtivo && canEdit && <button className="btn-pri" disabled={encMut.isPending} onClick={() => encMut.mutate()}>{encMut.isPending ? 'Encerrando…' : '✓ Encerrar e ajustar estoque'}</button>}
         {inv && !isAtivo && canEdit && <button className="btn-sec" disabled={reabrirMut.isPending} onClick={() => reabrirMut.mutate()}>↺ Reabrir</button>}
         {!canEdit && <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
       </div>
 
+      {addOpen && (
+        <div className="ov" onClick={() => setAddOpen(false)}>
+          <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
+            <h2>Adicionar item ao inventário</h2>
+            <div className="fg"><label>Insumo</label><SearchSelect value={addNome} options={addOpcoes} placeholder="Buscar insumo…" onChange={(nm) => setAddNome(nm)} /></div>
+            {inv?.grupo_id && <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, margin: '4px 0 0', cursor: 'pointer' }}><input type="checkbox" checked={addGrupo} onChange={(e) => setAddGrupo(e.target.checked)} /> Incluir também no grupo “{grupoMap[inv.grupo_id] || 'do inventário'}” (aparece nos próximos inventários)</label>}
+            <p style={{ fontSize: 12, color: '#64748b', margin: '10px 0 0' }}>Entra com o saldo e o custo médio atuais da loja, pronto para digitar a contagem. Você pode adicionar vários, um de cada vez.</p>
+            <div className="modal-foot" style={{ marginTop: 16 }}>
+              <button className="btn-sec" onClick={() => setAddOpen(false)}>Fechar</button>
+              <div style={{ flex: 1 }} />
+              <button className="btn-pri" disabled={adding || !addNome} onClick={adicionarItem}>{adding ? 'Adicionando…' : 'Adicionar'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', margin: '0 0 10px' }}>
         <select className="field" style={{ height: 34, minWidth: 190 }} value={fCat} onChange={(e) => setFCat(e.target.value)} aria-label="Filtrar por categoria">
           <option value="">Todas as categorias</option>
