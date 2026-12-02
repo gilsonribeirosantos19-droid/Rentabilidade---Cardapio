@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlCur as brl } from '../lib/format'
 import { NumInput } from '../components/NumInput'
+import { parseQtdBR } from '../lib/format'
+import { enviarFotoFicha } from '../lib/fichaOperacional'
 
 type Ins = { id: string; nome?: string; categoria?: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }
 type Prod = { id: string; nome?: string; grupo?: string; categoria?: string; preco_venda?: number | null }
@@ -12,6 +14,7 @@ type FichaIn = {
   id?: string; nome?: string; categoria?: string; produto_id?: string | null; insumo_vinculado_id?: string | null
   rendimento_porcoes?: number; preco_venda?: number | null; preco_delivery?: number | null; status?: string
   rendimento_receita_g?: number | null; modo_preparo?: string | null; observacoes?: string | null
+  foto_url?: string | null; peso_aprox_g?: number | null
   itens_ficha?: { insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number }[]
 }
 
@@ -63,7 +66,15 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
   const [rendUnid, setRendUnid] = useState('kg')
   const [preparo, setPreparo] = useState(ficha?.modo_preparo || '')
   const [obs, setObs] = useState(ficha?.observacoes || '')
-  const [aba, setAba] = useState<'preparo' | 'obs'>('preparo')
+  const [aba, setAba] = useState<'preparo' | 'obs' | 'cozinha'>('preparo')
+  // ficha operacional (cozinha): foto do prato + peso aproximado do prato pronto
+  const [fotoUrl, setFotoUrl] = useState<string | null>(ficha?.foto_url || null)
+  const [fotoArq, setFotoArq] = useState<File | null>(null)
+  const [fotoPrev, setFotoPrev] = useState<string | null>(null)
+  const [pesoTxt, setPesoTxt] = useState(ficha?.peso_aprox_g ? String(ficha.peso_aprox_g).replace('.', ',') : '')
+  const fotoInput = useRef<HTMLInputElement>(null)
+  const salvaId = useRef<string | undefined>(ficha?.id)
+  useEffect(() => { if (!fotoArq) { setFotoPrev(null); return } const u = URL.createObjectURL(fotoArq); setFotoPrev(u); return () => URL.revokeObjectURL(u) }, [fotoArq])
   const [erro, setErro] = useState('')
   const [itens, setItens] = useState<ItemRow[]>(() =>
     (ficha?.itens_ficha || []).filter((it) => it.insumo_id || it.produto_id).map((it) => {
@@ -170,7 +181,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
         insumo_vinculado_id: vincId || null, rendimento_receita_g: rendReceitaG,
         modo_preparo: preparo.trim() || null, observacoes: obs.trim() || null,
       }
-      let fid = ficha?.id
+      let fid = salvaId.current   // se um 2º passo falhar (ex.: foto), o novo "Salvar" atualiza a mesma ficha em vez de criar outra
       if (fid) {
         const r1 = await supabase.from('fichas_tecnicas').update({ ...payload, atualizado_em: new Date().toISOString() }).eq('id', fid)
         if (r1.error) throw r1.error
@@ -178,6 +189,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
         const r2 = await supabase.from('fichas_tecnicas').insert({ ...payload, tenant_id: tenantId }).select('id').single()
         if (r2.error) throw r2.error
         fid = (r2.data as { id: string }).id
+        salvaId.current = fid
       }
       const rows = itens.filter((r) => (r.insumo_id || r.produto_id) && Number(r.qtd) > 0).map((r, i) => {
         if (r.produto_id) return { insumo_id: null as string | null, produto_id: r.produto_id as string | null, quantidade_g: Number(r.qtd), ordem: i }   // meia porção: guarda o multiplicador
@@ -202,6 +214,15 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
         const totRef = rows.reduce((a, r) => { const ins = r.insumo_id ? insMap[r.insumo_id] : undefined; return a + (ins ? custoIng(ins, r.quantidade_g) : 0) }, 0)
         const custoKgRef = totRef / (rendReceitaG / 1000)
         if (custoKgRef > 0) await supabase.from('insumos').update({ preco_compra: Number(custoKgRef.toFixed(4)) }).eq('id', vincId).eq('tenant_id', tenantId)
+      }
+      // ficha operacional: foto + peso (colunas novas). Vai separado: se o SQL ainda não rodou, a ficha salva normal.
+      const pesoG = pesoTxt.trim() ? parseQtdBR(pesoTxt) : null
+      const mudouOp = !!fotoArq || fotoUrl !== (ficha?.foto_url || null) || (pesoG ?? null) !== (ficha?.peso_aprox_g ?? null)
+      if (fid && mudouOp) {
+        let url = fotoUrl
+        try { if (fotoArq && tenantId) url = await enviarFotoFicha(tenantId, fid, fotoArq) } catch (e) { qc.invalidateQueries({ queryKey: ['fichas'] }); throw new Error('A ficha foi salva, mas a foto não: ' + (e as Error).message) }
+        const r4 = await supabase.from('fichas_tecnicas').update({ foto_url: url, peso_aprox_g: pesoG }).eq('id', fid)
+        if (r4.error) { qc.invalidateQueries({ queryKey: ['fichas'] }); throw new Error(/column|schema cache/i.test(r4.error.message) ? 'A ficha foi salva. Para guardar a foto e o peso, rode antes o SQL ficha_operacional.sql.' : 'A ficha foi salva, mas a foto/peso não: ' + r4.error.message) }
       }
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['fichas'] }); qc.invalidateQueries({ queryKey: ['insumos'] }); qc.invalidateQueries({ queryKey: ['saldos'] }); onSaved() },
@@ -337,13 +358,33 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
           <div className="fm-tabs">
             <button className={'fm-tab' + (aba === 'preparo' ? ' on' : '')} onClick={() => setAba('preparo')}>Modo de Preparo</button>
             <button className={'fm-tab' + (aba === 'obs' ? ' on' : '')} onClick={() => setAba('obs')}>Observações</button>
+            <button className={'fm-tab' + (aba === 'cozinha' ? ' on' : '')} onClick={() => setAba('cozinha')}>Foto e peso (cozinha)</button>
           </div>
+          {aba === 'cozinha' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 220px) minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+              <div>
+                <div onClick={() => fotoInput.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fotoInput.current?.click() } }}
+                  style={{ aspectRatio: '4 / 3', borderRadius: 10, border: (fotoPrev || fotoUrl) ? '1px solid #cbd5e1' : '2px dashed #cbd5e1', background: '#f8fafc', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', cursor: 'pointer', color: '#64748b', fontSize: 12.5, textAlign: 'center' }}>
+                  {(fotoPrev || fotoUrl) ? <img src={fotoPrev || fotoUrl || ''} alt="Foto do prato" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span>📷<br />Clique para escolher a foto do prato</span>}
+                </div>
+                <input ref={fotoInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) setFotoArq(f); e.target.value = '' }} />
+                {(fotoPrev || fotoUrl) && <button type="button" onClick={() => { setFotoArq(null); setFotoUrl(null) }} style={{ marginTop: 6, background: 'none', border: 'none', color: '#e11d48', cursor: 'pointer', fontSize: 12.5, padding: 0 }}>Remover foto</button>}
+              </div>
+              <div style={{ display: 'grid', gap: 8 }}>
+                <label style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Peso aproximado do prato pronto (g)
+                  <input className="fm-ta" style={{ minHeight: 0, height: 38, marginTop: 4, maxWidth: 180 }} inputMode="decimal" placeholder="ex.: 380" value={pesoTxt} onChange={(e) => setPesoTxt(e.target.value)} />
+                </label>
+                <p style={{ fontSize: 12, color: '#64748b', margin: 0, lineHeight: 1.45 }}>Saem na <b>ficha operacional</b> da cozinha (botão “Ficha operacional” na lista). A foto é reduzida automaticamente antes de enviar. Itens como óleo, gás e embalagem podem ser escondidos dessa ficha no cadastro do insumo.</p>
+              </div>
+            </div>
+          ) : (
           <div className="fm-ta-wrap">
             {aba === 'preparo'
               ? <textarea className="fm-ta" maxLength={2000} value={preparo} onChange={(e) => setPreparo(e.target.value)} placeholder="Descreva o processo de preparo..." />
               : <textarea className="fm-ta" maxLength={2000} value={obs} onChange={(e) => setObs(e.target.value)} placeholder="Observações..." />}
             <span className="fm-ta-count">{(aba === 'preparo' ? preparo : obs).length} / 2000</span>
           </div>
+          )}
         </div>
       </div>
     </div>
