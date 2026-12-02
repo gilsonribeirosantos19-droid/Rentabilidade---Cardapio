@@ -190,6 +190,6 @@ select n.nome as prato_planilha,
        string_agg(f.nome || ' [' || coalesce(f.status, '') || ']', ' · ') as fichas_encontradas,
        bool_or(f.preparo_atual <> '') as aiko_ja_tem_preparo
 from norm n
-left join fichas f on f.chave = trim(n.chave)
+left join fichas f on trim(f.chave) = trim(n.chave)
 group by n.nome, n.tem_preparo
 order by (count(f.id) = 0) desc, n.nome;
