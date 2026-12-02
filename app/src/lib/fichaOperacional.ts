@@ -110,8 +110,16 @@ function bloco(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<st
   </section>`
 }
 
+/** "meia porção": ficha que só aponta para outro prato (ex.: "1/2 213 - Joy Cali Veg" = 0,5 do Joy). Não vai para a cozinha. */
+export function ehMeiaPorcao(f: OpFicha): boolean {
+  const its = (f.itens_ficha || []).filter((it) => it.insumo_id || it.produto_id)
+  if (/^\s*(1\/2|meia)\b/i.test(f.nome || '')) return true
+  return its.length > 0 && its.every((it) => it.produto_id && !it.insumo_id) && its.reduce((s, it) => s + (Number(it.quantidade_g) || 0), 0) < 1
+}
+
 export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantId: string; insMap: Record<string, OpInsumo>; prodNome: Record<string, string> }, o: OpOpcoes) {
-  if (!fichas.length) { alert('Nenhuma ficha para imprimir.'); return }
+  fichas = fichas.filter((f) => !ehMeiaPorcao(f))
+  if (!fichas.length) { alert('Nenhuma ficha para imprimir (fichas de meia porção não saem na ficha operacional).'); return }
   const w = window.open('', '_blank', 'width=980,height=800')   // abre já no clique (bloqueador de pop-up)
   if (!w) { alert('Permita pop-ups para imprimir as fichas.'); return }
   w.document.write('<p style="font:14px Arial;padding:20px">Montando as fichas…</p>')

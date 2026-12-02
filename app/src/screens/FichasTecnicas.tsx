@@ -7,7 +7,7 @@ import { useLoja } from '../lib/loja'
 import { custoDoInsumo } from '../lib/cost'
 import { FichaModal } from './FichaModal'
 import { brlCur as brl } from '../lib/format'
-import { imprimirFichaOperacional, type OpOpcoes } from '../lib/fichaOperacional'
+import { imprimirFichaOperacional, ehMeiaPorcao, type OpOpcoes } from '../lib/fichaOperacional'
 import './fichas.css'
 
 type Item = { id?: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number; ordem?: number }
@@ -364,13 +364,15 @@ function OpModal({ fichas, onClose, onPrint }: { fichas: Ficha[]; onClose: () =>
   const [o, setO] = useState<OpOpcoes>(() => { try { return { porFolha: 2, preparo: true, foto: true, peso: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { porFolha: 2, preparo: true, foto: true, peso: true } } })
   const set = (p: Partial<OpOpcoes>) => setO((x) => ({ ...x, ...p }))
   const ir = () => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* sem storage */ } onPrint(o) }
-  const semFoto = fichas.filter((f) => !f.foto_url).length, semPrep = fichas.filter((f) => !(f.modo_preparo || '').trim()).length
+  const nMeia = fichas.filter((f) => ehMeiaPorcao(f)).length
+  const vale = fichas.filter((f) => !ehMeiaPorcao(f))
+  const semFoto = vale.filter((f) => !f.foto_url).length, semPrep = vale.filter((f) => !(f.modo_preparo || '').trim()).length
   const chk = { display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' } as const
   return (
     <div className="dp-overlay" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, padding: '20px 22px', width: 'min(440px, calc(100vw - 32px))', margin: 'auto', alignSelf: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.25)' }}>
         <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>🍳 Ficha operacional (cozinha)</h2>
-        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#64748b' }}>{fichas.length} ficha(s) · sem custo e sem preço · vermelho e preto</p>
+        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#64748b' }}>{vale.length} ficha(s) · sem custo e sem preço{nMeia ? ` · ${nMeia} de meia porção ficam de fora` : ''}</p>
         <div style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             {([2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 10px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>{n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
