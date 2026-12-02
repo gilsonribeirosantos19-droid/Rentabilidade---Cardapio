@@ -143,7 +143,7 @@ export async function enviarFotoFicha(tenantId: string, fichaId: string, file: F
   c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
   const blob = await new Promise<Blob>((ok, erro) => c.toBlob((b) => (b ? ok(b) : erro(new Error('Falha ao preparar a foto.'))), 'image/jpeg', 0.82))
   const path = `${tenantId}/${fichaId}-${Date.now()}.jpg`
-  const { error } = await supabase.storage.from('fichas-fotos').upload(path, blob, { contentType: 'image/jpeg', upsert: false }   // nome único (data/hora): não precisa substituir)
+  const { error } = await supabase.storage.from('fichas-fotos').upload(path, blob, { contentType: 'image/jpeg', upsert: false /* nome único (data/hora): não precisa substituir */ })
   if (error) throw new Error(/bucket|not found/i.test(error.message) ? 'A pasta de fotos ainda não existe: rode o SQL ficha_operacional.sql.' : /row-level|policy/i.test(error.message) ? 'sem permissão na pasta de fotos — rode o SQL ficha_operacional_fotos_permissao.sql.' : error.message)
   return supabase.storage.from('fichas-fotos').getPublicUrl(path).data.publicUrl
 }
