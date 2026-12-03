@@ -33,8 +33,22 @@ export function applyFormato() {
   const [w, h] = f.split('x')
   let st = document.getElementById('etq-fmt') as HTMLStyleElement | null
   if (!st) { st = document.createElement('style'); st.id = 'etq-fmt'; document.head.appendChild(st) }
-  st.textContent = `@media print{@page{size:${w}mm ${h}mm;margin:0}}#etq-print .etq-plabel{width:${w}mm;height:${h}mm}`
+  const aj = getAjuste()
+  const mov = aj.x || aj.y || aj.escala !== 100
+    ? `transform:translate(${aj.x}mm,${aj.y}mm) scale(${aj.escala / 100});transform-origin:top left;` : ''
+  st.textContent = `@media print{@page{size:${w}mm ${h}mm;margin:0}}#etq-print .etq-plabel{width:${w}mm;height:${h}mm;${mov}}`
 }
+
+// ajuste fino da impressão (por dispositivo): move o conteúdo (mm) e muda o tamanho (%) — p/ impressora que corta/desloca
+export type EtqAjuste = { x: number; y: number; escala: number }
+export function getAjuste(): EtqAjuste {
+  try {
+    const v = JSON.parse(localStorage.getItem('etq_ajuste') || '{}')
+    const n = (k: string, d: number, lo: number, hi: number) => { const x = Number(v?.[k]); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d }
+    return { x: n('x', 0, -10, 10), y: n('y', 0, -10, 10), escala: n('escala', 100, 70, 120) }
+  } catch { return { x: 0, y: 0, escala: 100 } }
+}
+export function setAjuste(a: EtqAjuste) { try { localStorage.setItem('etq_ajuste', JSON.stringify(a)) } catch { /* ignore */ } applyFormato() }
 
 // área de impressão (só aparece no print, via CSS) — rótulo 60x60
 export function EtqPrintArea({ data }: { data: PrintData }) {
