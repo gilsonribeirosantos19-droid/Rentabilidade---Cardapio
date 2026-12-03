@@ -4,7 +4,7 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useToastTipo } from '../lib/toast'
-import { buildQrItems, EtqPrintArea, applyFormato, type EtqForLabel, type PrintData } from './etqLabel'
+import { buildQrItems, EtqPrintArea, applyFormato, getAjuste, setAjuste, type EtqAjuste, type EtqForLabel, type PrintData } from './etqLabel'
 import './etiquetas.css'
 
 type Operador = { id: string; nome: string; loja_id?: string | null; ativo?: boolean; bloqueado_ate?: string | null }
@@ -224,6 +224,9 @@ function Formato() {
   const [fmt, setFmt] = useState(getFmt())
   const [printData, setPrintData] = useState<PrintData>(null)
   const sel = (v: string) => { setFmt(v); try { localStorage.setItem('etq_formato', v) } catch { /* ignore */ } ; applyFormato() }
+  const [aj, setAj] = useState<EtqAjuste>(getAjuste())
+  const muda = (p: Partial<EtqAjuste>) => { const n = { ...aj, ...p }; n.x = Math.round(n.x * 10) / 10; n.y = Math.round(n.y * 10) / 10; setAj(n); setAjuste(n) }
+  const fmtMm = (v: number) => (v > 0 ? '+' : '') + v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' mm'
 
   async function testar() {
     const sample: EtqForLabel = {
@@ -246,6 +249,23 @@ function Formato() {
             <div className="nm">{f.nm}</div><div className="sz">{f.sz}</div>
           </div>
         ))}
+      </div>
+      <div className="etq-ajuste">
+        <div className="tt">Ajuste fino da impressão <span>(só neste computador)</span></div>
+        <div className="ln"><span className="lb">Mover para os lados</span>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ x: aj.x - 0.5 })} title="Mover para a esquerda">◀ Esquerda</button>
+          <b>{fmtMm(aj.x)}</b>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ x: aj.x + 0.5 })} title="Mover para a direita">Direita ▶</button></div>
+        <div className="ln"><span className="lb">Mover para cima/baixo</span>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ y: aj.y - 0.5 })}>▲ Cima</button>
+          <b>{fmtMm(aj.y)}</b>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ y: aj.y + 0.5 })}>Baixo ▼</button></div>
+        <div className="ln"><span className="lb">Tamanho do conteúdo</span>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ escala: Math.max(70, aj.escala - 2) })}>− Menor</button>
+          <b>{aj.escala}%</b>
+          <button className="etq-btn etq-btn-sm" onClick={() => muda({ escala: Math.min(120, aj.escala + 2) })}>Maior +</button></div>
+        <div className="etq-hint">Saiu cortado na <b>esquerda</b>? Clique em <b>Direita ▶</b> (1 clique = 0,5 mm) e teste de novo. Cortado <b>embaixo</b>? Use <b>▲ Cima</b> ou <b>− Menor</b>.
+          {(aj.x || aj.y || aj.escala !== 100) ? <> <button className="etq-btn etq-btn-sm" style={{ marginLeft: 6 }} onClick={() => muda({ x: 0, y: 0, escala: 100 })}>Zerar ajuste</button></> : null}</div>
       </div>
       <button className="etq-btn etq-btn-pri" style={{ marginTop: 16 }} onClick={testar}>🖨 Testar impressão</button>
       <div className="etq-hint" style={{ marginTop: 10 }}>No diálogo do Chrome use <b>Margens: Nenhuma</b> pra sair 1 etiqueta por página.</div>
