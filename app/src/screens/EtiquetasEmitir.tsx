@@ -26,7 +26,6 @@ const MODO_LABEL: Record<string, string> = {
   quente: 'Quente', descongelado: 'Descongelado', aberto: 'Aberto',
 }
 const fmtPrazo = (h: number) => { const d = Math.floor(h / 24), r = h % 24; return [d ? `${d}d` : '', r ? `${r}h` : ''].filter(Boolean).join(' ') || '0h' }
-// cor fixa por modo (aba do cartão e faixa da etiqueta)
 const MODO_COR: Record<string, string> = { resfriado: '#1d4ed8', congelado: '#4338ca', ambiente: '#b45309', descongelado: '#0f766e', quente: '#b91c1c', aberto: '#475569' }
 const fmtCurto = (d: Date) => d.toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
 const fmtDT = (iso?: string | null) => iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).replace(',', ' -') : '—'
@@ -56,17 +55,6 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
   // operadores ativos também servem de responsáveis (evita recadastrar as mesmas pessoas)
   const { data: operadores = [] } = useQuery({ queryKey: ['etq-ops', tenantId, 'ativos'], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; nome: string; loja_id?: string | null }>((f, t) => supabase.from('operadores').select('id,nome,loja_id').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
 
-  // "Recentes": produtos emitidos por último nesta loja (mais recente primeiro)
-  const { data: recentes = [] } = useQuery({
-    queryKey: ['etq-recentes', tenantId, lojaId], enabled: !!tenantId && !!lojaId,
-    queryFn: async () => {
-      const { data } = await supabase.from('etiquetas').select('item_id').eq('tenant_id', tenantId).eq('loja_id', lojaId).not('item_id', 'is', null).order('created_at', { ascending: false }).limit(400)
-      const ids: string[] = []
-      for (const r of (data ?? []) as { item_id: string }[]) if (!ids.includes(r.item_id)) ids.push(r.item_id)
-      return ids.slice(0, 40)
-    },
-  })
-
   const grupoById = useMemo(() => Object.fromEntries(grupos.map((g) => [g.id, g.nome])) as Record<string, string>, [grupos])
   const prazosByItem = useMemo(() => { const m: Record<string, Prazo[]> = {}; prazos.forEach((p) => { (m[p.item_id] ||= []).push(p) }); return m }, [prazos])
   const modosDistintos = useMemo(() => [...new Set(prazos.map((p) => p.modo))].sort(), [prazos])
@@ -77,18 +65,11 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
     return [...set].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'))
   }, [operadores, resps, lojaId])
 
-  // filtro de grupo: '' = Todos · '__rec' = Recentes (padrão quando a loja já emitiu algo)
-  const [grupoTocado, setGrupoTocado] = useState(false)
-  const grupoEf = !grupoTocado && !fGrupo && recentes.length ? '__rec' : fGrupo
   const rows = useMemo(() => {
     const q = busca.trim().toLowerCase()
-    const ok = (it: Item) => (!q || it.nome.toLowerCase().includes(q)) && (!fModo || (prazosByItem[it.id] || []).some((p) => p.modo === fModo))
-    if (grupoEf === '__rec' && !q) { const byId = Object.fromEntries(itens.map((i) => [i.id, i])); return recentes.map((id) => byId[id]).filter((it): it is Item => !!it && ok(it)) }
-    return itens.filter((it) => ok(it) && (!grupoEf || grupoEf === '__rec' || it.grupo_id === grupoEf))
-  }, [itens, busca, grupoEf, fModo, prazosByItem, recentes])
-  const escolherGrupo = (g: string) => { setGrupoTocado(true); setFGrupo(g) }
-  const contaGrupo = useMemo(() => { const m: Record<string, number> = {}; itens.forEach((i) => { if (i.grupo_id) m[i.grupo_id] = (m[i.grupo_id] || 0) + 1 }); return m }, [itens])
-
+    return itens.filter((it) => (!q || it.nome.toLowerCase().includes(q)) && (!fGrupo || it.grupo_id === fGrupo)
+      && (!fModo || (prazosByItem[it.id] || []).some((p) => p.modo === fModo)))
+  }, [itens, busca, fGrupo, fModo, prazosByItem])
 
   // PIN por loja (Configurações › Operadores): ligado = emite só com operador + PIN
   const exigePin = !!(lojasFull.find((l) => l.id === lojaId) as { etq_exige_pin?: boolean } | undefined)?.etq_exige_pin
@@ -159,20 +140,17 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
     <div className="etq-screen">
       <div className="etq-head">
         <h1>Emitir etiqueta</h1>
-        <span className="sub">Toque no modo para imprimir na hora (1 etiqueta) · ⋯ abre a etiqueta para escolher quantidade, peso, lote…</span>
+        <span className="sub">Clique em Imprimir no modo desejado (rápido) ou no produto para mais opções</span>
       </div>
 
-      <div className="etq-alay">
-      <div className="etq-amain">
       <div className="etq-toolbar">
         <div className="etq-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
           <input placeholder="Buscar produto..." value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
-        <select className="etq-sel" value={grupoEf} onChange={(e) => escolherGrupo(e.target.value)} title="Filtrar por grupo">
-          {recentes.length > 0 && <option value="__rec">★ Mais usados</option>}
-          <option value="">Todos os grupos ({itens.length})</option>
-          {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome} ({contaGrupo[g.id] || 0})</option>)}
+        <select className="etq-sel" value={fGrupo} onChange={(e) => setFGrupo(e.target.value)}>
+          <option value="">Todos os grupos</option>
+          {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
         </select>
         <select className="etq-sel" value={fModo} onChange={(e) => setFModo(e.target.value)}>
           <option value="">Todos os estados</option>
@@ -190,35 +168,29 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
         {canEmit && <button className="etq-btn" onClick={() => { if (!lojaId) { showToast('Selecione uma loja no topo para emitir a etiqueta avulsa.', 'err'); return } setAvulsa(true) }} title="Etiqueta de um item que não está no cadastro">+ Etiqueta avulsa</button>}
       </div>
 
-      <div className="etq-legenda">
-        {modosDistintos.map((m) => <span key={m}><i style={{ background: MODO_COR[m] || '#14315f' }} />{MODO_LABEL[m] || m}</span>)}
-      </div>
-
       {isLoading ? <div className="etq-empty">Carregando…</div>
         : rows.length === 0 ? <div className="etq-empty">Nenhum produto. Cadastre em “Prazos por produto”.</div>
-        : <div className="etq-agrid">
+        : <div className="etq-grid">
           {rows.map((it) => {
             const ps = (prazosByItem[it.id] || []).filter((p) => !fModo || p.modo === fModo).slice().sort((a, b) => a.prazo_horas - b.prazo_horas)
             return (
-              <div className="etq-acard" key={it.id}>
-                <div className="etq-ahd">
+              <div className="etq-pcard" key={it.id}>
+                <div className="etq-pc-head" onClick={() => canEmit && ps.length > 0 && setDrawer(it)} title={ps.length ? 'Mais opções' : ''}>
                   <span className="nm">{it.nome}</span>
                   <span className="gr">{it.grupo_id ? (grupoById[it.grupo_id] || '') : ''}</span>
-                  {canEmit && ps.length > 0 && <button className="etq-amais" title="Abrir a etiqueta: quantidade, peso, marca, SIF, lote" aria-label="Mais opções" onClick={() => setDrawer(it)}>⋯</button>}
                 </div>
-                {ps.length === 0 ? <div className="etq-pc-nomodo">sem prazo cadastrado</div>
+                {ps.length === 0
+                  ? <div className="etq-pc-nomodo">sem prazo cadastrado</div>
                   : ps.map((p) => (
-                    <button key={p.modo} className="etq-amodo" style={{ background: MODO_COR[p.modo] || '#14315f' }} disabled={!canEmit || emitindo}
-                      title={!lojaId ? 'Selecione uma loja no topo' : 'Imprimir 1 etiqueta agora'} onClick={() => emitir(it, p.modo)}>
-                      {MODO_LABEL[p.modo] || p.modo} · {fmtPrazo(p.prazo_horas)}
-                    </button>
+                    <div className="etq-pc-modo" key={p.modo}>
+                      <span className="ml">{MODO_LABEL[p.modo] || p.modo} · <b>{fmtPrazo(p.prazo_horas)}</b></span>
+                      {canEmit && <button className="etq-btn etq-btn-pri etq-btn-sm" disabled={!lojaId || emitindo} onClick={() => emitir(it, p.modo)}>🖨 Imprimir</button>}
+                    </div>
                   ))}
               </div>
             )
           })}
         </div>}
-      </div>
-      </div>
 
       {avulsa && <AvulsaDrawer emitindo={emitindo} onClose={() => setAvulsa(false)} onEmit={emitirAvulsa} />}
 
