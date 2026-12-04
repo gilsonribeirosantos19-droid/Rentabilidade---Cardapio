@@ -7,7 +7,7 @@ import { useLoja } from '../lib/loja'
 import { custoDoInsumo } from '../lib/cost'
 import { FichaModal } from './FichaModal'
 import { brlCur as brl } from '../lib/format'
-import { imprimirFichaOperacional, ehReferencia, montarPares, type OpOpcoes } from '../lib/fichaOperacional'
+import { imprimirFichaOperacional, ehReferencia, montarLinhasPar, type OpOpcoes } from '../lib/fichaOperacional'
 import './fichas.css'
 
 type Item = { id?: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number; ordem?: number }
@@ -368,7 +368,11 @@ function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: 
   const ir = () => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* sem storage */ } onPrint(o) }
   const nMeia = fichas.filter((f) => ehReferencia(f)).length
   const vale = fichas.filter((f) => !ehReferencia(f))
-  const nPares = useMemo(() => (o.porFolha === 'par' ? montarPares(fichas, todas).length : 0), [o.porFolha, fichas, todas])
+  const par = useMemo(() => {
+    if (o.porFolha !== 'par') return { folhas: 0, iguais: 0 }
+    const l = montarLinhasPar(fichas, todas)
+    return { folhas: Math.ceil(l.length / 2), iguais: l.flat().filter((c) => c?.lado === 'amb').length }
+  }, [o.porFolha, fichas, todas])
   const semFoto = vale.filter((f) => !f.foto_url).length, semPrep = vale.filter((f) => !(f.modo_preparo || '').trim()).length
   const chk = { display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' } as const
   return (
@@ -380,7 +384,7 @@ function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: 
           <div style={{ display: 'flex', gap: 8 }}>
             {(['par', 2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 8px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{n === 'par' ? 'À la carte + Rodízio' : n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
           </div>
-          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: 2 pratos por folha; o mesmo prato à la carte (esquerda, vermelho) e no rodízio — ficha (RP) — à direita (preto). {nPares} prato(s) = {Math.ceil(nPares / 2)} folha(s).</p>}
+          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: o mesmo prato à la carte (vermelho) e no rodízio — ficha (RP) — ao lado (preto). Receita igual nos dois sai numa ficha só; fichas sem par se juntam 2 por linha. {par.folhas} folha(s){par.iguais ? ` · ${par.iguais} prato(s) com receita igual no rodízio` : ''}.</p>}
           <label style={chk}><input type="checkbox" checked={o.preparo} onChange={(e) => set({ preparo: e.target.checked })} /> Modo de preparo{semPrep ? <span style={{ color: '#b45309', fontSize: 12 }}>({semPrep} sem preparo)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.foto} onChange={(e) => set({ foto: e.target.checked })} /> Foto do prato{semFoto ? <span style={{ color: '#b45309', fontSize: 12 }}>({semFoto} sem foto)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.peso} onChange={(e) => set({ peso: e.target.checked })} /> Peso aproximado</label>

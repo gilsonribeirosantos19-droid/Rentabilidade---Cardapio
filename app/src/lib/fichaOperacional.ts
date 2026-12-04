@@ -78,6 +78,7 @@ body{margin:0;background:#e5e7eb;font-family:Inter,Arial,Helvetica,sans-serif;co
 .qp h4{display:inline;margin:0 1.5mm 0 0;font-size:6.6pt;letter-spacing:.12em;text-transform:uppercase;color:var(--c)}
 .qp b{color:var(--c);font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;font-size:9.5pt}
 .q.vazio{align-items:center;justify-content:center;color:#999;font-size:9pt;text-align:center}
+.q.amb .qh{border-left:3mm solid #111;background:linear-gradient(90deg,#c8102e 0,#c8102e 62%,#111 100%)}
 .f{padding:8mm 11mm 6mm;display:grid;gap:3mm;align-content:start;overflow:hidden;border-bottom:1.5px dashed #999}
 .f:last-child{border-bottom:none}.f.vazio{border:none}
 .p1 .f{padding:12mm;gap:6mm}
@@ -142,9 +143,37 @@ function bloco(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<st
   </section>`
 }
 
+export type Lado = 'alc' | 'rod' | 'amb'
+export type CelulaPar = { f: OpFicha; lado: Lado; codigoDe: OpFicha } | null
+
+/** à la carte e (RP) com a MESMA receita: mesmos itens e mesmas quantidades (sem marcar nada no cadastro) */
+export function mesmaReceita(a: OpFicha, b: OpFicha): boolean {
+  const ass = (f: OpFicha) => (f.itens_ficha || []).filter((it) => it.insumo_id || it.produto_id)
+    .map((it) => `${it.insumo_id || 'p:' + it.produto_id}=${Math.round((Number(it.quantidade_g) || 0) * 1000)}`).sort().join('|')
+  const x = ass(a)
+  return !!x && x === ass(b)
+}
+
+/** linhas da folha deitada (2 fichas por linha), SEM buraco:
+ *  par com receitas diferentes → [à la carte | rodízio]; receita igual → 1 ficha "À la carte e Rodízio";
+ *  ficha sem par (ou igual) → vai juntando 2 por linha, na ordem da lista. */
+export function montarLinhasPar(sel: OpFicha[], todas: OpFicha[]): CelulaPar[][] {
+  const linhas: CelulaPar[][] = []
+  let solta: CelulaPar = null
+  const sozinha = (c: CelulaPar) => { if (solta) { linhas.push([solta, c]); solta = null } else solta = c }
+  for (const [a, r] of montarPares(sel, todas)) {
+    if (a && r && mesmaReceita(a, r)) sozinha({ f: a, lado: 'amb', codigoDe: a })
+    else if (a && r) linhas.push([{ f: a, lado: 'alc', codigoDe: a }, { f: r, lado: 'rod', codigoDe: a }])
+    else if (a) sozinha({ f: a, lado: 'alc', codigoDe: a })
+    else if (r) sozinha({ f: r, lado: 'rod', codigoDe: r })
+  }
+  if (solta) linhas.push([solta, null])
+  return linhas
+}
+
 /** formato "À la carte + Rodízio": ficha COMPACTA (1/4 da folha deitada), igual ao modelo do Excel do dono —
  *  ingredientes ao lado da foto e o preparo corrido embaixo. À la carte = vermelho; rodízio = preto. */
-function blocoQ(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<string, string>, ocultos: Set<string>, o: OpOpcoes, lado: 'alc' | 'rod', codigo: string): string {
+function blocoQ(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<string, string>, ocultos: Set<string>, o: OpOpcoes, lado: Lado, codigo: string): string {
   const itens = [...(f.itens_ficha || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
     .filter((it) => it.produto_id || (it.insumo_id && !ocultos.has(it.insumo_id)))
   const linhas = itens.map((it) => {
@@ -157,7 +186,7 @@ function blocoQ(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<s
   const ps = o.preparo ? passos(f.modo_preparo) : []
   const foto = o.foto ? (f.foto_url ? `<div class="ft"><img src="${esc(f.foto_url)}" alt=""></div>` : '<div class="ft sem">sem foto cadastrada</div>') : ''
   return `<section class="q ${lado}${itens.length > 10 ? ' mt10' : ''}">
-    <div class="qh"><div><div class="qk">${lado === 'alc' ? 'À la carte' : 'Rodízio'}${f.categoria ? ' · ' + esc(f.categoria) : ''}</div><div class="qn">${esc(semTag(f.nome))}</div></div>
+    <div class="qh"><div><div class="qk">${lado === 'alc' ? 'À la carte' : lado === 'rod' ? 'Rodízio' : 'À la carte e Rodízio (mesma receita)'}${f.categoria ? ' · ' + esc(f.categoria) : ''}</div><div class="qn">${esc(semTag(f.nome))}</div></div>
       <div class="qm">${codigo && codigo !== '—' ? `<div>Código<b>${esc(codigo)}</b></div>` : ''}${peso ? `<div>Peso aprox.<b>≈ ${esc(peso)}</b></div>` : ''}</div></div>
     <div class="qb${o.foto ? '' : ' sf'}"><table><thead><tr><th>Ingrediente</th><th style="text-align:right">Quant. líquida</th></tr></thead><tbody>${linhas || '<tr><td colspan="2" style="color:#888">Sem ingredientes</td></tr>'}</tbody></table>${foto}</div>
     ${ps.length ? `<div class="qp"><h4>Modo de preparo</h4>${ps.map((p, i) => `<b>${i + 1}.</b> ${esc(p)}`).join(' &nbsp;')}</div>` : ''}
@@ -192,7 +221,7 @@ export function montarPares(sel: OpFicha[], todas: OpFicha[]): [OpFicha | null, 
 }
 
 export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantId: string; insMap: Record<string, OpInsumo>; prodNome: Record<string, string>; todas?: OpFicha[]; codigo?: (f: OpFicha) => string }, o: OpOpcoes) {
-  const pares = o.porFolha === 'par' ? montarPares(fichas, ctx.todas || fichas) : []
+  const linhasPar = o.porFolha === 'par' ? montarLinhasPar(fichas, ctx.todas || fichas) : []
   fichas = fichas.filter((f) => !ehReferencia(f))
   if (!fichas.length) { alert('Nenhuma ficha para imprimir (meia porção, rodízios que apontam para o (RP) e combos não saem na ficha operacional).'); return }
   const w = window.open('', '_blank', 'width=980,height=800')   // abre já no clique (bloqueador de pop-up)
@@ -201,14 +230,9 @@ export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantI
   const ocultos = await idsOcultos(ctx.tenantId)
   let paginas = ''
   if (o.porFolha === 'par') {
-    // 2 pratos por folha deitada: cada linha = [à la carte | rodízio] do mesmo prato (o código é o do à la carte, como no Excel)
-    const vazio = (lado: string, t: string) => `<section class="q ${lado} vazio">${t}</section>`
-    const cod = (f: OpFicha | null) => (f && ctx.codigo ? ctx.codigo(f) : '')
-    const linhas = pares.map(([a, r]) => {
-      const c = cod(a) && cod(a) !== '—' ? cod(a) : cod(r)
-      return (a ? blocoQ(a, ctx.insMap, ctx.prodNome, ocultos, o, 'alc', c) : vazio('alc', 'Este prato não tem ficha à la carte'))
-        + (r ? blocoQ(r, ctx.insMap, ctx.prodNome, ocultos, o, 'rod', c) : vazio('rod', 'Este prato não tem ficha de rodízio'))
-    })
+    // folha deitada, 2 linhas por folha: [à la carte | rodízio] do mesmo prato, ou 2 fichas avulsas lado a lado (sem buraco)
+    const cel = (c: CelulaPar) => c ? blocoQ(c.f, ctx.insMap, ctx.prodNome, ocultos, o, c.lado, ctx.codigo ? ctx.codigo(c.codigoDe) : '') : '<section class="q vazio"></section>'
+    const linhas = linhasPar.map(([a, b]) => cel(a) + cel(b))
     for (let i = 0; i < linhas.length; i += 2) paginas += `<div class="pag pq">${linhas[i]}${linhas[i + 1] || ''}</div>`
   } else {
     const n = o.porFolha
@@ -219,7 +243,7 @@ export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantI
       paginas += `<div class="pag p${n}">${b.join('')}</div>`
     }
   }
-  const fmt = o.porFolha === 'par' ? `${pares.length} prato(s) em ${Math.ceil(pares.length / 2)} folha(s) deitada(s): à la carte (esquerda, vermelho) × rodízio (direita, preto)` : `${fichas.length} ficha(s) · ${o.porFolha === 2 ? '2 pratos por folha (corte no tracejado)' : '1 prato por folha'}`
+  const fmt = o.porFolha === 'par' ? `${Math.ceil(linhasPar.length / 2)} folha(s) deitada(s): à la carte (vermelho) × rodízio (preto); receita igual nos dois = 1 ficha "À la carte e Rodízio"` : `${fichas.length} ficha(s) · ${o.porFolha === 2 ? '2 pratos por folha (corte no tracejado)' : '1 prato por folha'}`
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ficha operacional</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Inter:wght@600;700&display=swap">
     <style>${CSS}@page{size:A4 ${o.porFolha === 'par' ? 'landscape' : 'portrait'};margin:0}</style></head><body>
