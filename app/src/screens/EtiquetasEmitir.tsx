@@ -163,18 +163,17 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
       </div>
 
       <div className="etq-alay">
-      <nav className="etq-aside" aria-label="Grupos">
-        <div className="tt">Grupos</div>
-        {recentes.length > 0 && <button className={'rec' + (grupoEf === '__rec' ? ' on' : '')} onClick={() => escolherGrupo('__rec')}>★ Mais usados</button>}
-        <button className={grupoEf === '' ? 'on' : ''} onClick={() => escolherGrupo('')}>Todos <span>{itens.length}</span></button>
-        {grupos.map((g) => <button key={g.id} className={grupoEf === g.id ? 'on' : ''} onClick={() => escolherGrupo(g.id)}>{g.nome} <span>{contaGrupo[g.id] || 0}</span></button>)}
-      </nav>
       <div className="etq-amain">
       <div className="etq-toolbar">
         <div className="etq-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
           <input placeholder="Buscar produto..." value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
+        <select className="etq-sel" value={grupoEf} onChange={(e) => escolherGrupo(e.target.value)} title="Filtrar por grupo">
+          {recentes.length > 0 && <option value="__rec">★ Mais usados</option>}
+          <option value="">Todos os grupos ({itens.length})</option>
+          {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome} ({contaGrupo[g.id] || 0})</option>)}
+        </select>
         <select className="etq-sel" value={fModo} onChange={(e) => setFModo(e.target.value)}>
           <option value="">Todos os estados</option>
           {modosDistintos.map((m) => <option key={m} value={m}>{MODO_LABEL[m] || m}</option>)}
@@ -209,7 +208,7 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
                 </div>
                 {ps.length === 0 ? <div className="etq-pc-nomodo">sem prazo cadastrado</div>
                   : ps.map((p) => (
-                    <button key={p.modo} className="etq-amodo" style={{ background: MODO_COR[p.modo] || '#14315f' }} disabled={!canEmit || !lojaId || emitindo}
+                    <button key={p.modo} className="etq-amodo" style={{ background: MODO_COR[p.modo] || '#14315f' }} disabled={!canEmit || emitindo}
                       title={!lojaId ? 'Selecione uma loja no topo' : 'Imprimir 1 etiqueta agora'} onClick={() => emitir(it, p.modo)}>
                       {MODO_LABEL[p.modo] || p.modo} · {fmtPrazo(p.prazo_horas)}
                     </button>
@@ -259,9 +258,10 @@ function EmitDrawer({ item, prazos, grupo, resp, emitindo, onClose, onEmit }: {
 
   return (
     <div className="etq-ov" onClick={onClose}>
-      <div className="etq-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="etq-modal etq-modal-wide" onClick={(e) => e.stopPropagation()}>
         <div className="etq-mh"><h2>{item.nome}{grupo ? ` · ${grupo}` : ''}</h2><button className="x" onClick={onClose}>✕</button></div>
-        <div className="etq-mb">
+        <div className="etq-mb etq-mcols">
+          <div className="etq-mcol">
           <div className="etq-fg">
             <label>Modo de conservação</label>
             <div className="etq-seg" style={{ flexWrap: 'wrap' }}>
@@ -285,6 +285,8 @@ function EmitDrawer({ item, prazos, grupo, resp, emitindo, onClose, onEmit }: {
               </div>
             </div>
           </div>
+          </div>
+          <div className="etq-mcol">
           <div className="etq-row2">
             <div className="etq-fg"><label>Quantidade de etiquetas</label>
               <div className="stepper"><button type="button" onClick={() => setCopias((c) => Math.max(1, c - 1))}>−</button><span>{copias}</span><button type="button" onClick={() => setCopias((c) => c + 1)}>+</button></div>
@@ -303,6 +305,7 @@ function EmitDrawer({ item, prazos, grupo, resp, emitindo, onClose, onEmit }: {
           </div>
           <div className="etq-fg"><label>Lote (opcional)</label><input value={lote} onChange={(e) => setLote(e.target.value)} placeholder="—" /></div>
           <div className="etq-hint">Manipulação = agora (registrada no servidor). A validade final é calculada no servidor.</div>
+          </div>
         </div>
         <div className="etq-mf">
           <button className="etq-btn" onClick={onClose}>Cancelar</button>
