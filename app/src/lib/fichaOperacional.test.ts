@@ -20,6 +20,7 @@ describe('ficha operacional — à la carte × rodízio', () => {
     expect(ehReferencia(ref('b', '(RS) Temaki Salmão', 1))).toBe(true)
     expect(ehReferencia(ref('c', 'Combo Hot P', 3))).toBe(true)
     expect(ehReferencia(ins('d', 'Temaki Salmão'))).toBe(false)
+    expect(ehReferencia({ id: 'e', nome: '002 - Camarão Empanado + Black Princess', itens_ficha: [{ produto_id: 'p', quantidade_g: 1 }, { insumo_id: 'cerveja', quantidade_g: 1 }] })).toBe(true)
   })
   it('junta à la carte com o (RP) mesmo se só um foi selecionado; rodízios-referência ficam de fora', () => {
     const alc = ins('1', 'Temaki Salmão'), rp = ins('2', '(RP) Temaki Salmão'), rs = ref('3', '(RS) Temaki Salmão')

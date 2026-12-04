@@ -111,7 +111,7 @@ td.q span{font-family:Inter,Arial,sans-serif;font-size:8.5pt;font-weight:700;col
 
 /** "(RP) 032 Uramaki ..." → tag do rodízio (RP, RS, RM, RV, RDM, RF, MR, R); à la carte → '' */
 export const tagRodizio = (nome?: string) => (/^\s*\((RP|RS|RM|RV|RDM|RF|MR|R)\)/i.exec(nome || '')?.[1] || '').toUpperCase()
-const semTag = (nome?: string) => (nome || '').replace(/^\s*\([A-Za-z]{1,4}\)\s*/, '')
+const semTag = (nome?: string) => (nome || '').replace(/^\s*\([A-Za-z]{1,4}\)\s*/, '').replace(/^\s*[-–]\s*/, '')
 /** chave do prato para casar à la carte × rodízio: sem tag, sem código na frente, sem acento */
 export function chavePrato(nome?: string): string {
   return semTag(nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -193,12 +193,12 @@ function blocoQ(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<s
   </section>`
 }
 
-/** ficha que só APONTA para outro prato — não vai para a cozinha (a receita está no prato apontado):
- *  meia porção ("1/2 213 - Joy Cali Veg" = 0,5 do Joy), rodízios RS/RM/RV/RDM/RF/MR (= 1 × o (RP)), combos. */
+/** ficha que APONTA para outro prato — não vai para a cozinha (a receita está no prato apontado):
+ *  meia porção ("1/2 213 - Joy Cali Veg" = 0,5 do Joy), rodízios RS/RM/RV/RDM/RF/MR (= 1 × o (RP)),
+ *  combos (inclusive prato + bebida, ex.: "002 - Camarão Empanado + Black Princess"). */
 export function ehReferencia(f: OpFicha): boolean {
-  const its = (f.itens_ficha || []).filter((it) => it.insumo_id || it.produto_id)
   if (/^\s*(1\/2|meia)\b/i.test(f.nome || '')) return true
-  return its.length > 0 && its.every((it) => it.produto_id && !it.insumo_id)
+  return (f.itens_ficha || []).some((it) => !!it.produto_id)
 }
 
 /** formato par: agrupa por prato → [à la carte, rodízio]. O par que não foi selecionado é buscado em `todas`. */
