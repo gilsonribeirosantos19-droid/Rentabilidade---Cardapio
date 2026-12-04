@@ -56,15 +56,28 @@ body{margin:0;background:#e5e7eb;font-family:Inter,Arial,Helvetica,sans-serif;co
 .pag.p2{grid-template-rows:148.5mm 148.5mm}
 .pag.p1{grid-template-rows:297mm}
 @media print{body{background:#fff}.dica{display:none}.pag{margin:0;box-shadow:none}}
-.pag.pl{width:297mm;height:210mm;grid-template-columns:148.5mm 148.5mm;grid-template-rows:210mm}
-.pl .f{border-bottom:none;border-right:1.5px dashed #999;padding:7mm 9mm 5mm;display:flex;flex-direction:column;gap:3mm}.pl .f:last-child{border-right:none}
-.pl .f>*{flex-shrink:0}
-.pl .bd{display:flex;flex-direction:column;gap:3mm;flex-shrink:1;min-height:0}
-.pl .bd>table{flex-shrink:0}
-.pl .ft{aspect-ratio:auto;flex:0 1 66mm;min-height:28mm}
-.ld{font-size:10pt;font-weight:800;letter-spacing:.16em;text-align:center;padding:1.3mm 0;border-radius:2mm;text-transform:uppercase}
-.ld.alc{background:#c8102e;color:#fff}.ld.rod{background:#fff;color:#c8102e;border:2px solid #c8102e}
-.vz{align-self:center;justify-self:center;color:#999;font-size:10pt;text-align:center;margin-top:60mm}
+.pag.pq{width:297mm;height:210mm;grid-template-columns:148.5mm 148.5mm;grid-template-rows:105mm 105mm}
+.q{--c:#c8102e;padding:5mm 7mm 4mm;display:flex;flex-direction:column;gap:2.2mm;overflow:hidden;border-right:1.5px dashed #999;border-bottom:1.5px dashed #999}
+.q.rod{--c:#111}.q:nth-child(2n){border-right:none}.q:nth-child(n+3){border-bottom:none}
+.q>*{flex-shrink:0}
+.qh{display:grid;grid-template-columns:minmax(0,1fr) auto;background:var(--c);color:#fff;border-radius:2mm;overflow:hidden}
+.q.alc .qh{border-left:3mm solid #111}.q.rod .qh{border-left:3mm solid #c8102e}
+.qh>div:first-child{padding:1.4mm 0 1.4mm 3mm}
+.qk{font-size:6.8pt;letter-spacing:.14em;text-transform:uppercase;font-weight:800;opacity:.85}
+.qn{font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;font-weight:800;font-size:15pt;line-height:.95;margin-top:.6mm;text-transform:uppercase}
+.qm{display:flex}.qm div{padding:1.2mm 2.4mm;text-align:center;font-size:6pt;letter-spacing:.08em;text-transform:uppercase;font-weight:700;display:flex;flex-direction:column;justify-content:center;gap:.6mm;border-left:1px solid rgba(255,255,255,.35)}
+.qm b{font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;font-size:11pt;letter-spacing:0;line-height:1;text-transform:none}
+.qb{display:grid;grid-template-columns:minmax(0,1fr) 60mm;gap:3mm;flex:1 1 auto;min-height:0}
+.qb.sf{grid-template-columns:minmax(0,1fr)}
+.q table{font-size:8.6pt;align-self:start}.q th{font-size:6.6pt;color:#fff;background:var(--c);border:none;padding:.9mm 1.5mm}
+.q td{padding:.45mm 1.5mm;font-weight:600}.q td.q2{font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;font-weight:800;font-size:10pt;text-align:right;white-space:nowrap}
+.q td.q2 span{font-family:Inter,Arial,sans-serif;font-size:7pt;font-weight:700;color:var(--c);margin-left:.8mm}
+.q.mt10 table{font-size:7.6pt}.q.mt10 td{padding:.25mm 1.5mm}.q.mt10 td.q2{font-size:9pt}
+.q .ft{aspect-ratio:auto;height:100%;max-height:56mm;border-radius:2mm;border-color:var(--c)}
+.qp{border-top:2px solid var(--c);padding-top:1mm;font-size:7.8pt;line-height:1.3}
+.qp h4{display:inline;margin:0 1.5mm 0 0;font-size:6.6pt;letter-spacing:.12em;text-transform:uppercase;color:var(--c)}
+.qp b{color:var(--c);font-family:'Barlow Condensed','Arial Narrow',Arial,sans-serif;font-size:9.5pt}
+.q.vazio{align-items:center;justify-content:center;color:#999;font-size:9pt;text-align:center}
 .f{padding:8mm 11mm 6mm;display:grid;gap:3mm;align-content:start;overflow:hidden;border-bottom:1.5px dashed #999}
 .f:last-child{border-bottom:none}.f.vazio{border:none}
 .p1 .f{padding:12mm;gap:6mm}
@@ -104,7 +117,7 @@ export function chavePrato(nome?: string): string {
     .replace(/^\s*\d+\s*[-–.]?\s*/, '').replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
-function bloco(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<string, string>, ocultos: Set<string>, o: OpOpcoes, lado?: 'alc' | 'rod'): string {
+function bloco(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<string, string>, ocultos: Set<string>, o: OpOpcoes): string {
   const itens = [...(f.itens_ficha || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
     .filter((it) => it.produto_id || (it.insumo_id && !ocultos.has(it.insumo_id)))
   const linhas = itens.map((it) => {
@@ -119,15 +132,35 @@ function bloco(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<st
   const ps = o.preparo ? passos(f.modo_preparo) : []
   const dt = (f.atualizado_em || f.created_at || '').slice(0, 10).split('-').reverse().join('/')
   const foto = o.foto ? (f.foto_url ? `<div class="ft"><img src="${esc(f.foto_url)}" alt=""></div>` : '<div class="ft sem">sem foto cadastrada</div>') : ''
-  const nome = lado ? semTag(f.nome) : f.nome
   return `<section class="f">
-    ${lado ? `<div class="ld ${lado}">${lado === 'alc' ? 'À la carte' : 'Rodízio'}</div>` : ''}
-    <div class="hd"><div><div class="kk">Ficha operacional${f.categoria ? ' · ' + esc(f.categoria) : ''}</div><div class="nm">${esc(nome)}</div></div>
+    <div class="hd"><div><div class="kk">Ficha operacional${f.categoria ? ' · ' + esc(f.categoria) : ''}</div><div class="nm">${esc(f.nome)}</div></div>
       <div class="mt"><div>Rende<b>${esc(rende)}</b></div>${peso ? `<div>Peso aprox.<b>≈ ${esc(peso)}</b></div>` : ''}</div></div>
     <div class="bd${o.foto ? '' : ' sf'}">${foto}
       <table><thead><tr><th>Ingrediente</th><th class="q">Quantidade</th></tr></thead><tbody>${linhas || '<tr><td colspan="2" style="color:#888">Sem ingredientes</td></tr>'}</tbody></table></div>
     ${ps.length ? `<div class="pp"><h3>Modo de preparo</h3><ol>${ps.map((p) => `<li>${esc(p)}</li>`).join('')}</ol></div>` : ''}
     <div class="rd"><span>${f.versao_atual ? 'Versão ' + f.versao_atual + ' · ' : ''}${dt ? 'atualizada em ' + dt : ''}</span><span>Quantidades líquidas (já limpo / porcionado)${peso ? ' · peso do prato é aproximado' : ''}</span></div>
+  </section>`
+}
+
+/** formato "À la carte + Rodízio": ficha COMPACTA (1/4 da folha deitada), igual ao modelo do Excel do dono —
+ *  ingredientes ao lado da foto e o preparo corrido embaixo. À la carte = vermelho; rodízio = preto. */
+function blocoQ(f: OpFicha, insMap: Record<string, OpInsumo>, prodNome: Record<string, string>, ocultos: Set<string>, o: OpOpcoes, lado: 'alc' | 'rod', codigo: string): string {
+  const itens = [...(f.itens_ficha || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+    .filter((it) => it.produto_id || (it.insumo_id && !ocultos.has(it.insumo_id)))
+  const linhas = itens.map((it) => {
+    if (it.produto_id) return `<tr><td>${esc(prodNome[it.produto_id] || 'Produto')}</td><td class="q2">${br(Number(it.quantidade_g) || 0)}<span>porção</span></td></tr>`
+    const ins = insMap[it.insumo_id || '']
+    const [v, u] = qtdCozinha(Number(it.quantidade_g) || 0, ins?.unidade_medida || ins?.unidade_compra)
+    return `<tr><td>${esc(ins?.nome || '—')}</td><td class="q2">${v}<span>${esc(u)}</span></td></tr>`
+  }).join('')
+  const peso = o.peso ? pesoTxt(f.peso_aprox_g) : ''
+  const ps = o.preparo ? passos(f.modo_preparo) : []
+  const foto = o.foto ? (f.foto_url ? `<div class="ft"><img src="${esc(f.foto_url)}" alt=""></div>` : '<div class="ft sem">sem foto cadastrada</div>') : ''
+  return `<section class="q ${lado}${itens.length > 10 ? ' mt10' : ''}">
+    <div class="qh"><div><div class="qk">${lado === 'alc' ? 'À la carte' : 'Rodízio'}${f.categoria ? ' · ' + esc(f.categoria) : ''}</div><div class="qn">${esc(semTag(f.nome))}</div></div>
+      <div class="qm">${codigo && codigo !== '—' ? `<div>Código<b>${esc(codigo)}</b></div>` : ''}${peso ? `<div>Peso aprox.<b>≈ ${esc(peso)}</b></div>` : ''}</div></div>
+    <div class="qb${o.foto ? '' : ' sf'}"><table><thead><tr><th>Ingrediente</th><th style="text-align:right">Quant. líquida</th></tr></thead><tbody>${linhas || '<tr><td colspan="2" style="color:#888">Sem ingredientes</td></tr>'}</tbody></table>${foto}</div>
+    ${ps.length ? `<div class="qp"><h4>Modo de preparo</h4>${ps.map((p, i) => `<b>${i + 1}.</b> ${esc(p)}`).join(' &nbsp;')}</div>` : ''}
   </section>`
 }
 
@@ -158,7 +191,7 @@ export function montarPares(sel: OpFicha[], todas: OpFicha[]): [OpFicha | null, 
   return out
 }
 
-export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantId: string; insMap: Record<string, OpInsumo>; prodNome: Record<string, string>; todas?: OpFicha[] }, o: OpOpcoes) {
+export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantId: string; insMap: Record<string, OpInsumo>; prodNome: Record<string, string>; todas?: OpFicha[]; codigo?: (f: OpFicha) => string }, o: OpOpcoes) {
   const pares = o.porFolha === 'par' ? montarPares(fichas, ctx.todas || fichas) : []
   fichas = fichas.filter((f) => !ehReferencia(f))
   if (!fichas.length) { alert('Nenhuma ficha para imprimir (meia porção, rodízios que apontam para o (RP) e combos não saem na ficha operacional).'); return }
@@ -168,10 +201,15 @@ export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantI
   const ocultos = await idsOcultos(ctx.tenantId)
   let paginas = ''
   if (o.porFolha === 'par') {
-    const vazio = (t: string) => `<section class="f vazio"><div class="vz">${t}</div></section>`
-    for (const [a, r] of pares) {
-      paginas += `<div class="pag pl">${a ? bloco(a, ctx.insMap, ctx.prodNome, ocultos, o, 'alc') : vazio('Este prato não tem ficha à la carte')}${r ? bloco(r, ctx.insMap, ctx.prodNome, ocultos, o, 'rod') : vazio('Este prato não tem ficha de rodízio')}</div>`
-    }
+    // 2 pratos por folha deitada: cada linha = [à la carte | rodízio] do mesmo prato (o código é o do à la carte, como no Excel)
+    const vazio = (lado: string, t: string) => `<section class="q ${lado} vazio">${t}</section>`
+    const cod = (f: OpFicha | null) => (f && ctx.codigo ? ctx.codigo(f) : '')
+    const linhas = pares.map(([a, r]) => {
+      const c = cod(a) && cod(a) !== '—' ? cod(a) : cod(r)
+      return (a ? blocoQ(a, ctx.insMap, ctx.prodNome, ocultos, o, 'alc', c) : vazio('alc', 'Este prato não tem ficha à la carte'))
+        + (r ? blocoQ(r, ctx.insMap, ctx.prodNome, ocultos, o, 'rod', c) : vazio('rod', 'Este prato não tem ficha de rodízio'))
+    })
+    for (let i = 0; i < linhas.length; i += 2) paginas += `<div class="pag pq">${linhas[i]}${linhas[i + 1] || ''}</div>`
   } else {
     const n = o.porFolha
     const blocos = fichas.map((f) => bloco(f, ctx.insMap, ctx.prodNome, ocultos, o))
@@ -181,7 +219,7 @@ export async function imprimirFichaOperacional(fichas: OpFicha[], ctx: { tenantI
       paginas += `<div class="pag p${n}">${b.join('')}</div>`
     }
   }
-  const fmt = o.porFolha === 'par' ? `${pares.length} folha(s) deitada(s): à la carte (esquerda) × rodízio (direita)` : `${fichas.length} ficha(s) · ${o.porFolha === 2 ? '2 pratos por folha (corte no tracejado)' : '1 prato por folha'}`
+  const fmt = o.porFolha === 'par' ? `${pares.length} prato(s) em ${Math.ceil(pares.length / 2)} folha(s) deitada(s): à la carte (esquerda, vermelho) × rodízio (direita, preto)` : `${fichas.length} ficha(s) · ${o.porFolha === 2 ? '2 pratos por folha (corte no tracejado)' : '1 prato por folha'}`
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Ficha operacional</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800&family=Inter:wght@600;700&display=swap">
     <style>${CSS}@page{size:A4 ${o.porFolha === 'par' ? 'landscape' : 'portrait'};margin:0}</style></head><body>

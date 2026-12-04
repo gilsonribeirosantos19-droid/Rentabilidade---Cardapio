@@ -225,6 +225,7 @@ export function FichasTecnicas() {
     tenantId: tenantId || '', insMap,
     prodNome: Object.fromEntries(produtos.map((p) => [p.id, p.nome || ''])),
     todas: fichas,
+    codigo: (f) => fichaCodigo(f as Ficha),
   }, o)
   const filtrada = useMemo(() => {
     const q = norm(busca.trim())
@@ -379,7 +380,7 @@ function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: 
           <div style={{ display: 'flex', gap: 8 }}>
             {(['par', 2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 8px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{n === 'par' ? 'À la carte + Rodízio' : n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
           </div>
-          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: o mesmo prato à la carte (esquerda) e no rodízio — ficha (RP) — à direita. {nPares} folha(s).</p>}
+          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: 2 pratos por folha; o mesmo prato à la carte (esquerda, vermelho) e no rodízio — ficha (RP) — à direita (preto). {nPares} prato(s) = {Math.ceil(nPares / 2)} folha(s).</p>}
           <label style={chk}><input type="checkbox" checked={o.preparo} onChange={(e) => set({ preparo: e.target.checked })} /> Modo de preparo{semPrep ? <span style={{ color: '#b45309', fontSize: 12 }}>({semPrep} sem preparo)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.foto} onChange={(e) => set({ foto: e.target.checked })} /> Foto do prato{semFoto ? <span style={{ color: '#b45309', fontSize: 12 }}>({semFoto} sem foto)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.peso} onChange={(e) => set({ peso: e.target.checked })} /> Peso aproximado</label>
