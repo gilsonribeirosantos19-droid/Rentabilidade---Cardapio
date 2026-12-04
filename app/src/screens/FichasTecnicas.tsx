@@ -7,7 +7,7 @@ import { useLoja } from '../lib/loja'
 import { custoDoInsumo } from '../lib/cost'
 import { FichaModal } from './FichaModal'
 import { brlCur as brl } from '../lib/format'
-import { imprimirFichaOperacional, ehMeiaPorcao, type OpOpcoes } from '../lib/fichaOperacional'
+import { imprimirFichaOperacional, ehReferencia, montarPares, type OpOpcoes } from '../lib/fichaOperacional'
 import './fichas.css'
 
 type Item = { id?: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number; ordem?: number }
@@ -224,6 +224,7 @@ export function FichasTecnicas() {
   const imprimirOperacional = (fs: Ficha[], o: OpOpcoes) => imprimirFichaOperacional(fs, {
     tenantId: tenantId || '', insMap,
     prodNome: Object.fromEntries(produtos.map((p) => [p.id, p.nome || ''])),
+    todas: fichas,
   }, o)
   const filtrada = useMemo(() => {
     const q = norm(busca.trim())
@@ -340,7 +341,7 @@ export function FichasTecnicas() {
       {ver && (() => { const mm = metricas(ver); const st = statusPill(ver, mm.cmv, mm.pv); return (
         <VerFicha ficha={ver} m={mm} st={st} insMap={insMap} custoItem={(it) => custoItem(it, new Set())} custoBase={custoBase} processadoIds={processadoIds} produtoById={produtoById} params={params} tenantId={tenantId} lojaId={lojaCusto} canEdit={canEdit} onClose={() => setVer(null)} onEdit={() => { setEditing(ver); setVer(null) }} onOperacional={() => setOpFichas([ver])} />
       ) })()}
-      {opFichas && <OpModal fichas={opFichas} onClose={() => setOpFichas(null)} onPrint={(o) => { imprimirOperacional(opFichas, o); setOpFichas(null) }} />}
+      {opFichas && <OpModal fichas={opFichas} todas={fichas} onClose={() => setOpFichas(null)} onPrint={(o) => { imprimirOperacional(opFichas, o); setOpFichas(null) }} />}
       {(editing || dup) && (() => {
         // DUPLICAR: copia ingredientes/rendimento/preparo da origem, mas SEM id/produto/preço
         // (id vazio → salva NOVA; você escolhe o prato no seletor; preço vem do novo produto).
@@ -359,24 +360,26 @@ export function FichasTecnicas() {
 }
 
 // opções da ficha operacional (cozinha) antes de imprimir — lembra a última escolha neste aparelho
-function OpModal({ fichas, onClose, onPrint }: { fichas: Ficha[]; onClose: () => void; onPrint: (o: OpOpcoes) => void }) {
+function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: Ficha[]; onClose: () => void; onPrint: (o: OpOpcoes) => void }) {
   const KEY = 'aiko-ficha-operacional-opcoes'
-  const [o, setO] = useState<OpOpcoes>(() => { try { return { porFolha: 2, preparo: true, foto: true, peso: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { porFolha: 2, preparo: true, foto: true, peso: true } } })
+  const [o, setO] = useState<OpOpcoes>(() => { try { return { porFolha: 'par', preparo: true, foto: true, peso: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { porFolha: 'par', preparo: true, foto: true, peso: true } } })
   const set = (p: Partial<OpOpcoes>) => setO((x) => ({ ...x, ...p }))
   const ir = () => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* sem storage */ } onPrint(o) }
-  const nMeia = fichas.filter((f) => ehMeiaPorcao(f)).length
-  const vale = fichas.filter((f) => !ehMeiaPorcao(f))
+  const nMeia = fichas.filter((f) => ehReferencia(f)).length
+  const vale = fichas.filter((f) => !ehReferencia(f))
+  const nPares = useMemo(() => (o.porFolha === 'par' ? montarPares(fichas, todas).length : 0), [o.porFolha, fichas, todas])
   const semFoto = vale.filter((f) => !f.foto_url).length, semPrep = vale.filter((f) => !(f.modo_preparo || '').trim()).length
   const chk = { display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' } as const
   return (
     <div className="dp-overlay" onClick={onClose}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, padding: '20px 22px', width: 'min(440px, calc(100vw - 32px))', margin: 'auto', alignSelf: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.25)' }}>
         <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>🍳 Ficha operacional (cozinha)</h2>
-        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#64748b' }}>{vale.length} ficha(s) · sem custo e sem preço{nMeia ? ` · ${nMeia} de meia porção ficam de fora` : ''}</p>
+        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#64748b' }}>{vale.length} ficha(s) · sem custo e sem preço{nMeia ? ` · ${nMeia} que só apontam para outro prato (meia porção, rodízios = (RP), combos) ficam de fora` : ''}</p>
         <div style={{ display: 'grid', gap: 10 }}>
           <div style={{ display: 'flex', gap: 8 }}>
-            {([2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 10px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 13, cursor: 'pointer' }}>{n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
+            {(['par', 2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 8px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{n === 'par' ? 'À la carte + Rodízio' : n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
           </div>
+          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: o mesmo prato à la carte (esquerda) e no rodízio — ficha (RP) — à direita. {nPares} folha(s).</p>}
           <label style={chk}><input type="checkbox" checked={o.preparo} onChange={(e) => set({ preparo: e.target.checked })} /> Modo de preparo{semPrep ? <span style={{ color: '#b45309', fontSize: 12 }}>({semPrep} sem preparo)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.foto} onChange={(e) => set({ foto: e.target.checked })} /> Foto do prato{semFoto ? <span style={{ color: '#b45309', fontSize: 12 }}>({semFoto} sem foto)</span> : null}</label>
           <label style={chk}><input type="checkbox" checked={o.peso} onChange={(e) => set({ peso: e.target.checked })} /> Peso aproximado</label>
