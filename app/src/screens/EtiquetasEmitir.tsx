@@ -41,9 +41,6 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
   const [fModo, setFModo] = useState('')
   const [resp, setResp] = useState(getResp())
   const [drawer, setDrawer] = useState<Item | null>(null)
-  const [modoSel, setModoSel] = useState<Record<string, string>>({})   // aba escolhida em cada cartão
-  const [agora, setAgora] = useState(() => new Date())                 // manipulação/validade "ao vivo" nos cartões
-  useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const [printData, setPrintData] = useState<PrintData>(null)
   const [emitindo, setEmitindo] = useState(false)
   const [avulsa, setAvulsa] = useState(false)
@@ -90,6 +87,7 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
     return itens.filter((it) => ok(it) && (!grupoEf || grupoEf === '__rec' || it.grupo_id === grupoEf))
   }, [itens, busca, grupoEf, fModo, prazosByItem, recentes])
   const escolherGrupo = (g: string) => { setGrupoTocado(true); setFGrupo(g) }
+  const contaGrupo = useMemo(() => { const m: Record<string, number> = {}; itens.forEach((i) => { if (i.grupo_id) m[i.grupo_id] = (m[i.grupo_id] || 0) + 1 }); return m }, [itens])
 
 
   // PIN por loja (Configurações › Operadores): ligado = emite só com operador + PIN
@@ -161,9 +159,17 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
     <div className="etq-screen">
       <div className="etq-head">
         <h1>Emitir etiqueta</h1>
-        <span className="sub">Cada cartão é a etiqueta que vai sair. Escolha o modo na aba e toque em Imprimir · ⋯ = mais opções (cópias, peso, lote…)</span>
+        <span className="sub">Toque no modo para imprimir na hora (1 etiqueta) · ⋯ abre a etiqueta para escolher quantidade, peso, lote…</span>
       </div>
 
+      <div className="etq-alay">
+      <nav className="etq-aside" aria-label="Grupos">
+        <div className="tt">Grupos</div>
+        {recentes.length > 0 && <button className={'rec' + (grupoEf === '__rec' ? ' on' : '')} onClick={() => escolherGrupo('__rec')}>★ Mais usados</button>}
+        <button className={grupoEf === '' ? 'on' : ''} onClick={() => escolherGrupo('')}>Todos <span>{itens.length}</span></button>
+        {grupos.map((g) => <button key={g.id} className={grupoEf === g.id ? 'on' : ''} onClick={() => escolherGrupo(g.id)}>{g.nome} <span>{contaGrupo[g.id] || 0}</span></button>)}
+      </nav>
+      <div className="etq-amain">
       <div className="etq-toolbar">
         <div className="etq-search">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
@@ -185,54 +191,39 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
         {canEmit && <button className="etq-btn" onClick={() => { if (!lojaId) { showToast('Selecione uma loja no topo para emitir a etiqueta avulsa.', 'err'); return } setAvulsa(true) }} title="Etiqueta de um item que não está no cadastro">+ Etiqueta avulsa</button>}
       </div>
 
-      <div className="etq-chips">
-        {recentes.length > 0 && <button className={grupoEf === '__rec' ? 'on' : ''} onClick={() => escolherGrupo('__rec')}>★ Recentes</button>}
-        <button className={grupoEf === '' ? 'on' : ''} onClick={() => escolherGrupo('')}>Todos</button>
-        {grupos.map((g) => <button key={g.id} className={grupoEf === g.id ? 'on' : ''} onClick={() => escolherGrupo(g.id)}>{g.nome}</button>)}
+      <div className="etq-legenda">
+        {modosDistintos.map((m) => <span key={m}><i style={{ background: MODO_COR[m] || '#14315f' }} />{MODO_LABEL[m] || m}</span>)}
       </div>
 
       {isLoading ? <div className="etq-empty">Carregando…</div>
         : rows.length === 0 ? <div className="etq-empty">Nenhum produto. Cadastre em “Prazos por produto”.</div>
-        : <div className="etq-dgrid">
+        : <div className="etq-agrid">
           {rows.map((it) => {
             const ps = (prazosByItem[it.id] || []).filter((p) => !fModo || p.modo === fModo).slice().sort((a, b) => a.prazo_horas - b.prazo_horas)
-            const p = ps.find((x) => x.modo === modoSel[it.id]) || ps[0]
-            const cor = p ? (MODO_COR[p.modo] || '#14315f') : '#94a3b8'
             return (
-              <div className="etq-dcard" key={it.id}>
-                <div className="etq-dabas">
-                  {ps.map((x) => {
-                    const c = MODO_COR[x.modo] || '#14315f', on = x.modo === p?.modo
-                    return <button key={x.modo} onClick={() => setModoSel((m) => ({ ...m, [it.id]: x.modo }))} style={on ? { background: c, color: '#fff' } : { background: '#e8edf5', color: '#334155' }}>{MODO_LABEL[x.modo] || x.modo} · {fmtPrazo(x.prazo_horas)}</button>
-                  })}
-                  {it.grupo_id && <span className="gr">{grupoById[it.grupo_id] || ''}</span>}
+              <div className="etq-acard" key={it.id}>
+                <div className="etq-ahd">
+                  <span className="nm">{it.nome}</span>
+                  <span className="gr">{it.grupo_id ? (grupoById[it.grupo_id] || '') : ''}</span>
+                  {canEmit && ps.length > 0 && <button className="etq-amais" title="Abrir a etiqueta: quantidade, peso, marca, SIF, lote" aria-label="Mais opções" onClick={() => setDrawer(it)}>⋯</button>}
                 </div>
-                <div className="etq-dlbl" style={{ borderTopColor: cor }}>
-                  {p ? <div className="etq-plabel etq-plabel-mini">
-                    <div className="pl-nome">{it.nome}</div>
-                    <div className="pl-modo">{(MODO_LABEL[p.modo] || p.modo).toUpperCase()}</div>
-                    <div className="pl-dates">
-                      <div className="pl-drow"><span>MANIPULAÇÃO</span><b>{fmtCurto(agora)}</b></div>
-                      <div className="pl-drow pl-util"><span>UTILIZAR ATÉ</span><b>{fmtCurto(new Date(agora.getTime() + p.prazo_horas * 3600_000))}</b></div>
-                    </div>
-                    <div className="pl-bottom">
-                      <div className="pl-resp">RESP: {respEtq || '—'}</div>
-                      <div className="pl-qrbox"><div className="pl-qr etq-qr-fake" /><div className="pl-code">#código</div></div>
-                    </div>
-                  </div> : <div className="etq-pc-nomodo">{it.nome} — sem prazo cadastrado</div>}
-                </div>
-                {canEmit && p && <div className="etq-dacts">
-                  <button className="etq-dprint" disabled={!lojaId || emitindo} title={!lojaId ? 'Selecione uma loja no topo' : 'Imprimir 1 etiqueta'} onClick={() => emitir(it, p.modo)}>🖨 Imprimir</button>
-                  <button className="etq-dmais" title="Mais opções: cópias, peso, marca, SIF, lote" aria-label="Mais opções" onClick={() => setDrawer(it)}>⋯</button>
-                </div>}
+                {ps.length === 0 ? <div className="etq-pc-nomodo">sem prazo cadastrado</div>
+                  : ps.map((p) => (
+                    <button key={p.modo} className="etq-amodo" style={{ background: MODO_COR[p.modo] || '#14315f' }} disabled={!canEmit || !lojaId || emitindo}
+                      title={!lojaId ? 'Selecione uma loja no topo' : 'Imprimir 1 etiqueta agora'} onClick={() => emitir(it, p.modo)}>
+                      {MODO_LABEL[p.modo] || p.modo} · {fmtPrazo(p.prazo_horas)}
+                    </button>
+                  ))}
               </div>
             )
           })}
         </div>}
+      </div>
+      </div>
 
       {avulsa && <AvulsaDrawer emitindo={emitindo} onClose={() => setAvulsa(false)} onEmit={emitirAvulsa} />}
 
-      {drawer && <EmitDrawer item={drawer} prazos={prazosByItem[drawer.id] || []} grupo={drawer.grupo_id ? grupoById[drawer.grupo_id] : ''} emitindo={emitindo} onClose={() => setDrawer(null)} onEmit={(modo, opts) => emitir(drawer, modo, opts)} />}
+      {drawer && <EmitDrawer item={drawer} prazos={prazosByItem[drawer.id] || []} grupo={drawer.grupo_id ? grupoById[drawer.grupo_id] : ''} resp={respEtq} emitindo={emitindo} onClose={() => setDrawer(null)} onEmit={(modo, opts) => emitir(drawer, modo, opts)} />}
 
       {/* PIN por último: fica por cima dos outros modais */}
       {pinAsk && <PinModal operador={opsLoja.find((o) => o.id === opSel)?.nome || ''} onClose={() => setPinAsk(null)}
@@ -246,8 +237,8 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
   )
 }
 
-function EmitDrawer({ item, prazos, grupo, emitindo, onClose, onEmit }: {
-  item: Item; prazos: Prazo[]; grupo?: string; emitindo: boolean; onClose: () => void
+function EmitDrawer({ item, prazos, grupo, resp, emitindo, onClose, onEmit }: {
+  item: Item; prazos: Prazo[]; grupo?: string; resp?: string; emitindo: boolean; onClose: () => void
   onEmit: (modo: string, opts: { copias: number; quantidade: string; unidade: string; marca: string; sif: string; lote: string; valOriginal: string }) => void
 }) {
   const ps = prazos.slice().sort((a, b) => a.prazo_horas - b.prazo_horas)
@@ -260,8 +251,11 @@ function EmitDrawer({ item, prazos, grupo, emitindo, onClose, onEmit }: {
   const [lote, setLote] = useState('')
   const [valOriginal, setValOriginal] = useState('')
 
+  const [agora, setAgora] = useState(() => new Date())
+  useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30_000); return () => clearInterval(t) }, [])
   const prazoSel = ps.find((p) => p.modo === modo)
-  const validadePreview = prazoSel ? new Date(Date.now() + prazoSel.prazo_horas * 3600_000) : null
+  const ate = prazoSel ? new Date(agora.getTime() + prazoSel.prazo_horas * 3600_000) : null
+  const qtdTxt = quantidade.trim() ? ` · ${quantidade.trim()}${unidade}` : ''
 
   return (
     <div className="etq-ov" onClick={onClose}>
@@ -271,21 +265,37 @@ function EmitDrawer({ item, prazos, grupo, emitindo, onClose, onEmit }: {
           <div className="etq-fg">
             <label>Modo de conservação</label>
             <div className="etq-seg" style={{ flexWrap: 'wrap' }}>
-              {ps.map((p) => <button key={p.modo} className={modo === p.modo ? 'on' : ''} onClick={() => setModo(p.modo)}>{MODO_LABEL[p.modo] || p.modo} · {fmtPrazo(p.prazo_horas)}</button>)}
+              {ps.map((p) => { const c = MODO_COR[p.modo] || '#14315f', on = modo === p.modo
+                return <button key={p.modo} onClick={() => setModo(p.modo)} style={{ borderColor: c, background: on ? c : '#fff', color: on ? '#fff' : c, fontWeight: 800 }}>{MODO_LABEL[p.modo] || p.modo} · {fmtPrazo(p.prazo_horas)}</button> })}
             </div>
           </div>
-          <div className="valbox"><div className="k">Validade (prévia)</div><div className="v">{validadePreview ? fmtDT(validadePreview.toISOString()) : '—'}</div></div>
-          <div className="etq-row2">
-            <div className="etq-fg"><label>Quantidade</label><input value={quantidade} onChange={(e) => setQuantidade(e.target.value)} placeholder="Ex.: 250" /></div>
-            <div className="etq-fg"><label>Unidade</label>
-              <select value={unidade} onChange={(e) => setUnidade(e.target.value)}><option value="">—</option><option>g</option><option>kg</option><option>un</option><option>mL</option><option>L</option></select>
+          {/* a etiqueta como vai sair (mesmo rótulo da impressão) */}
+          <div className="etq-mprev" style={{ borderTopColor: MODO_COR[modo] || '#14315f' }}>
+            <div className="etq-plabel etq-plabel-prev">
+              <div className="pl-nome">{item.nome}</div>
+              <div className="pl-modo">{(MODO_LABEL[modo] || modo).toUpperCase()}{qtdTxt}</div>
+              <div className="pl-dates">
+                {valOriginal && <div className="pl-drow"><span>VAL. ORIG.</span><b>{valOriginal.split('-').reverse().join('/')}</b></div>}
+                <div className="pl-drow"><span>MANIPULAÇÃO</span><b>{fmtCurto(agora)}</b></div>
+                <div className="pl-drow pl-util"><span>UTILIZAR ATÉ</span><b>{ate ? fmtCurto(ate) : '—'}</b></div>
+              </div>
+              <div className="pl-bottom">
+                <div className="pl-resp">RESP: {resp || '—'}</div>
+                <div className="pl-qrbox"><div className="pl-qr etq-qr-fake" /><div className="pl-code">#código</div></div>
+              </div>
             </div>
           </div>
           <div className="etq-row2">
-            <div className="etq-fg"><label>Cópias</label>
+            <div className="etq-fg"><label>Quantidade de etiquetas</label>
               <div className="stepper"><button type="button" onClick={() => setCopias((c) => Math.max(1, c - 1))}>−</button><span>{copias}</span><button type="button" onClick={() => setCopias((c) => c + 1)}>+</button></div>
             </div>
             <div className="etq-fg"><label>Val. original (opcional)</label><input type="date" value={valOriginal} onChange={(e) => setValOriginal(e.target.value)} /></div>
+          </div>
+          <div className="etq-row2">
+            <div className="etq-fg"><label>Peso / quantidade (opcional)</label><input value={quantidade} onChange={(e) => setQuantidade(e.target.value)} placeholder="Ex.: 250" /></div>
+            <div className="etq-fg"><label>Unidade</label>
+              <select value={unidade} onChange={(e) => setUnidade(e.target.value)}><option value="">—</option><option>g</option><option>kg</option><option>un</option><option>mL</option><option>L</option></select>
+            </div>
           </div>
           <div className="etq-row2">
             <div className="etq-fg"><label>Marca / fornecedor</label><input value={marca} onChange={(e) => setMarca(e.target.value)} placeholder="(usa o padrão se vazio)" /></div>
@@ -296,7 +306,7 @@ function EmitDrawer({ item, prazos, grupo, emitindo, onClose, onEmit }: {
         </div>
         <div className="etq-mf">
           <button className="etq-btn" onClick={onClose}>Cancelar</button>
-          <button className="etq-btn etq-btn-pri" disabled={emitindo || !modo} onClick={() => onEmit(modo, { copias, quantidade, unidade, marca, sif, lote, valOriginal })}>{emitindo ? 'Gerando…' : `🖨 Imprimir ${copias > 1 ? `(${copias})` : ''}`}</button>
+          <button className="etq-btn etq-btn-pri" disabled={emitindo || !modo} onClick={() => onEmit(modo, { copias, quantidade, unidade, marca, sif, lote, valOriginal })}>{emitindo ? 'Gerando…' : `🖨 Imprimir ${copias} etiqueta${copias > 1 ? 's' : ''}`}</button>
         </div>
       </div>
     </div>
