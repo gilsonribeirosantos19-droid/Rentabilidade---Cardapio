@@ -34,6 +34,7 @@ type Insumo = {
   tipo_baixa?: string
   observacao?: string | null
   conta_gerencial_id?: string | null   // conta gerencial do DRE (ex.: Salmão, Embalagens)
+  oculto_ficha_operacional?: boolean   // não sai na ficha operacional da cozinha (óleo, gás, embalagem...)
   ativo?: boolean
 }
 type Conta = { id: string; codigo: string; nome: string; parent_codigo?: string | null }
@@ -226,6 +227,14 @@ export function Insumos() {
         const prox = (Number(mx?.[0]?.codigo_interno) || 0) + 1
         const { error } = await supabase.from('insumos').insert({ ...payload, tenant_id: tenantId, preco_compra: 0, rendimento_pct: 100, codigo_interno: prox }); if (error) throw erroDup(error)
       }
+      // ficha operacional (coluna nova, vai separada: se o SQL ainda não rodou, o item salva normal)
+      const prevOc = f.id ? !!lista.find((x) => x.id === f.id)?.oculto_ficha_operacional : false
+      if (!!f.oculto_ficha_operacional !== prevOc) {
+        let q = supabase.from('insumos').update({ oculto_ficha_operacional: !!f.oculto_ficha_operacional }).eq('tenant_id', tenantId)
+        q = f.id ? q.eq('id', f.id) : q.eq('nome', nome).eq('ativo', true)
+        const { error } = await q
+        if (error) throw new Error(/column|schema cache/i.test(error.message) ? 'Item salvo. Para usar “Aparece na ficha operacional”, rode antes o SQL ficha_operacional.sql.' : 'Item salvo, mas a opção da ficha operacional não: ' + error.message)
+      }
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['insumos'] }); showToast('Item salvo.', 'ok'); setCadForm(novoForm()); setTab('produtos') },
     onError: (e: Error) => showToast(e.message, 'err'),
@@ -307,6 +316,11 @@ export function Insumos() {
                 </div>
                 <div className="form-group"><label className="form-label">Participa do CMV</label>
                   <select className="form-select" value={cadForm.participa_cmv === 'nao' ? 'nao' : 'sim'} onChange={(e) => setF('participa_cmv', e.target.value)}><option value="sim">Sim</option><option value="nao">Não</option></select>
+                </div>
+                <div className="form-group"><label className="form-label">Aparece na ficha operacional</label>
+                  <select className="form-select" value={cadForm.oculto_ficha_operacional ? 'nao' : 'sim'} onChange={(e) => setCadForm((c) => ({ ...c, oculto_ficha_operacional: e.target.value === 'nao' }))} title="Não = some da ficha da cozinha (ex.: óleo de fritura, gás, embalagem). A ficha técnica e o custo não mudam.">
+                    <option value="sim">Sim</option><option value="nao">Não (óleo, gás, embalagem…)</option>
+                  </select>
                 </div>
                 <div className="form-group"><label className="form-label">Tipo de baixa</label>
                   <select className="form-select" value={cadForm.tipo_baixa || 'consumo'} onChange={(e) => setF('tipo_baixa', e.target.value)}><option value="consumo">Consumo</option><option value="producao">Produção</option><option value="nao_baixa">Não baixa</option></select>

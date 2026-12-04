@@ -7,6 +7,7 @@ import { useLoja } from '../lib/loja'
 import { custoDoInsumo } from '../lib/cost'
 import { FichaModal } from './FichaModal'
 import { brlCur as brl } from '../lib/format'
+import { imprimirFichaOperacional, ehReferencia, montarLinhasPar, type OpOpcoes } from '../lib/fichaOperacional'
 import './fichas.css'
 
 type Item = { id?: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number; ordem?: number }
@@ -14,6 +15,7 @@ type Ficha = {
   id: string; nome?: string; categoria?: string; rendimento_porcoes?: number; preco_venda?: number | null
   status?: string; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; produto_id?: string | null
   preco_delivery?: number | null; observacoes?: string | null; created_at?: string; atualizado_em?: string
+  modo_preparo?: string | null; versao_atual?: number | null; foto_url?: string | null; peso_aprox_g?: number | null
   itens_ficha?: Item[]
 }
 type PrecoParams = { txDel: number; txCar: number; txImp: number; txIfood: number; margMin: number }
@@ -107,6 +109,7 @@ export function FichasTecnicas() {
   const [editing, setEditing] = useState<Ficha | 'new' | null>(null)
   const [dup, setDup] = useState<Ficha | null>(null)   // ficha ORIGEM da duplicação
   const [menu, setMenu] = useState<{ f: Ficha; x: number; y: number } | null>(null)   // menu "⋮" de ações da linha
+  const [opFichas, setOpFichas] = useState<Ficha[] | null>(null)   // ficha operacional (cozinha): fichas escolhidas p/ imprimir
 
   const { data: fichas = [], isLoading } = useQuery({
     queryKey: ['fichas', tenantId], enabled: !!tenantId,
@@ -218,6 +221,12 @@ export function FichasTecnicas() {
     statusText: (f) => { const mm = metricas(f); return statusPill(f, mm.cmv, mm.pv).t },
   }
   const imprimirLista = (fs: Ficha[]) => printFichas(fs, empresa ?? null, printCtx)
+  const imprimirOperacional = (fs: Ficha[], o: OpOpcoes) => imprimirFichaOperacional(fs, {
+    tenantId: tenantId || '', insMap,
+    prodNome: Object.fromEntries(produtos.map((p) => [p.id, p.nome || ''])),
+    todas: fichas,
+    codigo: (f) => fichaCodigo(f as Ficha),
+  }, o)
   const filtrada = useMemo(() => {
     const q = norm(busca.trim())
     const arr = fichas.filter((f) => {
@@ -275,6 +284,7 @@ export function FichasTecnicas() {
         <div className="ds-actions">
           <button className="btn-ghost"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" /></svg> Mais filtros</button>
           <button className="btn-ghost" onClick={() => imprimirLista(filtrada)} title="Imprimir / Salvar PDF de todas as fichas do filtro">🖨 Imprimir ({filtrada.length})</button>
+          <button className="btn-ghost" onClick={() => setOpFichas(filtrada)} title="Ficha da cozinha: sem custo/preço, com foto, quantidades e modo de preparo">🍳 Ficha operacional ({filtrada.length})</button>
           {canEdit
             ? <button className="fic-nova" onClick={() => setEditing('new')}>+ Nova ficha</button>
             : <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
@@ -330,8 +340,9 @@ export function FichasTecnicas() {
       </>)}
 
       {ver && (() => { const mm = metricas(ver); const st = statusPill(ver, mm.cmv, mm.pv); return (
-        <VerFicha ficha={ver} m={mm} st={st} insMap={insMap} custoItem={(it) => custoItem(it, new Set())} custoBase={custoBase} processadoIds={processadoIds} produtoById={produtoById} params={params} tenantId={tenantId} lojaId={lojaCusto} canEdit={canEdit} onClose={() => setVer(null)} onEdit={() => { setEditing(ver); setVer(null) }} />
+        <VerFicha ficha={ver} m={mm} st={st} insMap={insMap} custoItem={(it) => custoItem(it, new Set())} custoBase={custoBase} processadoIds={processadoIds} produtoById={produtoById} params={params} tenantId={tenantId} lojaId={lojaCusto} canEdit={canEdit} onClose={() => setVer(null)} onEdit={() => { setEditing(ver); setVer(null) }} onOperacional={() => setOpFichas([ver])} />
       ) })()}
+      {opFichas && <OpModal fichas={opFichas} todas={fichas} onClose={() => setOpFichas(null)} onPrint={(o) => { imprimirOperacional(opFichas, o); setOpFichas(null) }} />}
       {(editing || dup) && (() => {
         // DUPLICAR: copia ingredientes/rendimento/preparo da origem, mas SEM id/produto/preço
         // (id vazio → salva NOVA; você escolhe o prato no seletor; preço vem do novo produto).
@@ -349,7 +360,46 @@ export function FichasTecnicas() {
   )
 }
 
-function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, produtoById, params, tenantId, lojaId, canEdit = true, onClose, onEdit }: {
+// opções da ficha operacional (cozinha) antes de imprimir — lembra a última escolha neste aparelho
+function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: Ficha[]; onClose: () => void; onPrint: (o: OpOpcoes) => void }) {
+  const KEY = 'aiko-ficha-operacional-opcoes'
+  const [o, setO] = useState<OpOpcoes>(() => { try { return { porFolha: 'par', preparo: true, foto: true, peso: true, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return { porFolha: 'par', preparo: true, foto: true, peso: true } } })
+  const set = (p: Partial<OpOpcoes>) => setO((x) => ({ ...x, ...p }))
+  const ir = () => { try { localStorage.setItem(KEY, JSON.stringify(o)) } catch { /* sem storage */ } onPrint(o) }
+  const nMeia = fichas.filter((f) => ehReferencia(f)).length
+  const vale = fichas.filter((f) => !ehReferencia(f))
+  const par = useMemo(() => {
+    if (o.porFolha !== 'par') return { folhas: 0, iguais: 0 }
+    const l = montarLinhasPar(fichas, todas)
+    return { folhas: Math.ceil(l.length / 2), iguais: l.flat().filter((c) => c?.lado === 'amb').length }
+  }, [o.porFolha, fichas, todas])
+  const semFoto = vale.filter((f) => !f.foto_url).length, semPrep = vale.filter((f) => !(f.modo_preparo || '').trim()).length
+  const chk = { display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, cursor: 'pointer' } as const
+  return (
+    <div className="dp-overlay" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, padding: '20px 22px', width: 'min(440px, calc(100vw - 32px))', margin: 'auto', alignSelf: 'center', boxShadow: '0 20px 50px rgba(0,0,0,.25)' }}>
+        <h2 style={{ margin: '0 0 4px', fontSize: 17 }}>🍳 Ficha operacional (cozinha)</h2>
+        <p style={{ margin: '0 0 14px', fontSize: 12.5, color: '#64748b' }}>{vale.length} ficha(s) · sem custo e sem preço{nMeia ? ` · ${nMeia} que só apontam para outro prato (meia porção, rodízios = (RP), combos) ficam de fora` : ''}</p>
+        <div style={{ display: 'grid', gap: 10 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {(['par', 2, 1] as const).map((n) => <button key={n} type="button" onClick={() => set({ porFolha: n })} style={{ flex: 1, padding: '9px 8px', borderRadius: 9, border: '1.5px solid ' + (o.porFolha === n ? '#c8102e' : '#e2e8f0'), background: o.porFolha === n ? '#fdecee' : '#fff', fontWeight: 700, fontSize: 12.5, cursor: 'pointer' }}>{n === 'par' ? 'À la carte + Rodízio' : n === 2 ? '2 pratos por folha' : '1 prato por folha'}</button>)}
+          </div>
+          {o.porFolha === 'par' && <p style={{ margin: 0, fontSize: 12, color: '#64748b' }}>Folha deitada: o mesmo prato à la carte (vermelho) e no rodízio — ficha (RP) — ao lado (preto). Receita igual nos dois sai numa ficha só; fichas sem par se juntam 2 por linha. {par.folhas} folha(s){par.iguais ? ` · ${par.iguais} prato(s) com receita igual no rodízio` : ''}.</p>}
+          <label style={chk}><input type="checkbox" checked={o.preparo} onChange={(e) => set({ preparo: e.target.checked })} /> Modo de preparo{semPrep ? <span style={{ color: '#b45309', fontSize: 12 }}>({semPrep} sem preparo)</span> : null}</label>
+          <label style={chk}><input type="checkbox" checked={o.foto} onChange={(e) => set({ foto: e.target.checked })} /> Foto do prato{semFoto ? <span style={{ color: '#b45309', fontSize: 12 }}>({semFoto} sem foto)</span> : null}</label>
+          <label style={chk}><input type="checkbox" checked={o.peso} onChange={(e) => set({ peso: e.target.checked })} /> Peso aproximado</label>
+        </div>
+        <p style={{ fontSize: 12, color: '#64748b', margin: '12px 0 0' }}>Insumos marcados “Aparece na ficha operacional: Não” (óleo, gás, embalagem…) ficam de fora.</p>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 16 }}>
+          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
+          <button onClick={ir} style={{ background: '#c8102e', color: '#fff', border: 0, borderRadius: 9, padding: '9px 16px', fontWeight: 700, cursor: 'pointer' }}>🖨 Imprimir</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, produtoById, params, tenantId, lojaId, canEdit = true, onClose, onEdit, onOperacional }: {
   ficha: Ficha
   m: { custo: number; pv: number; cmv: number | null; margem: number | null }
   st: { t: string; bg: string; c: string }
@@ -364,6 +414,7 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
   canEdit?: boolean
   onClose: () => void
   onEdit: () => void
+  onOperacional?: () => void
 }) {
   const [tab, setTab] = useState<'resumo' | 'ingredientes' | 'financeiro' | 'historico'>('resumo')
   const itens = [...(ficha.itens_ficha || [])].sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
@@ -478,7 +529,8 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
         <div className="dp-hdr">
           <h2>{ficha.nome}</h2>
           <span className="dp-badge" style={{ background: st.bg, color: st.c }}>{st.t}</span>
-          <button onClick={imprimir} title="Imprimir / Salvar em PDF" style={{ marginLeft: 'auto', marginRight: 8, background: '#14315f', color: '#fff', border: 0, borderRadius: 7, padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>🖨 Imprimir / PDF</button>
+          {onOperacional && <button onClick={onOperacional} title="Ficha da cozinha (sem custo)" style={{ marginLeft: 'auto', background: '#fff', color: '#c8102e', border: '1.5px solid #c8102e', borderRadius: 7, padding: '5px 11px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>🍳 Ficha operacional</button>}
+          <button onClick={imprimir} title="Imprimir / Salvar em PDF" style={{ marginLeft: onOperacional ? 8 : 'auto', marginRight: 8, background: '#14315f', color: '#fff', border: 0, borderRadius: 7, padding: '6px 12px', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>🖨 Imprimir / PDF</button>
           <button className="dp-x" onClick={onClose}>✕</button>
         </div>
         <div className="dp-tabs">
