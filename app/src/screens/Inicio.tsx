@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
+import { Archive, Boxes, ShoppingCart, Percent, TriangleAlert, FileWarning, ClipboardList, ClipboardCheck, FileCheck2, Bell, Store, Layers, ChevronRight } from 'lucide-react'
+import { Panel, KpiStrip, StatusBadge, type Tone } from '../components/ds'
+import { usePerms } from '../lib/perms'
 import './inicio.css'
 
 type Insumo = { id: string; nome: string; participa_cmv?: string }
@@ -108,7 +111,6 @@ export function Inicio() {
   // ---- Comparativo por loja ----
   const lojasFilt = lojaId ? lojas.filter((l) => l.id === lojaId) : lojas
   const aggMap = useMemo(() => Object.fromEntries(cmp.map((r) => [r.loja_id, r])) as Record<string, Cmp>, [cmp])
-  const maxComp = Math.max(...lojasFilt.map((l) => Number(aggMap[l.id]?.compras_mes) || 0), 1)
   const tot = lojasFilt.reduce((t, l) => { const a = aggMap[l.id] || {}; t.val += +(a.valor_estoque || 0); t.comp += +(a.compras_mes || 0); t.perd += +(a.perdas_mes || 0); t.cons += +(a.consumo_mes || 0); t.fat += +(a.fat_mes || 0); t.inv += +(a.inv_ativos || 0); t.invT += +(a.inv_total || 0); return t }, { val: 0, comp: 0, perd: 0, cons: 0, fat: 0, inv: 0, invT: 0 })
 
   // Compras do mês separadas: CMV (matéria-prima, participa_cmv != 'nao') × outros (embalagem/limpeza/EPI…)
@@ -126,105 +128,125 @@ export function Inicio() {
   }, [entradas, insumos])
   const totCmv = lojasFilt.reduce((s, l) => { const c = compCmv[l.id] || { cmv: 0, total: 0 }; s.cmv += c.cmv; s.total += c.total; return s }, { cmv: 0, total: 0 })
 
-  const covTxt = (d: number) => d < 1 ? `${(d * 24).toFixed(0)}h` : `${d.toFixed(1)} dia${d >= 2 ? 's' : ''}`
-  const covColor = (d: number) => d < 2 ? '#e11d48' : d < 7 ? '#f97316' : '#f59e0b'
+
+  const covTxt = (d: number) => d < 1 ? `${(d * 24).toFixed(0)}h` : `${d.toFixed(1).replace('.', ',')} dia${d >= 2 ? 's' : ''}`
+  // Situação da cobertura: MESMAS faixas de antes (<2 dias / <7 dias / resto), só ganharam nome.
+  // Cobertura negativa = saldo negativo (não é "dias") → mostrado à parte, sem número (investigar).
+  const covSit = (d: number): { tone: Tone; txt: string } => d < 0 ? { tone: 'danger', txt: 'Saldo negativo' } : d < 2 ? { tone: 'danger', txt: 'Crítico' } : d < 7 ? { tone: 'warn', txt: 'Atenção' } : { tone: 'neutral', txt: 'Monitorar' }
+
+  // abrir o detalhe (só se o usuário pode ver aquela tela — permissões não mudam)
+  const { podeVer } = usePerms()
+  const ir = (key: string, label: string) => podeVer(key) ? () => window.dispatchEvent(new CustomEvent('aiko:open-screen', { detail: { key, label } })) : undefined
+
+  const pct = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'
+  const cmvAcima = cmvPct != null && +cmvPct > 30   // regra que já existia no alerta de CMV
+
+  const pend: { key: string; icon: typeof ClipboardList; label: string; n: number; tone: Tone; sit: string; go?: () => void }[] = [
+    { key: 'ped', icon: ShoppingCart, label: 'Pedidos aguardando envio', n: pedPend, tone: pedPend > 0 ? 'warn' : 'ok', sit: pedPend > 0 ? 'Pendente' : 'Sem pendências', go: ir('compras/pedidos', 'Pedidos de Compra') },
+    { key: 'inv', icon: ClipboardList, label: 'Inventários em aberto', n: invAbertos, tone: invAbertos > 0 ? 'info' : 'ok', sit: invAbertos > 0 ? 'Em andamento' : 'Sem pendências', go: ir('estoque/inventario', 'Inventário') },
+    { key: 'sol', icon: FileCheck2, label: 'Solicitações para aprovação', n: 0, tone: 'ok', sit: 'Sem pendências' },
+  ]
+  const totPend = pend.reduce((s, p) => s + p.n, 0)
 
   return (
-    <div className="inicio-screen">
-      <div className="inc-grid">
-        <div>
-          {/* KPIs */}
-          <div className="kpi-5">
-            <div className="kpi-card"><div className="kpi-label">Compras da Semana</div><div className="kpi-icon-row"><div className="kpi-icon" style={{ background: '#f0fdf4' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#16a34a" strokeWidth={2}><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg></div><div><div className="kpi-val" style={{ fontSize: 16 }}>{brl(k.compSem)}</div><div className="kpi-unit">{k.compSemQtd} entradas</div></div></div><div className={'kpi-cmp ' + (cmpSem ? (cmpSem.up ? 'up' : 'down') : 'neutral')}>{cmpSem ? `${cmpSem.up ? '↑' : '↓'} ${cmpSem.pct}% vs período anterior` : '— sem período anterior'}</div></div>
-            <div className="kpi-card"><div className="kpi-label">Compras do Mês</div><div className="kpi-icon-row"><div className="kpi-icon" style={{ background: '#eff6ff' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth={2}><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" /></svg></div><div><div className="kpi-val" style={{ fontSize: 16 }}>{brl(k.compMes)}</div></div></div><div className="kpi-cmp neutral">total de entradas no mês</div></div>
-            <div className="kpi-card"><div className="kpi-label">Valor do Estoque</div><div className="kpi-icon-row"><div className="kpi-icon" style={{ background: '#fff7ed' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#f97316" strokeWidth={2}><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 3H8" /></svg></div><div><div className="kpi-val" style={{ fontSize: 16 }}>{brl(k.valEst)}</div></div></div><div className="kpi-cmp neutral">matéria-prima · total {brl(k.valEstTotal)}</div></div>
-            <div className="kpi-card"><div className="kpi-label">Perdas da Semana</div><div className="kpi-icon-row"><div className="kpi-icon" style={{ background: '#fff1f2' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /></svg></div><div><div className="kpi-val">{k.perdSem}</div><div className="kpi-unit">registros</div></div></div><div className={'kpi-cmp ' + (cmpPerd ? (cmpPerd.good ? 'up' : 'down') : 'neutral')}>{cmpPerd ? `${cmpPerd.good ? '↓' : '↑'} ${cmpPerd.pct}% vs período anterior` : '— sem período anterior'}</div></div>
-            <div className="kpi-card"><div className="kpi-label">Perdas do Mês</div><div className="kpi-icon-row"><div className="kpi-icon" style={{ background: '#fff1f2' }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e11d48" strokeWidth={2}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg></div><div><div className="kpi-val">{k.perdMes}</div><div className="kpi-unit">registro(s)</div></div></div><div className="kpi-cmp neutral">perdas registradas no mês</div></div>
-          </div>
+    <div className="inicio-screen inc2">
+      <Panel icon={Layers} title="Posição operacional" right={lojaId ? (lojas.find((l) => l.id === lojaId)?.nome || '') + ' · mês atual' : 'Todas as lojas · mês atual'}>
+        <KpiStrip items={[
+          { key: 'est', icon: Archive, label: 'Estoque total', value: brl(k.valEstTotal), sub: 'Todos os itens', tone: k.valEstTotal < 0 ? 'danger' : undefined },
+          { key: 'mp', icon: Boxes, label: 'Matéria-prima', value: brl(k.valEst), sub: 'Itens que entram no CMV', tone: k.valEst < 0 ? 'danger' : undefined },
+          { key: 'cmp', icon: ShoppingCart, label: 'Compras do mês', value: brl(k.compMes), title: `${k.compSemQtd} entradas nos últimos 7 dias`,
+            sub: <>Semana: {brl(k.compSem)}{cmpSem && <span style={{ color: cmpSem.up ? 'var(--ok)' : 'var(--danger)' }}> {cmpSem.up ? '↑' : '↓'}{cmpSem.pct}%</span>}</> },
+          { key: 'cmv', icon: Percent, label: 'CMV real', value: cmvPct != null ? pct(+cmvPct) : '—', tone: cmvAcima ? 'danger' : undefined, sub: cmvPct == null ? 'Sem faturamento no mês' : 'Meta: 28,0%' },
+          { key: 'ps', icon: TriangleAlert, label: 'Perdas da semana', value: k.perdSem, tone: k.perdSem > 0 ? 'danger' : undefined,
+            sub: cmpPerd ? <span style={{ color: cmpPerd.good ? 'var(--ok)' : 'var(--danger)' }}>{cmpPerd.good ? '↓' : '↑'} {cmpPerd.pct}% vs semana anterior</span> : 'registros' },
+          { key: 'pm', icon: FileWarning, label: 'Perdas do mês', value: k.perdMes, tone: k.perdMes > 0 ? 'danger' : undefined, sub: 'registros' },
+        ]} />
+      </Panel>
 
-          {/* Pendências */}
-          <div className="sec-title">Pendências Operacionais</div>
-          <div className="tbl-wrap">
-            <table className="tbl">
-              <thead><tr><th>Item</th><th className="r">Quantidade</th><th style={{ width: 30 }} /></tr></thead>
+      <div className="inc2-row">
+        <Panel icon={ClipboardCheck} title="Pendências operacionais" right={totPend === 1 ? '1 pendência' : `${totPend} pendências`} flush>
+          <table className="ds-tbl">
+            <thead><tr><th>Processo</th><th className="r">Qtd.</th><th>Situação</th><th className="chev" /></tr></thead>
+            <tbody>
+              {pend.map(({ key, icon: Ic, label, n, tone, sit, go }) => (
+                <tr key={key} className={go ? 'go' : undefined} onClick={go}>
+                  <td><span className="ic-cell"><Ic size={15} strokeWidth={1.75} />{label}</span></td>
+                  <td className={'r num' + (n > 0 && tone === 'warn' ? ' inc2-warn' : '')} style={{ fontWeight: 700 }}>{n}</td>
+                  <td><StatusBadge tone={tone}>{sit}</StatusBadge></td>
+                  <td className="chev">{go && <ChevronRight size={15} />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Panel>
+
+        <Panel icon={Bell} title="Alertas operacionais" flush>
+          <ul className="ds-alerts">
+            {(() => { const go = ir('estoque/saldo', 'Saldo de Estoque'); return <>
+              <li className={go ? 'go' : undefined} onClick={go}><span className={'dot ' + (ruptura > 0 ? 't-danger' : 't-ok')} /><span className="lbl">Itens em ruptura<small>Sem estoque disponível</small></span><span className={'n' + (ruptura > 0 ? ' t-danger' : '')}>{ruptura}</span><span className="chev">{go && <ChevronRight size={15} />}</span></li>
+              <li className={go ? 'go' : undefined} onClick={go}><span className={'dot ' + (critico > 0 ? 't-warn' : 't-ok')} /><span className="lbl">Estoque crítico<small>Abaixo do mínimo</small></span><span className={'n' + (critico > 0 ? ' t-warn' : '')}>{critico}</span><span className="chev">{go && <ChevronRight size={15} />}</span></li>
+            </> })()}
+            <li><span className="dot t-ok" /><span className="lbl">Inventários atrasados<small>Tudo em dia</small></span><span className="n">0</span><span className="chev" /></li>
+            {cmvAcima && <li><span className="dot t-danger" /><span className="lbl">CMV acima da meta<small>CMV real {pct(+cmvPct!)} · meta 28,0%</small></span><span className="n t-danger">!</span><span className="chev" /></li>}
+          </ul>
+        </Panel>
+
+        <Panel icon={Boxes} title="Cobertura de estoque" right="menor cobertura" flush>
+          {criticos.length === 0 ? <div className="ds-empty">Nenhum item crítico</div> : (
+            <table className="ds-tbl">
+              <thead><tr><th>Produto</th><th className="r">Cobertura</th><th>Situação</th></tr></thead>
               <tbody>
-                {[
-                  { ic: '#fff7ed', col: '#f97316', label: 'Pedidos pendentes para enviar', n: pedPend, nc: '#22c55e' },
-                  { ic: '#f0fdf4', col: '#16a34a', label: 'Inventários em aberto', n: invAbertos, nc: '#22c55e' },
-                  { ic: '#eff6ff', col: '#2563eb', label: 'Solicitações pendentes aguardando aprovação', n: 0, nc: '#22c55e' },
-                ].map((r, i) => (
-                  <tr key={i}>
-                    <td><div style={{ display: 'flex', alignItems: 'center', gap: 10 }}><div className="pend-ic" style={{ background: r.ic }}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={r.col} strokeWidth={2}><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg></div><span style={{ fontSize: 13, fontWeight: 500 }}>{r.label}</span></div></td>
-                    <td className="r"><span className="pend-num" style={{ color: r.nc }}>{r.n}</span></td>
-                    <td><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#cbd5e1" strokeWidth={2}><polyline points="9 18 15 12 9 6" /></svg></td>
+                {criticos.map((r) => { const s = covSit(r.cob); return (
+                  <tr key={r.ins.id}>
+                    <td className="inc2-nome" title={r.ins.nome}>{r.ins.nome}</td>
+                    <td className="r num" style={{ fontWeight: 600 }}>{r.cob < 0 ? '—' : covTxt(r.cob)}</td>
+                    <td><StatusBadge tone={s.tone}>{s.txt}</StatusBadge></td>
                   </tr>
-                ))}
+                ) })}
               </tbody>
             </table>
-          </div>
-
-          {/* Comparativo por Loja */}
-          <div className="sec-title">Comparativo por Loja <span className="sec-sub">— mês atual</span></div>
-          <div className="tbl-wrap" style={{ marginBottom: 6 }}>
-            <table className="tbl">
-              <thead><tr><th style={{ minWidth: 185 }}>Loja</th><th className="r">Valor do Estoque</th><th>Compras do Mês</th><th className="r">CMV</th><th className="r">Fora do CMV</th><th className="r">Perdas (R$)</th><th className="r">CMV Real</th><th className="r">Inventários</th></tr></thead>
-              <tfoot><tr><td>TOTAL GERAL</td><td className="r mono">{brl(tot.val)}</td><td className="mono" style={{ fontSize: 12 }}>{brl(tot.comp)}</td><td className="r mono">{brl(totCmv.cmv)}</td><td className="r mono" style={{ color: '#64748b' }}>{brl(totCmv.total - totCmv.cmv)}</td><td className="r mono">{brl(tot.perd)}</td><td className="r mono">{tot.fat > 0 ? (tot.cons / tot.fat * 100).toFixed(1) + '%' : '—'}</td><td className="r">{tot.inv} / {tot.invT}</td></tr></tfoot>
-              <tbody>
-                {lojasFilt.length === 0 ? <tr><td colSpan={8} className="muted" style={{ textAlign: 'center' }}>Sem lojas cadastradas</td></tr>
-                  : lojasFilt.map((loja) => {
-                    const a = aggMap[loja.id] || {}
-                    const cc = compCmv[loja.id] || { cmv: 0, total: 0 }
-                    const compMes = +(a.compras_mes || 0), perdMes = +(a.perdas_mes || 0), fat = +(a.fat_mes || 0), cons = +(a.consumo_mes || 0)
-                    const cmv = fat > 0 ? (cons / fat * 100).toFixed(1) : '—'
-                    const barPct = maxComp > 0 ? Math.round(compMes / maxComp * 100) : 0
-                    return (
-                      <tr key={loja.id}>
-                        <td style={{ whiteSpace: 'nowrap' }}><span className="loja-icon"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#64748b" strokeWidth={2}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg></span>{loja.nome}</td>
-                        <td className="r mono">{brl(a.valor_estoque)}</td>
-                        <td><div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><div className="mini-bar-wrap"><div className="mini-bar" style={{ width: barPct + '%', background: compMes > 0 ? '#22c55e' : '#e2e8f0' }} /></div><span className="mono" style={{ fontSize: 12 }}>{brl(compMes)}</span></div></td>
-                        <td className="r mono">{brl(cc.cmv)}</td>
-                        <td className="r mono" style={{ color: '#64748b' }}>{brl(cc.total - cc.cmv)}</td>
-                        <td className="r mono" style={{ color: perdMes > 0 ? '#e11d48' : undefined }}>{brl(perdMes)}</td>
-                        <td className="r mono">{cmv !== '—' ? cmv + '%' : '—'}</td>
-                        <td className="r" style={{ color: (+(a.inv_ativos || 0)) > 0 ? '#f97316' : '#94a3b8', fontWeight: 600 }}>{+(a.inv_ativos || 0)} / {+(a.inv_total || 0)}</td>
-                      </tr>
-                    )
-                  })}
-              </tbody>
-            </table>
-          </div>
-          <div className="muted">{lojasFilt.length === lojas.length ? 'Exibindo todos os registros' : `Exibindo ${lojasFilt.length} loja(s)`}</div>
-        </div>
-
-        {/* RIGHT SIDEBAR */}
-        <div>
-          <div className="right-panel">
-            <div className="rp-title">Alertas Importantes</div>
-            <div className="alert-row" style={{ background: '#fef2f2' }}>
-              <div className="alert-dot" style={{ background: ruptura > 0 ? '#fee2e2' : '#f0fdf4', color: ruptura > 0 ? '#e11d48' : '#16a34a', fontFamily: 'DM Mono, monospace', fontWeight: 800 }}>{ruptura}</div>
-              <div><div className="alert-row-title">{ruptura} {ruptura !== 1 ? 'itens' : 'item'} em ruptura</div><div className="alert-row-sub">Sem estoque disponível</div></div><span className="alert-row-arrow">›</span>
-            </div>
-            <div className="alert-row" style={{ background: '#fffbeb' }}>
-              <div className="alert-dot" style={{ background: '#fff7ed', color: '#f97316', fontFamily: 'DM Mono, monospace', fontWeight: 800 }}>{critico}</div>
-              <div><div className="alert-row-title">{critico} {critico !== 1 ? 'itens' : 'item'} com estoque crítico</div><div className="alert-row-sub">Abaixo da cobertura ideal</div></div><span className="alert-row-arrow">›</span>
-            </div>
-            <div className="alert-row" style={{ background: '#eff6ff' }}>
-              <div className="alert-dot" style={{ background: '#dbeafe' }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth={2.5}><line x1="12" y1="1" x2="12" y2="23" /><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg></div>
-              <div><div className="alert-row-title">CMV {cmvPct ? cmvPct + '%' : 'sem dados'}</div><div className="alert-row-sub">{cmvPct == null ? 'Sem faturamento lançado no mês' : (+cmvPct > 30 ? 'Acima da meta (28,0%)' : 'Dentro da meta (28,0%)')}</div></div><span className="alert-row-arrow">›</span>
-            </div>
-            <div className="alert-row" style={{ background: '#f0fdf4' }}>
-              <div className="alert-dot" style={{ background: '#dcfce7', color: '#16a34a', fontFamily: 'DM Mono, monospace', fontWeight: 800 }}>0</div>
-              <div><div className="alert-row-title">0 inventários atrasados</div><div className="alert-row-sub">Tudo em dia</div></div><span className="alert-row-arrow">›</span>
-            </div>
-          </div>
-
-          <div className="right-panel">
-            <div className="rp-title">Estoque Crítico (Cobertura)</div>
-            {criticos.length === 0 ? <div className="muted">Nenhum item crítico</div>
-              : criticos.map((r) => <div key={r.ins.id} className="crit-row"><span className="crit-nome">{r.ins.nome}</span><span className="crit-dias" style={{ color: covColor(r.cob) }}>{covTxt(r.cob)}</span></div>)}
-          </div>
-        </div>
+          )}
+        </Panel>
       </div>
+
+      <Panel icon={Store} title="Posição por unidade" sub="— mês atual" right={lojasFilt.length === lojas.length ? `${lojas.length} unidades` : `Exibindo ${lojasFilt.length} loja(s)`} flush className="inc2-unid">
+        <div className="inc2-scroll">
+          <table className="ds-tbl">
+            <thead><tr><th>Unidade</th><th className="r">Valor do estoque</th><th className="r">Compras do mês</th><th className="r">CMV (R$)</th><th className="r">Fora do CMV</th><th className="r">Perdas (R$)</th><th className="r">CMV real</th><th className="r">Inventários</th></tr></thead>
+            <tbody>
+              {lojasFilt.length === 0 ? <tr><td colSpan={8} className="ds-empty">Sem lojas cadastradas</td></tr>
+                : lojasFilt.map((loja) => {
+                  const a = aggMap[loja.id] || {}
+                  const cc = compCmv[loja.id] || { cmv: 0, total: 0 }
+                  const val = +(a.valor_estoque || 0), compMes = +(a.compras_mes || 0), perdMes = +(a.perdas_mes || 0), fat = +(a.fat_mes || 0), cons = +(a.consumo_mes || 0)
+                  const invA = +(a.inv_ativos || 0)
+                  return (
+                    <tr key={loja.id}>
+                      <td><span className="ic-cell"><Store size={14} strokeWidth={1.75} />{loja.nome}</span></td>
+                      <td className={'r num' + (val < 0 ? ' neg' : '')}>{brl(val)}</td>
+                      <td className="r num">{brl(compMes)}</td>
+                      <td className="r num">{brl(cc.cmv)}</td>
+                      <td className="r num muted">{brl(cc.total - cc.cmv)}</td>
+                      <td className={'r num' + (perdMes > 0 ? ' neg' : '')}>{brl(perdMes)}</td>
+                      <td className="r num">{fat > 0 ? pct(cons / fat * 100) : '—'}</td>
+                      <td className="r num" style={{ fontWeight: 600, color: invA > 0 ? 'var(--brand-ink)' : 'var(--n-400)' }}>{invA} / {+(a.inv_total || 0)}</td>
+                    </tr>
+                  )
+                })}
+            </tbody>
+            <tfoot><tr>
+              <td>Total da rede</td>
+              <td className={'r num' + (tot.val < 0 ? ' neg' : '')}>{brl(tot.val)}</td>
+              <td className="r num">{brl(tot.comp)}</td>
+              <td className="r num">{brl(totCmv.cmv)}</td>
+              <td className="r num muted">{brl(totCmv.total - totCmv.cmv)}</td>
+              <td className={'r num' + (tot.perd > 0 ? ' neg' : '')}>{brl(tot.perd)}</td>
+              <td className="r num" title="Consumo total ÷ faturamento total da rede (não é média das lojas)">{tot.fat > 0 ? pct(tot.cons / tot.fat * 100) : '—'}</td>
+              <td className="r num">{tot.inv} / {tot.invT}</td>
+            </tr></tfoot>
+          </table>
+        </div>
+      </Panel>
     </div>
   )
 }

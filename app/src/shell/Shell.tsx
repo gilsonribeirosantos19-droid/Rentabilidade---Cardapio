@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { Store, ChevronDown } from 'lucide-react'
 import './shell.css'
 import { Sidebar } from './Sidebar'
 import { labelForKey, titleForKey, ADMIN_ONLY_KEYS } from './nav'
@@ -217,6 +218,11 @@ export function Shell() {
   const hasLong = !!crumbLong && crumbLong !== crumbSection
   // telas que abrem em TELA CHEIA (sem topbar/abas do workspace) — têm cabeçalho próprio e precisam de espaço
   const isFull = active.startsWith('fiscal/')
+  // topo refinado (protótipo 12/2026) — por enquanto SÓ na Visão Geral; demais telas seguem iguais
+  const tb2 = active === '__home'
+  const roleRaw = (usuario?.role || usuario?.perfil || '').toLowerCase()
+  const roleTxt = roleRaw.startsWith('admin') ? 'Administrador' : roleRaw === 'gerente' ? 'Gerente de loja' : roleRaw ? roleRaw[0].toUpperCase() + roleRaw.slice(1) : ''
+  const userNome = usuario?.nome?.trim().split(/\s+/)[0] || usuario?.email || '—'
 
   return (
     <div className={'shell' + (dived ? ' dived' : '')}>
@@ -224,31 +230,52 @@ export function Shell() {
       <Sidebar activeKey={active} onOpen={openScreen} dived={dived} setDived={setDived} />
 
       <div className="main">
-        {!isFull && <div className="topbar">
+        {!isFull && <div className={'topbar' + (tb2 ? ' tb2' : '')}>
           <div className="crumb">
-            {hasLong
+            {tb2 ? <div className="tb2-title"><b>Visão geral</b><small>Central de controle operacional da rede</small></div> : hasLong
               ? <><span className="c1">{crumbSection}</span><span className="sep">›</span><span className="c2">{crumbLong}</span></>
               : <span className="c2">{crumbSection}</span>}
           </div>
           <div className="tr">
             {/* telas com filtro de loja próprio ou de config do tenant escondem o seletor global de loja */}
             {!['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos'].includes(active) && !active.startsWith('config/') && (
+              tb2 ? (
+                <label className="tb2-unit" title="Unidade operacional">
+                  <Store size={16} strokeWidth={1.75} aria-hidden />
+                  <span className="tb2-unit-t"><small>Unidade operacional</small>
+                    <select value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
+                      <option value="">Todas as lojas</option>
+                      {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                    </select>
+                  </span>
+                  <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+                </label>
+              ) : (
               <select className="input" style={{ width: 150, height: 34 }} value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
                 <option value="">Todas as lojas</option>
                 {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
               </select>
-            )}
+            ))}
             <button className="cmdk-btn" title="Buscar e abrir uma tela (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('aiko:busca-telas'))}>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <span>Buscar tela</span><kbd>Ctrl K</kbd>
+              <span>{tb2 ? 'Buscar tela, relatório ou módulo…' : 'Buscar tela'}</span><kbd>Ctrl K</kbd>
             </button>
+            {tb2 && <span className="tb2-sep" />}
             <Ajuda onOpenCentral={() => openScreen('ajuda', 'Central de Ajuda')} />
             <Novidades />
+            {tb2 && <span className="tb2-sep" />}
             <div style={{ position: 'relative' }}>
+              {tb2 ? (
+                <button className="tb2-user" onClick={() => setUserMenu((o) => !o)}>
+                  <span className="tb2-av">{userNome.slice(0, 1).toUpperCase()}</span>
+                  <span className="tb2-ut"><b>{userNome}</b>{roleTxt && <small>{roleTxt}</small>}</span>
+                  <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+                </button>
+              ) : (
               <button className="btn ghost" style={{ height: 32, display: 'flex', alignItems: 'center', gap: 7 }} onClick={() => setUserMenu((o) => !o)}>
-                <span>{usuario?.nome?.trim().split(/\s+/)[0] || usuario?.email || '—'}</span>
+                <span>{userNome}</span>
                 <span style={{ fontSize: 9, opacity: 0.6 }}>▾</span>
-              </button>
+              </button>)}
               {userMenu && (
                 <>
                   <div onClick={() => setUserMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />

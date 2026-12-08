@@ -217,3 +217,26 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 70px; resize: vert
 
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; font-weight: 600; padding: 11px 18px; border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 200; }
 .toast.ok { background: var(--emerald); } .toast.err { background: var(--red); }
+
+/* ── Topo refinado (protótipo 12/2026, por enquanto só na Visão Geral) ── */
+.topbar.tb2 { height: 56px; padding: 0 20px; }
+.tb2-title { display: flex; flex-direction: column; border-left: 3px solid var(--orange); padding-left: 11px; line-height: 1.15; }
+.tb2-title b { font-size: 17px; font-weight: 700; color: var(--text1); letter-spacing: -.01em; }
+.tb2-title small { font-size: 11.5px; color: var(--n-500); }
+.topbar.tb2 .tr { gap: 10px; }
+.tb2-unit { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--n-500); cursor: pointer; min-width: 200px; }
+.tb2-unit:hover { border-color: var(--n-400); }
+.tb2-unit-t { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.1; }
+.tb2-unit-t small { font-size: 10px; color: var(--n-500); }
+.tb2-unit select { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text1); cursor: pointer; outline: none; max-width: 170px; }
+.topbar.tb2 .cmdk-btn { height: 38px; min-width: 250px; padding: 0 8px 0 11px; gap: 8px; }
+.topbar.tb2 .cmdk-btn span { flex: 1; text-align: left; }
+.topbar.tb2 .btn.ghost { color: var(--n-600); }
+.tb2-sep { width: 1px; height: 26px; background: var(--border); }
+.tb2-user { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 6px 0 2px; border: 0; background: none; border-radius: 8px; font: inherit; cursor: pointer; color: var(--n-500); }
+.tb2-user:hover { background: var(--n-100); }
+.tb2-av { width: 30px; height: 30px; border-radius: 50%; background: var(--nav); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+.tb2-ut { display: flex; flex-direction: column; text-align: left; line-height: 1.15; }
+.tb2-ut b { font-size: 12.5px; font-weight: 600; color: var(--text1); }
+.tb2-ut small { font-size: 10.5px; color: var(--n-500); }
+@media (max-width: 1180px) { .topbar.tb2 .cmdk-btn { min-width: 0; } .topbar.tb2 .cmdk-btn span, .tb2-ut { display: none; } }
