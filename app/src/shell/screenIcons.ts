@@ -1,0 +1,96 @@
+// Ícone de CADA tela (abas do workspace) — Lucide, linear, 16px, traço 1.75 (dono 08/12/2026).
+// Fonte única: tela nova → adicionar aqui. Sem entrada → ícone genérico do módulo (MODULE_ICON).
+import {
+  House, ArrowDownToLine, ArrowUpFromLine, ClipboardList, Warehouse, ArrowLeftRight, ScrollText, History, Utensils,
+  TrendingUp, ChartPie, Flame, LayoutList, SlidersHorizontal, Calculator, RefreshCw, Lightbulb, Scale, ShoppingCart,
+  Network, FilePlus2, Truck, FileOutput, Inbox, FileCheck2, SearchCheck, Trash2, Package, Wheat, BookOpen, Users,
+  Target, ChartColumn, PiggyBank, ListTree, NotebookPen, Tag, Percent, Activity, TriangleAlert, Lock, CircleDollarSign,
+  CalendarDays, Grid3x3, Download, CalendarRange, MonitorPlay, Factory, Scissors, Boxes, Building2, CalendarClock,
+  ListChecks, Printer, Tags, ScanLine, LayoutDashboard, FileText, Timer, Settings, UserCog, ShieldCheck, FileClock,
+  Sliders, CircleHelp, Layers, Settings2, Gauge, ListTodo, ChartBarDecreasing,
+  type LucideIcon,
+} from 'lucide-react'
+import { moduleForKey } from './nav'
+
+const SCREEN_ICON: Record<string, LucideIcon> = {
+  'estoque/entradas': ArrowDownToLine,
+  'estoque/saidas': ArrowUpFromLine,
+  'estoque/inventario': ClipboardList,
+  'estoque/saldo': Warehouse,
+  'estoque/movimentacao': ArrowLeftRight,
+  'estoque/kardex': ScrollText,
+  'estoque/rel-entradas': History,
+  'estoque/rel-consumo': Utensils,
+  'estoque/rel-custos': TrendingUp,
+  'estoque/abc': ChartPie,
+  'estoque/inflacao': Flame,
+  'estoque/resumo': LayoutList,
+  'ajustes/estoque': SlidersHorizontal,
+  'ajustes/custo': Calculator,
+  'ajustes/recalcular': RefreshCw,
+  'compras/sugestao': Lightbulb,
+  'compras/cotacao': Scale,
+  'compras/pedidos': ShoppingCart,
+  'compras/por-fornecedor': Truck,
+  'distribuicao/central': Network,
+  'distribuicao/nova': FilePlus2,
+  'distribuicao/romaneios': ListChecks,
+  'distribuicao/nfe': FileOutput,
+  'fiscal/monitor': Inbox,
+  'fiscal/entradas': FileCheck2,
+  'fiscal/auditoria': SearchCheck,
+  'fiscal/excluidas': Trash2,
+  'insumos': Wheat,
+  'produtos': Package,
+  'fichas': BookOpen,
+  'fornecedores': Users,
+  'gestao/metas': Target,
+  'gestao/dre': ChartColumn,
+  'gestao/dre-orcamento': PiggyBank,
+  'gestao/dre-plano': ListTree,
+  'gestao/dre-lancamentos': NotebookPen,
+  'gestao/precificacao': Tag,
+  'gestao/impacto-margem': Activity,
+  'gestao/cmv': Percent,
+  'gestao/rendimentos': Gauge,
+  'gestao/divergencias': TriangleAlert,
+  'gestao/fechamento': Lock,
+  'pdv/faturamento': CircleDollarSign,
+  'pdv/vendas-dia': CalendarDays,
+  'pdv/abc': ChartBarDecreasing,
+  'pdv/engenharia': Grid3x3,
+  'pdv/importar': Download,
+  'pcp/planejamento': CalendarRange,
+  'pcp/monitor': MonitorPlay,
+  'pcp/op': Factory,
+  'pcp/oporc': Scissors,
+  'pcp/itens-porc': Boxes,
+  'pcp/setores': Building2,
+  'pcp/calendario': CalendarClock,
+  'pcp/atividades': ListTodo,
+  'etiquetas/emitir': Printer,
+  'etiquetas/lista': Tags,
+  'etiquetas/baixa': ScanLine,
+  'etiquetas/dashboard': LayoutDashboard,
+  'etiquetas/relatorios': FileText,
+  'etiquetas/prazos': Timer,
+  'etiquetas/config': Settings2,
+  'config/geral': Settings,
+  'config/usuarios': UserCog,
+  'config/permissoes': ShieldCheck,
+  'config/auditoria': FileClock,
+  'config/parametros': Sliders,
+  'ajuda': CircleHelp,
+}
+
+// fallback por módulo (tela sem ícone próprio)
+const MODULE_ICON: Record<string, LucideIcon> = {
+  estoque: Warehouse, compras: ShoppingCart, distribuicao: Truck, fiscal: FileText, cadastros: Layers,
+  gestao: ChartColumn, pdv: CircleDollarSign, producao: Factory, etiquetas: Tags, config: Settings,
+}
+
+export const HomeIcon = House
+
+export function iconForKey(key: string): LucideIcon {
+  return SCREEN_ICON[key] ?? MODULE_ICON[moduleForKey(key)?.id ?? ''] ?? Layers
+}
