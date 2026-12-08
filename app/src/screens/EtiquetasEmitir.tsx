@@ -5,6 +5,7 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useToastTipo } from '../lib/toast'
+import { Search, Star, Ellipsis, Printer, CalendarClock, Refrigerator, Snowflake, Thermometer, Flame, Droplets, PackageOpen, LayoutGrid, History, TrendingUp, CircleHelp, Plus, type LucideIcon } from 'lucide-react'
 import './etiquetas.css'
 
 type Grupo = { id: string; nome: string }
@@ -25,6 +26,13 @@ const MODO_LABEL: Record<string, string> = {
   resfriado: 'Refrigerado', congelado: 'Congelado', ambiente: 'Temperatura Ambiente',
   quente: 'Quente', descongelado: 'Descongelado', aberto: 'Aberto',
 }
+// prazo por extenso p/ o card ("3 dias", "12 h", "2 dias 6 h") — só exibição; o cálculo da validade é no servidor
+const fmtPrazoLongo = (h: number) => { const d = Math.floor(h / 24), r = h % 24; return [d ? `${d} dia${d > 1 ? 's' : ''}` : '', r ? `${r} h` : ''].filter(Boolean).join(' ') || '0 h' }
+const MODO_ICON: Record<string, LucideIcon> = { resfriado: Refrigerator, congelado: Snowflake, ambiente: Thermometer, quente: Flame, descongelado: Droplets, aberto: PackageOpen }
+// favoritos: por enquanto salvos NESTE aparelho (por cliente). Tabela por usuário = proposta separada (precisa de banco).
+const favKey = (t?: string | null) => 'etq_favs_' + (t || '')
+const getFavs = (t?: string | null): string[] => { try { return JSON.parse(localStorage.getItem(favKey(t)) || '[]') } catch { return [] } }
+type Aba = 'todos' | 'fav' | 'rec' | 'top'
 const fmtPrazo = (h: number) => { const d = Math.floor(h / 24), r = h % 24; return [d ? `${d}d` : '', r ? `${r}h` : ''].filter(Boolean).join(' ') || '0h' }
 const MODO_COR: Record<string, string> = { resfriado: '#1d4ed8', congelado: '#4338ca', ambiente: '#b45309', descongelado: '#0f766e', quente: '#b91c1c', aberto: '#475569' }
 const fmtCurto = (d: Date) => d.toLocaleString('pt-BR', { timeZone: 'America/Manaus', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '')
@@ -46,6 +54,11 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
   const [opId, setOpId] = useState(getOpLS())
   const [pinCache, setPinCache] = useState<{ op: string; pin: string; at: number } | null>(null)
   const [pinAsk, setPinAsk] = useState<{ run: (c: Cred) => void } | null>(null)
+  const [aba, setAba] = useState<Aba>('todos')
+  const [favs, setFavs] = useState<string[]>(() => getFavs(tenantId))
+  const [ajuda, setAjuda] = useState(false)
+  useEffect(() => { setFavs(getFavs(tenantId)) }, [tenantId])
+  const toggleFav = (id: string) => setFavs((old) => { const n = old.includes(id) ? old.filter((x) => x !== id) : [...old, id]; try { localStorage.setItem(favKey(tenantId), JSON.stringify(n)) } catch { /* ignore */ } return n })
 
   const { data: grupos = [] } = useQuery({ queryKey: ['etq-grupos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Grupo>((f, t) => supabase.from('etiqueta_grupos').select('id,nome').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)) })
   const { data: itens = [], isLoading } = useQuery({ queryKey: ['etq-itens', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Item>((f, t) => supabase.from('etiqueta_itens').select('id,nome,grupo_id').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
@@ -54,6 +67,18 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
   const { data: resps = [] } = useQuery({ queryKey: ['etq-resps', tenantId, 'ativos'], enabled: !!tenantId, queryFn: () => fetchAll<Resp>((f, t) => supabase.from('etiqueta_responsaveis').select('id,nome').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   // operadores ativos também servem de responsáveis (evita recadastrar as mesmas pessoas)
   const { data: operadores = [] } = useQuery({ queryKey: ['etq-ops', tenantId, 'ativos'], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; nome: string; loja_id?: string | null }>((f, t) => supabase.from('operadores').select('id,nome,loja_id').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
+
+  // Recentes / Mais impressos: etiquetas EMITIDAS nos últimos 30 dias (tabela etiquetas, já existente; RLS do usuário).
+  // Só busca quando a aba é aberta. Loja selecionada no topo = só dela.
+  const { data: hist = [], isFetching: histLoading } = useQuery({
+    queryKey: ['etq-emit-hist', tenantId, lojaId], enabled: !!tenantId && (aba === 'rec' || aba === 'top'),
+    queryFn: () => { const desde = new Date(Date.now() - 30 * 86400_000).toISOString(); return fetchAll<{ item_id: string | null; created_at: string }>((f, t) => { let q = supabase.from('etiquetas').select('item_id,created_at').eq('tenant_id', tenantId).not('item_id', 'is', null).gte('created_at', desde); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('created_at', { ascending: false }).order('id').range(f, t) }) },
+  })
+  const histInfo = useMemo(() => {
+    const ult: Record<string, string> = {}, qtd: Record<string, number> = {}
+    hist.forEach((h) => { if (!h.item_id) return; if (!ult[h.item_id]) ult[h.item_id] = h.created_at; qtd[h.item_id] = (qtd[h.item_id] || 0) + 1 })
+    return { ult, qtd }
+  }, [hist])
 
   const grupoById = useMemo(() => Object.fromEntries(grupos.map((g) => [g.id, g.nome])) as Record<string, string>, [grupos])
   const prazosByItem = useMemo(() => { const m: Record<string, Prazo[]> = {}; prazos.forEach((p) => { (m[p.item_id] ||= []).push(p) }); return m }, [prazos])
@@ -67,9 +92,13 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
 
   const rows = useMemo(() => {
     const q = busca.trim().toLowerCase()
-    return itens.filter((it) => (!q || it.nome.toLowerCase().includes(q)) && (!fGrupo || it.grupo_id === fGrupo)
+    let r = itens.filter((it) => (!q || it.nome.toLowerCase().includes(q)) && (!fGrupo || it.grupo_id === fGrupo)
       && (!fModo || (prazosByItem[it.id] || []).some((p) => p.modo === fModo)))
-  }, [itens, busca, fGrupo, fModo, prazosByItem])
+    if (aba === 'fav') r = r.filter((it) => favs.includes(it.id))
+    if (aba === 'rec') r = r.filter((it) => histInfo.ult[it.id]).sort((a, b) => histInfo.ult[b.id].localeCompare(histInfo.ult[a.id]))
+    if (aba === 'top') r = r.filter((it) => histInfo.qtd[it.id]).sort((a, b) => histInfo.qtd[b.id] - histInfo.qtd[a.id] || a.nome.localeCompare(b.nome, 'pt-BR'))
+    return r
+  }, [itens, busca, fGrupo, fModo, prazosByItem, aba, favs, histInfo])
 
   // PIN por loja (Configurações › Operadores): ligado = emite só com operador + PIN
   const exigePin = !!(lojasFull.find((l) => l.id === lojaId) as { etq_exige_pin?: boolean } | undefined)?.etq_exige_pin
@@ -136,57 +165,106 @@ export function EtiquetasEmitir({ lojaId }: { lojaId: string | null }) {
     comPin((cred) => gerar('emitir_avulsa', { p_nome: f.nome.trim(), p_modo: f.modo, p_prazo_horas: horas, ...baseParams(f) }, cred))
   }
 
+  const ABAS: { k: Aba; l: string; ic: LucideIcon; n?: number }[] = [
+    { k: 'todos', l: 'Todos os produtos', ic: LayoutGrid, n: itens.length },
+    { k: 'fav', l: 'Favoritos', ic: Star, n: favs.filter((id) => itens.some((it) => it.id === id)).length },
+    { k: 'rec', l: 'Recentes', ic: History },
+    { k: 'top', l: 'Mais impressos', ic: TrendingUp },
+  ]
+  const vazioMsg = aba === 'fav' ? 'Nenhum favorito ainda. Toque na estrela ☆ de um produto para marcá-lo.'
+    : aba === 'rec' ? 'Nenhuma etiqueta emitida nos últimos 30 dias' + (lojaId ? ' nesta loja.' : '.')
+    : aba === 'top' ? 'Sem emissões nos últimos 30 dias' + (lojaId ? ' nesta loja.' : '.')
+    : (busca || fGrupo || fModo) ? 'Nenhum produto com esses filtros.' : 'Nenhum produto. Cadastre em “Prazos por produto”.'
+
   return (
-    <div className="etq-screen">
-      <div className="etq-head">
-        <h1>Emitir etiqueta</h1>
-        <span className="sub">Clique em Imprimir no modo desejado (rápido) ou no produto para mais opções</span>
-      </div>
-
-      <div className="etq-toolbar">
-        <div className="etq-search">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <input placeholder="Buscar produto..." value={busca} onChange={(e) => setBusca(e.target.value)} />
+    <div className="etq-screen em2">
+      <div className="em2-abas" role="tablist">
+        {ABAS.map(({ k, l, ic: Ic, n }) => (
+          <button key={k} role="tab" aria-selected={aba === k} className={'em2-aba' + (aba === k ? ' on' : '')} onClick={() => setAba(k)}>
+            <Ic size={15} strokeWidth={1.75} aria-hidden />{l}{n != null && <span className="n">{n}</span>}
+          </button>
+        ))}
+        <span className="em2-grow" />
+        <div className="em2-help">
+          <button className="em2-ic-btn" title="Como emitir" aria-expanded={ajuda} onClick={() => setAjuda((o) => !o)}><CircleHelp size={17} strokeWidth={1.75} /></button>
+          {ajuda && <>
+            <div onClick={() => setAjuda(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+            <div className="em2-help-pop">
+              <b>Como emitir</b>
+              <p><b>Imprimir</b> sai na hora (1 etiqueta) no modo de conservação daquela linha.</p>
+              <p>No <b>⋯</b> (ou no nome do produto) você escolhe a quantidade de etiquetas, peso, lote, marca/SIF e vê a etiqueta antes de imprimir.</p>
+              <p><b>☆ Favoritos</b> ficam salvos neste aparelho. <b>Recentes</b> e <b>Mais impressos</b> usam as etiquetas emitidas nos últimos 30 dias{lojaId ? ' desta loja' : ''}.</p>
+              <p>Selecione a <b>loja no topo</b> para poder imprimir.</p>
+            </div>
+          </>}
         </div>
-        <select className="etq-sel" value={fGrupo} onChange={(e) => setFGrupo(e.target.value)}>
-          <option value="">Todos os grupos</option>
-          {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
-        </select>
-        <select className="etq-sel" value={fModo} onChange={(e) => setFModo(e.target.value)}>
-          <option value="">Todos os estados</option>
-          {modosDistintos.map((m) => <option key={m} value={m}>{MODO_LABEL[m] || m}</option>)}
-        </select>
-        {exigePin
-          ? <select className="etq-sel" value={opSel} onChange={(e) => { setOpId(e.target.value); setOpLS(e.target.value); setPinCache(null) }} title="Esta loja exige operador + PIN para emitir">
-            <option value="">Operador: —</option>
-            {opsLoja.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
-          </select>
-          : <select className="etq-sel" value={resp} onChange={(e) => { setResp(e.target.value); setRespLS(e.target.value) }} title="Responsável que vai no RESP: da etiqueta">
-            <option value="">Responsável: —</option>
-            {respNomes.map((n) => <option key={n} value={n}>{n}</option>)}
-          </select>}
-        {canEmit && <button className="etq-btn" onClick={() => { if (!lojaId) { showToast('Selecione uma loja no topo para emitir a etiqueta avulsa.', 'err'); return } setAvulsa(true) }} title="Etiqueta de um item que não está no cadastro">+ Etiqueta avulsa</button>}
       </div>
 
-      {isLoading ? <div className="etq-empty">Carregando…</div>
-        : rows.length === 0 ? <div className="etq-empty">Nenhum produto. Cadastre em “Prazos por produto”.</div>
-        : <div className="etq-grid">
+      <div className="em2-filtros">
+        <div className="em2-f em2-f-busca"><label>Produto</label>
+          <div className="em2-search"><Search size={16} strokeWidth={1.75} aria-hidden /><input placeholder="Buscar produto..." value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
+        </div>
+        <div className="em2-f"><label>Grupo</label>
+          <select value={fGrupo} onChange={(e) => setFGrupo(e.target.value)}>
+            <option value="">Todos os grupos</option>
+            {grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}
+          </select>
+        </div>
+        <div className="em2-f"><label>Conservação</label>
+          <select value={fModo} onChange={(e) => setFModo(e.target.value)}>
+            <option value="">Todos os estados</option>
+            {modosDistintos.map((m) => <option key={m} value={m}>{MODO_LABEL[m] || m}</option>)}
+          </select>
+        </div>
+        {exigePin
+          ? <div className="em2-f"><label>Operador</label>
+            <select value={opSel} onChange={(e) => { setOpId(e.target.value); setOpLS(e.target.value); setPinCache(null) }} title="Esta loja exige operador + PIN para emitir">
+              <option value="">—</option>
+              {opsLoja.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}
+            </select></div>
+          : <div className="em2-f"><label>Responsável</label>
+            <select value={resp} onChange={(e) => { setResp(e.target.value); setRespLS(e.target.value) }} title="Responsável que vai no RESP: da etiqueta">
+              <option value="">—</option>
+              {respNomes.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select></div>}
+        {canEmit && <button className="em2-avulsa" onClick={() => { if (!lojaId) { showToast('Selecione uma loja no topo para emitir a etiqueta avulsa.', 'err'); return } setAvulsa(true) }} title="Etiqueta de um item que não está no cadastro"><Plus size={16} strokeWidth={2} aria-hidden />Etiqueta avulsa</button>}
+      </div>
+
+      {(isLoading || ((aba === 'rec' || aba === 'top') && histLoading && !hist.length)) ? <div className="etq-empty">Carregando…</div>
+        : rows.length === 0 ? <div className="etq-empty">{vazioMsg}</div>
+        : <div className="em2-grid">
           {rows.map((it) => {
             const ps = (prazosByItem[it.id] || []).filter((p) => !fModo || p.modo === fModo).slice().sort((a, b) => a.prazo_horas - b.prazo_horas)
+            const fav = favs.includes(it.id)
+            const grupo = it.grupo_id ? (grupoById[it.grupo_id] || '') : ''
+            const abrir = () => canEmit && ps.length > 0 && setDrawer(it)
             return (
-              <div className="etq-pcard" key={it.id}>
-                <div className="etq-pc-head" onClick={() => canEmit && ps.length > 0 && setDrawer(it)} title={ps.length ? 'Mais opções' : ''}>
-                  <span className="nm">{it.nome}</span>
-                  <span className="gr">{it.grupo_id ? (grupoById[it.grupo_id] || '') : ''}</span>
+              <div className="em2-card" key={it.id}>
+                <div className="em2-card-h">
+                  <span className={'em2-nome' + (canEmit && ps.length ? ' go' : '')} onClick={abrir} title={ps.length ? 'Mais opções' : ''}>{it.nome}</span>
+                  <button className={'em2-ic-btn em2-fav' + (fav ? ' on' : '')} title={fav ? 'Tirar dos favoritos' : 'Marcar como favorito'} aria-pressed={fav} onClick={() => toggleFav(it.id)}>
+                    <Star size={16} strokeWidth={1.75} fill={fav ? 'currentColor' : 'none'} aria-hidden />
+                  </button>
+                  {canEmit && ps.length > 0 && <button className="em2-ic-btn" title="Mais opções (quantidade, peso, lote…)" onClick={abrir}><Ellipsis size={16} strokeWidth={1.75} aria-hidden /></button>}
+                </div>
+                <div className="em2-meta">
+                  {grupo && <span className="em2-grupo">{grupo}</span>}
+                  {aba === 'top' && histInfo.qtd[it.id] ? <span className="em2-cont">{histInfo.qtd[it.id]}× em 30 dias</span> : null}
+                  {aba === 'rec' && histInfo.ult[it.id] ? <span className="em2-cont">última: {fmtCurto(new Date(histInfo.ult[it.id]))}</span> : null}
                 </div>
                 {ps.length === 0
-                  ? <div className="etq-pc-nomodo">sem prazo cadastrado</div>
-                  : ps.map((p) => (
-                    <div className="etq-pc-modo" key={p.modo}>
-                      <span className="ml">{MODO_LABEL[p.modo] || p.modo} · <b>{fmtPrazo(p.prazo_horas)}</b></span>
-                      {canEmit && <button className="etq-btn etq-btn-pri etq-btn-sm" disabled={!lojaId || emitindo} onClick={() => emitir(it, p.modo)}>🖨 Imprimir</button>}
+                  ? <div className="em2-sem">Sem prazo cadastrado</div>
+                  : ps.map((p) => { const Mi = MODO_ICON[p.modo] || Thermometer; return (
+                    <div className="em2-modo" key={p.modo}>
+                      <div className="em2-modo-info">
+                        <span className="em2-cons"><Mi size={16} strokeWidth={1.75} aria-hidden style={{ color: MODO_COR[p.modo] }} />{MODO_LABEL[p.modo] || p.modo}</span>
+                        <span className="em2-prazo" title="Prazo de validade"><CalendarClock size={15} strokeWidth={1.75} aria-hidden />{fmtPrazoLongo(p.prazo_horas)}</span>
+                      </div>
+                      {canEmit && <button className="em2-print" disabled={emitindo} title={!lojaId ? 'Selecione a loja no topo para imprimir' : `Imprimir 1 etiqueta — ${MODO_LABEL[p.modo] || p.modo}`} onClick={() => emitir(it, p.modo)}>
+                        <Printer size={16} strokeWidth={1.75} aria-hidden />Imprimir{ps.length > 1 ? <span className="em2-print-m"> · {MODO_LABEL[p.modo] || p.modo}</span> : null}
+                      </button>}
                     </div>
-                  ))}
+                  ) })}
               </div>
             )
           })}

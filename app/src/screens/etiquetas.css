@@ -210,3 +210,59 @@
 @media (max-width: 820px) { .etq-mcols { grid-template-columns: 1fr; } }
 /* a prévia usa .etq-plabel: fora da impressão (senão sai etiqueta a mais / página em branco) */
 @media print { .etq-mprev, .etq-ov { display: none !important; } }
+
+/* ── Emitir Etiquetas v2 (dono 08/12/2026): acesso rápido + filtros em linha + cards de catálogo ── */
+.em2 { padding-top: 12px; }
+.em2-abas { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.em2-aba { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--n-600); cursor: pointer; }
+.em2-aba:hover { border-color: var(--n-400); color: var(--text1); }
+.em2-aba.on { background: var(--nav); border-color: var(--nav); color: #fff; }
+.em2-aba .n { font-size: 11px; font-weight: 600; padding: 0 6px; line-height: 17px; border-radius: 9px; background: var(--n-100); color: var(--n-600); font-variant-numeric: tabular-nums; }
+.em2-aba.on .n { background: rgba(255,255,255,.18); color: #fff; }
+.em2-grow { flex: 1; }
+.em2-ic-btn { width: 30px; height: 30px; display: inline-grid; place-items: center; border: 0; border-radius: 6px; background: none; color: var(--n-500); cursor: pointer; flex: none; }
+.em2-ic-btn:hover { background: var(--n-100); color: var(--text1); }
+.em2-help { position: relative; }
+.em2-help-pop { position: absolute; right: 0; top: 36px; z-index: 50; width: 330px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 6px; box-shadow: 0 10px 28px rgba(15,39,68,.16); padding: 12px 14px; font-size: 12.5px; color: var(--n-700); }
+.em2-help-pop b { color: var(--text1); }
+.em2-help-pop > b { display: block; font-size: 13px; margin-bottom: 6px; }
+.em2-help-pop p { margin: 0 0 6px; line-height: 1.45; }
+
+.em2-filtros { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
+.em2-f { display: flex; flex-direction: column; gap: 4px; min-width: 170px; flex: 0 1 200px; }
+.em2-f-busca { flex: 1 1 280px; }
+.em2-f > label { font-size: 11px; font-weight: 500; color: var(--n-500); }
+.em2-f select, .em2-search { height: 36px; border: 1px solid var(--border-2); border-radius: 6px; background: var(--surface); font: inherit; font-size: 13px; color: var(--text1); }
+.em2-f select { padding: 0 10px; cursor: pointer; }
+.em2-search { display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--n-400); }
+.em2-search input { border: 0; outline: none; background: none; font: inherit; font-size: 13px; color: var(--text1); flex: 1; min-width: 0; height: 100%; }
+.em2-search:focus-within, .em2-f select:focus { border-color: var(--nav); outline: none; }
+.em2-avulsa { margin-left: auto; height: 36px; display: inline-flex; align-items: center; gap: 7px; padding: 0 16px; border: 1px solid var(--orange); border-radius: 6px; background: var(--surface); color: var(--brand-ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.em2-avulsa:hover { background: var(--brand-tint); }
+
+.em2-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: start; }
+@media (max-width: 1280px) { .em2-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 960px) { .em2-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .em2-grid { grid-template-columns: 1fr; } }
+.em2-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.em2-card:hover { border-color: var(--border-2); }
+.em2-card-h { display: flex; align-items: center; gap: 2px; margin: -2px -6px -4px 0; }
+.em2-nome { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.em2-nome.go { cursor: pointer; } .em2-nome.go:hover { color: var(--nav); text-decoration: underline; text-underline-offset: 2px; }
+.em2-fav.on { color: var(--orange); }
+.em2-meta { display: flex; align-items: center; gap: 8px; min-height: 18px; flex-wrap: wrap; }
+.em2-grupo { font-size: 10px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--n-600); background: var(--n-100); border-radius: 4px; padding: 1px 7px; line-height: 16px; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.em2-cont { font-size: 11px; color: var(--n-500); }
+.em2-sem { font-size: 12px; color: var(--n-400); font-style: italic; padding: 4px 0; }
+.em2-modo { display: flex; flex-direction: column; gap: 7px; }
+.em2-modo + .em2-modo { border-top: 1px solid var(--n-100); padding-top: 8px; }
+.em2-modo-info { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--n-700); }
+.em2-cons, .em2-prazo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.em2-cons { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.em2-prazo { font-weight: 700; color: var(--text1); font-variant-numeric: tabular-nums; }
+.em2-prazo svg { color: var(--n-500); }
+.em2-print { width: 100%; height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; border-radius: 6px; background: var(--orange); color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.em2-print:hover { background: var(--brand-strong); }
+.em2-print:disabled { opacity: .6; cursor: wait; }
+.em2-print-m { font-weight: 500; opacity: .9; }
+@media (max-width: 760px) { .em2-f { flex: 1 1 45%; } .em2-avulsa { margin-left: 0; flex: 1 1 100%; justify-content: center; } }
