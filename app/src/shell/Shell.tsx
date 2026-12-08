@@ -1,13 +1,11 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
-import { Store, ChevronDown } from 'lucide-react'
+import { GlobalHeader } from './GlobalHeader'
 import './shell.css'
 import { Sidebar } from './Sidebar'
-import { labelForKey, titleForKey, ADMIN_ONLY_KEYS } from './nav'
+import { ADMIN_ONLY_KEYS } from './nav'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
-import { Novidades } from './Novidades'
-import { Ajuda } from './Ajuda'
 // Telas carregadas SOB DEMANDA (2026-11-21): cada tela vira um arquivo à parte, baixado só na 1ª vez que abre.
 // Antes o app baixava as ~70 telas de uma vez ao entrar (~2 MB). Visão geral (Inicio) segue junto.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -182,10 +180,8 @@ function Home() {
 }
 
 export function Shell() {
-  const { usuario, signOut } = useAuth()
+  const { usuario } = useAuth()
   const isAdmin = (usuario?.role || usuario?.perfil || '').toLowerCase().startsWith('admin')
-  const [userMenu, setUserMenu] = useState(false)
-  const { lojas, lojaId, setLojaId } = useLoja()
   const [openTabs, setOpenTabs] = useState<Tab[]>([])
   const [active, setActive] = useState('__home')
   const [dived, setDived] = useState<string | null>(null)
@@ -213,16 +209,8 @@ export function Shell() {
     setActive(r.active)
   }
 
-  const crumbSection = active === '__home' ? 'Visão geral' : labelForKey(active)
-  const crumbLong = active === '__home' ? '' : titleForKey(active)
-  const hasLong = !!crumbLong && crumbLong !== crumbSection
   // telas que abrem em TELA CHEIA (sem topbar/abas do workspace) — têm cabeçalho próprio e precisam de espaço
   const isFull = active.startsWith('fiscal/')
-  // topo refinado (protótipo 12/2026) — por enquanto SÓ na Visão Geral; demais telas seguem iguais
-  const tb2 = active === '__home'
-  const roleRaw = (usuario?.role || usuario?.perfil || '').toLowerCase()
-  const roleTxt = roleRaw.startsWith('admin') ? 'Administrador' : roleRaw === 'gerente' ? 'Gerente de loja' : roleRaw ? roleRaw[0].toUpperCase() + roleRaw.slice(1) : ''
-  const userNome = usuario?.nome?.trim().split(/\s+/)[0] || usuario?.email || '—'
 
   return (
     <div className={'shell' + (dived ? ' dived' : '')}>
@@ -230,64 +218,7 @@ export function Shell() {
       <Sidebar activeKey={active} onOpen={openScreen} dived={dived} setDived={setDived} />
 
       <div className="main">
-        {!isFull && <div className={'topbar' + (tb2 ? ' tb2' : '')}>
-          <div className="crumb">
-            {tb2 ? <div className="tb2-title"><b>Visão geral</b><small>Central de controle operacional da rede</small></div> : hasLong
-              ? <><span className="c1">{crumbSection}</span><span className="sep">›</span><span className="c2">{crumbLong}</span></>
-              : <span className="c2">{crumbSection}</span>}
-          </div>
-          <div className="tr">
-            {/* telas com filtro de loja próprio ou de config do tenant escondem o seletor global de loja */}
-            {!['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos'].includes(active) && !active.startsWith('config/') && (
-              tb2 ? (
-                <label className="tb2-unit" title="Unidade operacional">
-                  <Store size={17} strokeWidth={1.75} aria-hidden />
-                  <span className="tb2-unit-t"><small>Unidade operacional</small>
-                    <select value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
-                      <option value="">Todas as lojas</option>
-                      {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-                    </select>
-                  </span>
-                  <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
-                </label>
-              ) : (
-              <select className="input" style={{ width: 150, height: 34 }} value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
-                <option value="">Todas as lojas</option>
-                {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-              </select>
-            ))}
-            <button className="cmdk-btn" title="Buscar e abrir uma tela (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('aiko:busca-telas'))}>
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-              <span>{tb2 ? 'Buscar tela, relatório ou módulo…' : 'Buscar tela'}</span><kbd>Ctrl K</kbd>
-            </button>
-            {tb2 && <span className="tb2-sep" />}
-            <Ajuda onOpenCentral={() => openScreen('ajuda', 'Central de Ajuda')} />
-            <Novidades />
-            {tb2 && <span className="tb2-sep" />}
-            <div style={{ position: 'relative' }}>
-              {tb2 ? (
-                <button className="tb2-user" onClick={() => setUserMenu((o) => !o)}>
-                  <span className="tb2-av">{userNome.slice(0, 1).toUpperCase()}</span>
-                  <span className="tb2-ut"><b>{userNome}</b>{roleTxt && <small>{roleTxt}</small>}</span>
-                  <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
-                </button>
-              ) : (
-              <button className="btn ghost" style={{ height: 32, display: 'flex', alignItems: 'center', gap: 7 }} onClick={() => setUserMenu((o) => !o)}>
-                <span>{userNome}</span>
-                <span style={{ fontSize: 9, opacity: 0.6 }}>▾</span>
-              </button>)}
-              {userMenu && (
-                <>
-                  <div onClick={() => setUserMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-                  <div style={{ position: 'absolute', right: 0, top: 38, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, boxShadow: '0 12px 30px rgba(15,39,68,.16)', minWidth: 200, zIndex: 50, overflow: 'hidden', padding: 4 }}>
-                    {isAdmin && <button onClick={() => { window.location.href = '/portal-lojas' }} onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')} onMouseLeave={(e) => (e.currentTarget.style.background = 'none')} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', textAlign: 'left', background: 'none', border: 'none', borderRadius: 7, padding: '10px 12px', font: 'inherit', fontSize: 13, fontWeight: 600, color: '#334155', cursor: 'pointer' }}>🏬 Portal das Lojas</button>}
-                    <button onClick={() => signOut()} onMouseEnter={(e) => (e.currentTarget.style.background = '#fef2f2')} onMouseLeave={(e) => (e.currentTarget.style.background = 'none')} style={{ display: 'flex', alignItems: 'center', gap: 9, width: '100%', textAlign: 'left', background: 'none', border: 'none', borderRadius: 7, padding: '10px 12px', font: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--red)', cursor: 'pointer' }}>⎋ Sair</button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-        </div>}
+        {!isFull && <GlobalHeader active={active} isAdmin={isAdmin} onOpenScreen={openScreen} />}
 
         {!isFull && <TabBar tabs={openTabs} active={active} onActivate={setActive} onClose={closeTabs}
           onMove={(from, to) => setOpenTabs((t) => moverAba(t, from, to))} />}
