@@ -96,7 +96,7 @@
 .wtab .ic svg { width: 100%; height: 100%; }
 .wtab.on .ic { color: var(--orange); }
 .wtab .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wtab .x { width: 18px; height: 18px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; color: #8a96aa; }
+.wtab .x { width: 16px; height: 16px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 15px; line-height: 1; color: #8a96aa; }
 .wtab .x:hover { background: rgba(220,38,38,.12); color: var(--red); }
 .wtab .sep { position: absolute; left: 0; top: 8px; bottom: 8px; width: 1px; background: #c3ccd8; }
 .wtab.on .sep, .wtab.nosep .sep, .wtab:hover .sep, .wtab:hover + .wtab .sep { display: none; }
@@ -217,3 +217,79 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 70px; resize: vert
 
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 13px; font-weight: 600; padding: 11px 18px; border-radius: 9px; box-shadow: 0 8px 24px rgba(0,0,0,.2); z-index: 200; }
 .toast.ok { background: var(--emerald); } .toast.err { background: var(--red); }
+
+/* ── Topo refinado (protótipo 12/2026, por enquanto só na Visão Geral) ── */
+.topbar.tb2 { height: 56px; padding: 0 20px; }
+.tb2-title { display: flex; flex-direction: column; border-left: 3px solid var(--orange); padding-left: 11px; line-height: 1.15; }
+.tb2-title b { font-size: 17px; font-weight: 700; color: var(--text1); letter-spacing: -.01em; }
+.tb2-title small { font-size: 11.5px; color: var(--n-500); }
+.topbar.tb2 .tr { gap: 10px; }
+.tb2-unit { display: flex; align-items: center; gap: 9px; height: 38px; padding: 0 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--n-500); cursor: pointer; min-width: 200px; }
+.tb2-unit:hover { border-color: var(--n-400); }
+.tb2-unit-t { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.1; }
+.tb2-unit-t small { font-size: 10px; color: var(--n-500); }
+.tb2-unit select { appearance: none; -webkit-appearance: none; border: 0; background: none; padding: 0; margin: 0; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text1); cursor: pointer; outline: none; max-width: 170px; }
+.topbar.tb2 .cmdk-btn { height: 38px; min-width: 250px; padding: 0 8px 0 11px; gap: 8px; }
+.topbar.tb2 .cmdk-btn span { flex: 1; text-align: left; }
+.topbar.tb2 .btn.ghost { color: var(--n-600); }
+.tb2-sep { width: 1px; height: 26px; background: var(--border); }
+.tb2-user { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 6px 0 2px; border: 0; background: none; border-radius: 8px; font: inherit; cursor: pointer; color: var(--n-500); }
+.tb2-user:hover { background: var(--n-100); }
+.tb2-av { width: 30px; height: 30px; border-radius: 50%; background: var(--nav); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+.tb2-ut { display: flex; flex-direction: column; text-align: left; line-height: 1.15; }
+.tb2-ut b { font-size: 12.5px; font-weight: 600; color: var(--text1); }
+.tb2-ut small { font-size: 10.5px; color: var(--n-500); }
+@media (max-width: 1180px) { .topbar.tb2 .cmdk-btn { min-width: 0; } .topbar.tb2 .cmdk-btn span, .tb2-ut { display: none; } }
+/* acabamento fino do topo (08/12): tudo na mesma altura (36px) e mesmo ícone (17px / traço 1.75) */
+.topbar.tb2 { height: 52px; }
+.tb2-unit, .topbar.tb2 .cmdk-btn { height: 36px; border-radius: 6px; }
+.topbar.tb2 .btn.ghost { height: 36px !important; width: 36px !important; border-color: transparent !important; background: none !important; border-radius: 6px !important; }
+.topbar.tb2 .btn.ghost:hover { background: var(--n-100) !important; }
+.topbar.tb2 .btn.ghost svg, .topbar.tb2 .cmdk-btn svg { width: 17px; height: 17px; stroke-width: 1.75; }
+.tb2-user { height: 36px; border-radius: 6px; }
+
+/* menu lateral: SELECIONADO (fundo + traço laranja) ≠ HOVER (só clareia) */
+.mod:hover { background: rgba(255,255,255,.05); }
+.mod.on { background: rgba(255,255,255,.09); color: var(--orange); }
+.mod.on:hover { background: rgba(255,255,255,.11); }
+.mod.on::before { content: ''; position: absolute; left: -14px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--orange); }
+.shell.dived .mod.on::before { left: -6px; }
+/* seletor de unidade: lista própria (o <select> nativo abria estreito e fora do padrão) */
+button.tb2-unit { font: inherit; text-align: left; }
+.tb2-unit.on { border-color: var(--nav); }
+.tb2-unit-t b { font-size: 12.5px; font-weight: 600; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.tb2-unit-pop { position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 320px; max-height: min(420px, 70vh); overflow-y: auto; z-index: 50; list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 6px; box-shadow: 0 10px 28px rgba(15,39,68,.16); }
+.tb2-unit-pop li { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 4px; font-size: 12.5px; color: var(--text1); cursor: pointer; white-space: nowrap; outline: none; }
+.tb2-unit-pop li svg { color: var(--n-500); flex: none; }
+.tb2-unit-pop li:hover, .tb2-unit-pop li:focus-visible { background: #d7e4f7; }
+.tb2-unit-pop li.sel { font-weight: 600; color: var(--nav); }
+.tb2-unit-pop li.sel svg { color: var(--nav); }
+.tb2-unit-pop li .ck { margin-left: auto; padding-left: 12px; box-sizing: content-box; color: var(--orange) !important; }
+.tb2-unit-pop li:first-child { border-bottom: 1px solid var(--n-100); border-radius: 4px 4px 0 0; margin-bottom: 2px; }
+
+/* ── Barra de abas — padrão ERP (dono 08/12/2026) ──
+   aba = largura do conteúdo, em sequência; ativa: branca + linha laranja 2px em cima; inativas no cinza-azulado
+   com separador fino; × aparece no hover sem deslocar nada; cantos 4px; sem curvas "Chrome". */
+.wtabs { height: 36px; padding: 0 6px 0 4px; align-items: stretch; gap: 0; border-bottom: 1px solid var(--border); }
+.wtabs-scroll { height: 36px; align-items: stretch; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; position: relative; }
+.wtabs-scroll::-webkit-scrollbar { display: none; }
+.wtab { flex: none !important; height: 36px; max-width: 260px; padding: 0 6px 0 12px; gap: 7px; border-radius: 4px 4px 0 0; font-size: 12.5px; font-weight: 500; color: var(--n-600); box-shadow: none; }
+.wtab:not(.on):hover { background: rgba(255,255,255,.55); color: var(--text1); }
+.wtab.on { background: var(--surface); color: var(--nav); font-weight: 600; box-shadow: inset 0 2px 0 var(--orange), 1px 0 0 var(--border), -1px 0 0 var(--border); }
+.wtab.on::before, .wtab.on::after { display: none; }
+.wtab .ic { width: 16px; height: 16px; color: var(--n-500); }
+.wtab.on .ic { color: var(--orange); }
+.wtab .lbl { flex: 0 1 auto; }
+.wtab .x { width: 16px; height: 16px; border-radius: 4px; color: var(--n-500); opacity: 0; visibility: hidden; display: grid; place-items: center; }
+.wtab.on .x, .wtab:hover .x, .wtab:focus-visible .x { opacity: 1; visibility: visible; }
+.wtab .x:hover { background: rgba(220,38,38,.1); color: var(--red); }
+.wtab .sep { top: 10px; bottom: 10px; background: #c9d1dd; }
+.wtab.home { width: 40px; padding: 0; }
+.wtab.home.on { box-shadow: inset 0 2px 0 var(--orange), 1px 0 0 var(--border); }
+.wtab.home .ic { width: 16px; height: 16px; }
+.wtabs-over { flex: none; align-self: center; height: 26px; width: 30px; margin-left: 4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--n-600); cursor: pointer; display: grid; place-items: center; }
+.wtabs-over:hover, .wtabs-over.on { background: var(--surface); border-color: var(--border-2); color: var(--text1); }
+.wtabs-more { align-self: center; margin: 0 0 0 auto; height: 26px; border-radius: 4px; }
+.wtabs-scroll { flex: 0 1 auto; }
+.wtabs-pop .row .ic { display: inline-flex; color: var(--n-500); }
+.wtabs-pop .row.on .ic { color: var(--orange); }

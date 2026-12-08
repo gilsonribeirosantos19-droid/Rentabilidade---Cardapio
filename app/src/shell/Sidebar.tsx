@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { MODULES, MENU_SECOES, type Module } from './nav'
+import { MODULES, MENU_SECOES, moduleForKey, type Module } from './nav'
 import { ICONS, ICONS_SOLID } from './icons'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
@@ -90,7 +90,9 @@ export function Sidebar({
   )
 
   function renderMod(m: Module) {
-          const on = m.id === dived || (m.home && activeKey === '__home')
+          // SÓ 1 módulo destacado: o que está aberto no menu (dived) ou, sem ele, o dono da tela ativa
+          const curMod = dived ?? (activeKey === '__home' ? MODULES.find((x) => x.home)?.id : moduleForKey(activeKey)?.id)
+          const on = m.id === curMod
           return (
             <div
               key={m.id}

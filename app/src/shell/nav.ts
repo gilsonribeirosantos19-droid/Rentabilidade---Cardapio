@@ -203,3 +203,86 @@ const TITLE_OVERRIDES: Record<string, string> = {
 export function titleForKey(key: string): string {
   return TITLE_OVERRIDES[key] ?? labelForKey(key)
 }
+
+// ── Cabeçalho global (título + subtítulo) de cada tela — fonte ÚNICA (dono 08/12/2026) ──
+// Título = nome da tela; subtítulo = frase curta do que ela faz. Tela sem entrada aqui cai em
+// nome do menu + "Módulo › Grupo" (nunca fica sem cabeçalho).
+const SCREEN_HEAD: Record<string, [string, string]> = {
+  '__home': ['Visão geral', 'Central de controle operacional da rede'],
+  'estoque/entradas': ['Entradas de Estoque', 'Lançamento de entradas manuais de mercadorias'],
+  'estoque/saidas': ['Saídas de Estoque', 'Lançamento de consumos, perdas e descartes'],
+  'estoque/inventario': ['Inventário', 'Contagem física e ajuste de saldos por loja'],
+  'estoque/saldo': ['Saldo de Estoque', 'Posição física e financeira por loja'],
+  'estoque/movimentacao': ['Movimentação de Estoque', 'Consulta de entradas, consumos, perdas e saldos no período'],
+  'estoque/kardex': ['Kardex', 'Extrato de movimentação por insumo'],
+  'estoque/rel-entradas': ['Histórico de Entradas', 'Entradas de mercadorias registradas por período'],
+  'estoque/rel-consumo': ['Consumo de Insumos', 'Consumo de insumos por período e loja'],
+  'estoque/rel-custos': ['Histórico de Custos', 'Evolução do custo dos insumos ao longo do tempo'],
+  'estoque/abc': ['Curva ABC de Estoque', 'Classificação dos insumos por valor movimentado'],
+  'estoque/inflacao': ['Inflação de Insumos', 'Variação de preço dos insumos no período'],
+  'estoque/resumo': ['Resumo de Estoque', 'Visão consolidada do estoque por categoria'],
+  'ajustes/estoque': ['Ajuste de Estoque', 'Correção manual de saldos de estoque'],
+  'ajustes/custo': ['Ajuste de Custo Médio', 'Correção manual do custo médio dos insumos'],
+  'ajustes/recalcular': ['Recalcular', 'Reprocessamento de saldos e custos médios'],
+  'compras/sugestao': ['Sugestão de Compras', 'Necessidade de compra calculada pelo estoque'],
+  'compras/cotacao': ['Cotação de Compras', 'Comparação de preços entre fornecedores'],
+  'compras/pedidos': ['Pedidos de Compra', 'Gestão e acompanhamento dos pedidos'],
+  'compras/por-fornecedor': ['Compras por Fornecedor', 'Volume e valor comprado por fornecedor'],
+  'distribuicao/central': ['Central de Distribuição', 'Requisições das filiais ao Centro de Distribuição'],
+  'distribuicao/nova': ['Nova Requisição', 'Criar uma requisição de uma filial ao CD'],
+  'distribuicao/romaneios': ['Romaneios', 'Romaneios de separação e entrega'],
+  'distribuicao/nfe': ['NF-e de Transferência', 'NF-e de transferência entre CD e filiais'],
+  'fiscal/monitor': ['Monitor NF-e', 'Notas fiscais recebidas'],
+  'fiscal/entradas': ['Entradas Processadas', 'Histórico de NF-e confirmadas no estoque'],
+  'fiscal/auditoria': ['Auditoria de Conversão', 'Fator de conversão nas entradas de NF-e'],
+  'fiscal/excluidas': ['NF-e Excluídas', 'NF-e removidas do Monitor (lixeira · 30 dias)'],
+  'insumos': ['Insumos', 'Cadastro de matérias-primas e materiais'],
+  'produtos': ['Produtos', 'Cadastro dos produtos vendidos'],
+  'fichas': ['Fichas Técnicas', 'Composição, custo e rendimento das receitas'],
+  'fornecedores': ['Fornecedores', 'Cadastro de fornecedores'],
+  'gestao/metas': ['Metas', 'Meta × realizado, dia a dia, por loja'],
+  'gestao/dre': ['DRE de Compras', 'Demonstrativo de resultado das compras'],
+  'gestao/dre-orcamento': ['Orçamento', 'Orçamento mensal por conta do DRE'],
+  'gestao/dre-plano': ['Plano de Contas', 'Estrutura de contas do DRE de compras'],
+  'gestao/dre-lancamentos': ['Lançamentos', 'Lançamentos manuais no DRE de compras'],
+  'gestao/precificacao': ['Precificação', 'Preço de venda e margem real dos produtos'],
+  'gestao/impacto-margem': ['Impacto na Margem', 'Impacto da variação de custo dos insumos na margem'],
+  'gestao/cmv': ['CMV Teórico × Real', 'Acompanhamento do custo da mercadoria vendida'],
+  'gestao/rendimentos': ['Rendimentos', 'Controle de rendimento dos insumos'],
+  'gestao/divergencias': ['Divergências', 'Inconsistências de cadastro e estoque a resolver'],
+  'gestao/fechamento': ['Fechamento de Custo', 'Fechamento mensal de custo por loja'],
+  'pdv/faturamento': ['Faturamento', 'Faturamento de vendas por período'],
+  'pdv/vendas-dia': ['Vendas por Dia', 'Vendas diárias por canal e turno'],
+  'pdv/abc': ['Curva ABC de Vendas', 'Classificação dos produtos por faturamento'],
+  'pdv/engenharia': ['Engenharia de Cardápio', 'Popularidade × margem dos produtos'],
+  'pdv/importar': ['Recebimento de Vendas', 'Importação e conferência das vendas do PDV'],
+  'pcp/planejamento': ['Planejamento da Produção', 'Planejamento do que produzir por dia'],
+  'pcp/monitor': ['Monitor de Produção', 'Acompanhamento das ordens em andamento'],
+  'pcp/op': ['Ordem de Produção', 'Lançamento de ordens de produção'],
+  'pcp/oporc': ['Ordem de Porcionamento', 'Lançamento de ordens de porcionamento'],
+  'pcp/itens-porc': ['Item de Porcionamento', 'Cadastro dos itens porcionados'],
+  'pcp/setores': ['Setor de Produção', 'Cadastro dos setores de produção'],
+  'pcp/calendario': ['Calendário de Produção', 'Dias e turnos de produção'],
+  'pcp/atividades': ['Atividades', 'Cadastro de atividades de produção'],
+  'etiquetas/emitir': ['Emitir Etiquetas', 'Impressão de etiquetas de validade'],
+  'etiquetas/lista': ['Etiquetas', 'Etiquetas emitidas e situação de cada uma'],
+  'etiquetas/baixa': ['Baixa de Etiquetas', 'Baixa de etiquetas utilizadas ou descartadas'],
+  'etiquetas/dashboard': ['Dashboard de Etiquetas', 'Indicadores de validade e descarte'],
+  'etiquetas/relatorios': ['Relatórios de Etiquetas', 'Relatórios de emissão e descarte'],
+  'etiquetas/prazos': ['Prazos por Produto', 'Validade de cada produto por modo de conservação'],
+  'etiquetas/config': ['Configurações de Etiquetas', 'Formato, impressora e opções das etiquetas'],
+  'config/geral': ['Configurações Gerais', 'Dados da empresa e preferências do sistema'],
+  'config/usuarios': ['Usuários', 'Cadastro e acesso dos usuários'],
+  'config/permissoes': ['Permissões', 'Grupos de acesso e permissões por tela'],
+  'config/auditoria': ['Auditoria', 'Registro das alterações feitas no sistema'],
+  'config/parametros': ['Parâmetros', 'Parâmetros de cálculo e operação'],
+  'ajuda': ['Central de Ajuda', 'Artigos e orientações de uso do sistema'],
+}
+export function headForKey(key: string): { title: string; sub: string } {
+  const h = SCREEN_HEAD[key]
+  if (h) return { title: h[0], sub: h[1] }
+  const m = moduleForKey(key)
+  let grp = ''
+  for (const s of m?.sections ?? []) if ('group' in s && s.items.some((i) => i.key === key)) grp = s.group
+  return { title: labelForKey(key), sub: [m?.label, grp].filter(Boolean).join(' › ') }
+}

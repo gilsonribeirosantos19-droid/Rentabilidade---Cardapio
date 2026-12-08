@@ -1,0 +1,86 @@
+/* ── Design System AIKO (.ds-*) — painel, faixa de KPIs, tabela compacta, etiqueta de situação ──
+   Usa só os tokens do index.css (paleta original). Sem sombras pesadas nem cantos grandes. */
+.ds-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-width: 0; display: flex; flex-direction: column; }
+.ds-panel-h { display: flex; align-items: center; gap: 9px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.ds-panel-h h2 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text1); letter-spacing: -.005em; white-space: nowrap; }
+.ds-panel-sub { font-size: 12px; color: var(--n-500); white-space: nowrap; }
+.ds-panel-r { margin-left: auto; font-size: 11.5px; color: var(--n-500); white-space: nowrap; }
+.ds-panel-b { padding: 12px 14px; flex: 1; min-width: 0; }
+.ds-panel-b.flush { padding: 0; }
+.ds-ic { color: var(--nav); flex: none; }
+
+/* faixa de KPIs */
+.ds-kpis { display: grid; grid-template-columns: repeat(var(--ds-kpi-cols, 6), minmax(0, 1fr)); row-gap: 12px; }
+@media (max-width: 1320px) { .ds-kpis { --ds-kpi-cols: 3; } .ds-kpis .ds-kpi:nth-child(3n+1) { border-left: 0; padding-left: 4px; } }
+@media (max-width: 700px) { .ds-kpis { --ds-kpi-cols: 2; } .ds-kpis .ds-kpi { border-left: 0; padding-left: 4px; } }
+.ds-kpi { display: flex; gap: 11px; align-items: flex-start; padding: 4px 16px; border-left: 1px solid var(--border); min-width: 0; }
+.ds-kpi:first-child { border-left: 0; padding-left: 4px; }
+.ds-kpi .ds-ic { margin-top: 2px; color: var(--n-500); }
+.ds-kpi-t { min-width: 0; }
+.ds-kpi-l { font-size: 11.5px; color: var(--n-500); font-weight: 500; white-space: nowrap; }
+.ds-kpi-v { font-size: 19px; font-weight: 700; color: var(--text1); font-variant-numeric: tabular-nums; letter-spacing: -.01em; line-height: 1.3; white-space: nowrap; }
+.ds-kpi-s { font-size: 11px; color: var(--n-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ds-kpi-v.t-danger { color: var(--danger); } .ds-kpi-v.t-warn { color: var(--warn-ink); } .ds-kpi-v.t-ok { color: var(--ok); }
+
+/* tabela compacta */
+.ds-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ds-tbl th { background: var(--n-50); color: var(--n-500); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; font-size: 10.5px; text-align: left; padding: 6px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.ds-tbl td { padding: 6px 12px; border-bottom: 1px solid var(--n-100); color: var(--text1); white-space: nowrap; }
+.ds-tbl tbody tr:last-child td { border-bottom: 0; }
+.ds-tbl .r { text-align: right; }
+.ds-tbl .c { text-align: center; }
+.ds-tbl .num { font-variant-numeric: tabular-nums; }
+.ds-tbl .neg { color: var(--danger); }
+.ds-tbl .muted, .ds-tbl .dim { color: var(--n-500); }
+.ds-tbl tr.go { cursor: pointer; }
+.ds-tbl tr.go:hover td { background: #d7e4f7; }
+.ds-tbl tfoot td { background: var(--n-50); border-top: 1px solid var(--border-2); font-weight: 700; padding: 7px 12px; white-space: nowrap; }
+.ds-tbl .ic-cell { display: inline-flex; align-items: center; gap: 9px; }
+.ds-tbl .ic-cell svg { color: var(--n-500); flex: none; }
+.ds-tbl .chev { color: var(--n-300); width: 28px; text-align: right; }
+.ds-tbl td.chev svg { vertical-align: middle; }
+.ds-empty { padding: 18px 14px; font-size: 12.5px; color: var(--n-500); text-align: center; }
+
+/* etiqueta de situação */
+.ds-badge { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 19px; white-space: nowrap; }
+.ds-badge i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ds-badge.t-ok { background: var(--ok-tint); color: var(--ok-strong); }
+.ds-badge.t-warn { background: var(--brand-tint); color: var(--brand-ink); }
+.ds-badge.t-info { background: var(--info-tint); color: var(--info-strong); }
+.ds-badge.t-danger { background: var(--danger-tint); color: var(--danger-strong); }
+.ds-badge.t-neutral { background: var(--n-100); color: var(--n-600); }
+
+/* lista de alertas */
+.ds-alerts { list-style: none; margin: 0; padding: 0; }
+.ds-alerts li { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--n-100); font-size: 12.5px; color: var(--text1); }
+.ds-alerts li:last-child { border-bottom: 0; }
+.ds-alerts li.go { cursor: pointer; }
+.ds-alerts li.go:hover { background: #d7e4f7; }
+.ds-alerts .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.ds-alerts .dot.t-danger { background: var(--danger); } .ds-alerts .dot.t-warn { background: var(--brand); } .ds-alerts .dot.t-ok { background: var(--ok); } .ds-alerts .dot.t-neutral { background: var(--n-400); }
+.ds-alerts .lbl { flex: 1; min-width: 0; }
+.ds-alerts .lbl small { display: block; font-size: 11px; color: var(--n-500); }
+.ds-alerts .n { font-weight: 700; font-variant-numeric: tabular-nums; min-width: 28px; text-align: right; }
+.ds-alerts .n.t-danger { color: var(--danger); } .ds-alerts .n.t-warn { color: var(--brand-ink); }
+.ds-alerts .chev { color: var(--n-300); width: 16px; display: inline-flex; }
+
+/* ── acabamento fino (Visão Geral, 08/12): menos altura, cantos menores, etiquetas mais discretas ── */
+.ds-panel { border-radius: 6px; }
+.ds-panel-h { padding: 7px 12px; gap: 8px; }
+.ds-panel-h h2 { font-size: 13px; }
+.ds-panel-b { padding: 8px 12px; }
+.ds-kpi { padding: 1px 14px; gap: 10px; }
+.ds-kpi-l { font-size: 11px; }
+.ds-kpi-v { font-size: 17.5px; line-height: 1.25; }
+.ds-kpi-s { font-size: 10.5px; white-space: normal; overflow: visible; }
+.ds-tbl th { padding: 5px 12px; font-size: 10px; }
+.ds-tbl td { padding: 4px 12px; line-height: 18px; }
+.ds-tbl tfoot td { padding: 5px 12px; }
+.ds-badge { font-size: 10.5px; line-height: 17px; padding: 0 8px 0 7px; gap: 5px; border-radius: 4px; }
+.ds-badge i { width: 5px; height: 5px; }
+.ds-alerts li { padding: 4px 12px; gap: 9px; line-height: 1.2; }
+.ds-alerts .lbl { font-weight: 600; }
+.ds-alerts .lbl small { font-weight: 400; margin-top: 1px; }
+/* faixa de KPIs um pouco mais alta (dono 08/12) */
+.ds-kpi { padding-top: 7px; padding-bottom: 7px; }
+.ds-kpi-v { margin: 1px 0; }
