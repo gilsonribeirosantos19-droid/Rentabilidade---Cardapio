@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { EllipsisVertical, X, Pencil, Eye } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -412,7 +414,7 @@ export function Insumos() {
                       {vis('unidade') && <td style={{ color: '#64748b' }}>{i.unidade_medida || '—'}</td>}
                       {vis('qtdemb') && <td className="r td-mono" style={{ color: '#64748b' }}>—</td>}
                       {vis('cmv') && <td className="c">{i.participa_cmv !== 'nao' ? <span className="cmv-on">✓</span> : <span className="cmv-off" />}</td>}
-                      <td><button className="acoes-btn" onClick={(e) => { e.stopPropagation(); setMenu({ id: i.id, x: e.clientX, y: e.clientY }) }}>⋮</button></td>
+                      <td><button className="acoes-btn" onClick={(e) => { e.stopPropagation(); setMenu({ id: i.id, x: e.clientX, y: e.clientY }) }}><EllipsisVertical {...ICO} /></button></td>
                     </tr>
                   ))}
               </tbody>
@@ -453,7 +455,7 @@ export function Insumos() {
                         <td className="r td-mono" style={{ color: cm > 0 ? '#0f172a' : '#94a3b8' }}>{cm > 0 ? brl(cm) : '—'}</td>
                         <td className="r td-mono" style={{ color: '#0f172a' }}>{brl(real)}</td>
                         <td><span className="badge b-cat">{ST_TXT[st]}</span></td>
-                        <td><button className="acoes-btn" onClick={(e) => { e.stopPropagation(); setMenu({ id: i.id, x: e.clientX, y: e.clientY }) }}>⋮</button></td>
+                        <td><button className="acoes-btn" onClick={(e) => { e.stopPropagation(); setMenu({ id: i.id, x: e.clientX, y: e.clientY }) }}><EllipsisVertical {...ICO} /></button></td>
                       </tr>
                     )
                   })}
@@ -465,7 +467,7 @@ export function Insumos() {
 
       {menu && (
         <div style={{ position: 'fixed', top: menu.y + 4, left: menu.x - 120, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 9, boxShadow: '0 8px 24px rgba(0,0,0,.14)', zIndex: 1000, minWidth: 130, overflow: 'hidden' }} onClick={(e) => e.stopPropagation()}>
-          <button style={menuItemStyle} onClick={() => { const ins = lista.find((x) => x.id === menu.id); if (ins) editar(ins); setMenu(null) }}>{canEdit ? '✎ Editar' : '👁 Ver'}</button>
+          <button style={menuItemStyle} onClick={() => { const ins = lista.find((x) => x.id === menu.id); if (ins) editar(ins); setMenu(null) }}>{canEdit ? <><Pencil {...ICO} /> Editar</> : <><Eye {...ICO} /> Ver</>}</button>
           {canEdit && <button style={menuItemStyle} onClick={() => { const ins = lista.find((x) => x.id === menu.id); if (ins) duplicar(ins); setMenu(null) }}>⧉ Duplicar</button>}
           {canEdit && <button style={{ ...menuItemStyle, color: '#ef4444' }} onClick={async () => { const ins = lista.find((x) => x.id === menu.id); setMenu(null); if (!ins) return; const n = await contarVinc(ins.id); if (n > 0) { setTransfDest(''); setTransf({ ins, count: n }); return } if (confirm(`Desativar "${ins.nome}"?`)) delMut.mutate(ins.id) }}>🗑 Desativar</button>}
         </div>
@@ -624,7 +626,7 @@ function EmbalagensEditor({ unidadeBase, value, onChange }: { unidadeBase?: stri
               <td className="c"><NumInput className="emb-in num" value={r.qtd ?? ''} onChange={(e) => set(i, { qtd: parseFloat((e.target.value || '').replace(',', '.')) || undefined })} /></td>
               <td className="c"><input type="checkbox" checked={!!r.ver} onChange={(e) => set(i, { ver: e.target.checked })} /></td>
               <td className="c">{isBase(r) ? <input type="checkbox" checked onChange={() => {}} title="O padrão é sempre a unidade de estoque (fixo)" style={{ cursor: 'default' }} /> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
-              <td className="c">{isBase(r) ? '' : <button type="button" className="emb-del" title="Remover" onClick={() => del(i)}>✕</button>}</td>
+              <td className="c">{isBase(r) ? '' : <button type="button" className="emb-del" title="Remover" onClick={() => del(i)}><X {...ICO} /></button>}</td>
             </tr>
           ))}
         </tbody>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -708,7 +710,7 @@ function CorrigirItem({ item, nfe, insumos, vinculos, forn, lojas, tenantId, onC
                         <td className="r mono">{brl(v.preco_unitario)}</td>
                         <td className="c">{(v as any).embalagem_padrao ? <span className="cor-pad">★</span> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                         <td><span className="cor-emp" onClick={() => onToast('Regras por loja: em breve.', 'ok')}>🏪 todas</span></td>
-                        <td className="c"><button className="cor-ico" title="Editar" onClick={() => editar(v)}>✏️</button><button className="cor-ico del" title="Excluir" onClick={() => excluir(v)}>🗑️</button></td>
+                        <td className="c"><button className="cor-ico" title="Editar" onClick={() => editar(v)}><Pencil {...ICO} /></button><button className="cor-ico del" title="Excluir" onClick={() => excluir(v)}><Trash2 {...ICO} /></button></td>
                       </tr>
                     ) })}
                 </tbody>

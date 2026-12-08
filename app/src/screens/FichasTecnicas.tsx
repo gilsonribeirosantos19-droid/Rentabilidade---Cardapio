@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { EllipsisVertical, Pencil } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -316,7 +318,7 @@ export function FichasTecnicas() {
                     <td style={{ color: '#64748b' }}>{st.t}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                       {canEdit
-                        ? <button className="kebab-btn" title="Ações" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu(menu && menu.f.id === f.id ? null : { f, x: r.right, y: r.bottom }) }}>⋮</button>
+                        ? <button className="kebab-btn" title="Ações" onClick={(e) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu(menu && menu.f.id === f.id ? null : { f, x: r.right, y: r.bottom }) }}><EllipsisVertical {...ICO} /></button>
                         : <span style={{ color: '#cbd5e1' }}>—</span>}
                     </td>
                   </tr>
@@ -331,7 +333,7 @@ export function FichasTecnicas() {
       {menu && (<>
         <div className="kebab-backdrop" onClick={() => setMenu(null)} />
         <div className="kebab-menu" style={{ top: menu.y + 4, left: menu.x - 168 }}>
-          <button className="kebab-item" onClick={() => { setEditing(menu.f); setMenu(null) }}>✎ Editar</button>
+          <button className="kebab-item" onClick={() => { setEditing(menu.f); setMenu(null) }}><Pencil {...ICO} /> Editar</button>
           <button className="kebab-item" onClick={() => { setDup(menu.f); setMenu(null) }}>📋 Duplicar</button>
           {(menu.f.status || 'ativa') === 'arquivada'
             ? <button className="kebab-item" onClick={() => { statusMut.mutate({ id: menu.f.id, status: 'ativa' }); setMenu(null) }}>↺ Reativar</button>

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Printer } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -60,7 +62,7 @@ export function DistribuicaoRomaneios() {
                     <td className="r mono">{n}</td>
                     <td className="r mono">{brl(r.valor_total)}</td>
                     <td><span className={'dist-chip ' + (r.status === 'recebida' ? 'd-rec' : 'd-env')}>{r.status === 'recebida' ? 'Recebida' : 'Em trânsito'}</span></td>
-                    <td className="c"><button className="btn-g" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => setSel(r)}>🖨 Ver</button></td>
+                    <td className="c"><button className="btn-g" style={{ height: 28, padding: '0 10px', fontSize: 12 }} onClick={() => setSel(r)}><Printer {...ICO} /> Ver</button></td>
                   </tr>
                 ) })}
           </tbody>

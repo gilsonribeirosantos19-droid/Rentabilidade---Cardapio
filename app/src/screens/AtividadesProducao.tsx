@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { X } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastErr } from '../lib/toast'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -70,7 +72,7 @@ export function AtividadesProducao() {
                     <td className="c mono muted">{i + 1}</td>
                     <td><input value={l.descricao} onChange={(e) => set(i, { descricao: e.target.value })} placeholder="Descreva a etapa…" style={inp} /></td>
                     <td className="r"><input value={l.tempo} onChange={(e) => set(i, { tempo: e.target.value })} placeholder="—" style={{ ...inp, textAlign: 'right', fontFamily: 'DM Mono, monospace' }} /></td>
-                    <td className="c">{canEdit && <button onClick={() => del(i)} style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 16 }} title="Remover">×</button>}</td>
+                    <td className="c">{canEdit && <button onClick={() => del(i)} style={{ border: 'none', background: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 16 }} title="Remover"><X {...ICO} /></button>}</td>
                   </tr>
                 ))}
             </tbody>

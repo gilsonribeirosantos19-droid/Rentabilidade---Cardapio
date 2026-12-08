@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { EllipsisVertical } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -181,7 +183,7 @@ export function EntradasProcessadas() {
                   <td className="c" style={{ fontWeight: 600 }}>{itensCount[n.id] || '—'}</td>
                   <td className="c"><div style={{ display: 'flex', gap: 4, justifyContent: 'center', alignItems: 'center' }}>
                     <button className="lnk-btn" onClick={() => setDetNfe(n)}>Ver detalhes</button>
-                    <button className="kebab" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ nfe: n, top: r.bottom + 4, left: r.left - 130 }) }}>⋮</button>
+                    <button className="kebab" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ nfe: n, top: r.bottom + 4, left: r.left - 130 }) }}><EllipsisVertical {...ICO} /></button>
                   </div></td>
                 </tr>
               ))}

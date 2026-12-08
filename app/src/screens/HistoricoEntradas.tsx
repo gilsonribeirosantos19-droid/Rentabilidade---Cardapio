@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Eye } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -113,7 +115,7 @@ export function HistoricoEntradas() {
                   <td className="r mono" style={{ fontWeight: 600, color: '#334155' }}>{brl(g.total)}</td>
                   <td style={{ fontSize: 12, color: '#64748b' }}>{g.lojaNome}</td>
                   <td><StatusBadge status={g.primeiro.status} /></td>
-                  <td className="c">{g.temNFe ? <button className="icon-btn" title="Ver NF-e" onClick={() => setNfeAberta(g.primeiro.nfe_numero!)}>👁</button> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
+                  <td className="c">{g.temNFe ? <button className="icon-btn" title="Ver NF-e" onClick={() => setNfeAberta(g.primeiro.nfe_numero!)}><Eye {...ICO} /></button> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                 </tr>
               ))}
           </tbody>

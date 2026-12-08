@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { EllipsisVertical } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -162,7 +164,7 @@ export function Fornecedores() {
                     <td><span className={'badge ' + (inativo ? 'b-inativo' : 'b-ativo')}>{inativo ? 'Inativo' : 'Ativo'}</span></td>
                     <td className="r td-mono" style={{ color: '#64748b', fontSize: 12 }}>—</td>
                     <td className="r" style={{ color: '#64748b' }}>{itensPorForn[f.id] || '—'}</td>
-                    <td>{canEdit && <button className="act-btn" title="Desativar" onClick={(e) => { e.stopPropagation(); if (confirm(`Desativar "${f.nome_fantasia || f.nome || f.razao_social}"?`)) delMut.mutate(f.id) }}>⋮</button>}</td>
+                    <td>{canEdit && <button className="act-btn" title="Desativar" onClick={(e) => { e.stopPropagation(); if (confirm(`Desativar "${f.nome_fantasia || f.nome || f.razao_social}"?`)) delMut.mutate(f.id) }}><EllipsisVertical {...ICO} /></button>}</td>
                   </tr>
                 )
               })}

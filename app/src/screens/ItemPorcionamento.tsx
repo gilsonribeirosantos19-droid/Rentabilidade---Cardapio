@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { X } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastErr } from '../lib/toast'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -133,7 +135,7 @@ export function ItemPorcionamento() {
                         <td><SearchSelect value={insMap[d.insumoId]?.nome || ''} options={insNomes} meta={insMeta} placeholder="Selecione o derivado…" onChange={(nm) => setD(i, { insumoId: insByNome.get(nm) || '' })} /></td>
                         <td className="c muted">{insMap[d.insumoId]?.unidade_medida || '—'}</td>
                         <td className="r"><NumInput value={d.rend} onChange={(e) => setD(i, { rend: e.target.value })} style={{ width: 90, height: 28, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 8px', fontFamily: 'DM Mono, monospace' }} /></td>
-                        <td className="c">{canEdit && <button className="act del" onClick={() => rmD(i)} title="Remover">✕</button>}</td>
+                        <td className="c">{canEdit && <button className="act del" onClick={() => rmD(i)} title="Remover"><X {...ICO} /></button>}</td>
                       </tr>
                     ))}
                   </tbody>

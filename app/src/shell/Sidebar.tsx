@@ -7,11 +7,15 @@ import { usePerms } from '../lib/perms'
 import { supabase } from '../lib/db'
 import { useEtiquetasAtivo } from '../lib/modulos'
 
-const Chevron = () => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
-    <polyline points="6 9 12 15 18 9" />
-  </svg>
-)
+import { ChevronLeft, ChevronRight, ClipboardList, Search, FileText, ChartColumn, SlidersHorizontal, CalendarRange, ClipboardPen, Database, Folder, type LucideIcon } from 'lucide-react'
+import { MODULE_ICON, iconForKey } from './screenIcons'
+
+// ícone de cada CATEGORIA do submenu (mesmo nome em qualquer módulo → mesmo ícone). Sem entrada → pasta.
+const GROUP_ICON: Record<string, LucideIcon> = {
+  'Lançamentos': ClipboardList, 'Consultas': Search, 'Relatórios': FileText, 'Análises': ChartColumn, 'Ajustes': SlidersHorizontal,
+  'DRE de Compras': ChartColumn, 'Planejar': CalendarRange, 'Lançar': ClipboardPen, 'Cadastros': Database,
+}
+const IC = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
 
 function moduleHasKey(m: Module, key: string): boolean {
   return (m.sections ?? []).some((s) =>
@@ -118,8 +122,9 @@ export function Sidebar({
       {/* coluna de seções */}
       {active && (
         <nav className="secbar">
-          <div className="sback" onClick={() => setDived(null)}>
-            <span className="sbk">‹</span>
+          <div className="sback">
+            <button className="sbk" title="Voltar aos módulos" onClick={() => setDived(null)}><ChevronLeft size={15} strokeWidth={2} aria-hidden /></button>
+            {(() => { const Mi = MODULE_ICON[active.id] ?? Folder; return <Mi className="smod-ic" size={17} strokeWidth={1.75} aria-hidden /> })()}
             <b>{active.label}</b>
           </div>
 
@@ -128,15 +133,18 @@ export function Sidebar({
               const items = s.items.filter(podeVer)
               if (!items.length) return null   // grupo sem item visível some
               const isCol = collapsed[active.id + i] ?? !items.some((it) => it.key === activeKey)
+              const Gi = GROUP_ICON[s.group] ?? Folder
               return (
-                <div key={i} className={'sgrp' + (isCol ? ' col' : '')}>
+                <div key={i} className={'sgrp' + (isCol ? ' col' : ' open')}>
                   <div
                     className="sgrp-h"
+                    role="button" tabIndex={0} aria-expanded={!isCol}
                     onClick={() => setCollapsed((c) => ({ ...c, [active.id + i]: !isCol }))}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setCollapsed((c) => ({ ...c, [active.id + i]: !isCol })) } }}
                   >
-                    <span className="sdot" />
-                    <span>{s.group}</span>
-                    <Chevron />
+                    <Gi {...IC} className="sg-ic" />
+                    <span className="sg-l">{s.group}</span>
+                    <ChevronRight size={15} strokeWidth={2} aria-hidden className="sg-ch" />
                   </div>
                   <div className="sgrp-items">
                     {items.map((it) => (
@@ -144,9 +152,9 @@ export function Sidebar({
                         key={it.key}
                         className={'sitem' + (it.key === activeKey ? ' on' : '')}
                         onClick={() => onOpen(it.key, it.label)}
+                        title={it.label}
                       >
-                        <span className="sdot" />
-                        {it.label}
+                        <span className="sit-l">{it.label}</span>
                       </div>
                     ))}
                   </div>
@@ -157,11 +165,12 @@ export function Sidebar({
             return (
               <div
                 key={s.key}
-                className={'sitem' + (s.key === activeKey ? ' on' : '')}
+                className={'sitem stop' + (s.key === activeKey ? ' on' : '')}
+                title={s.label}
                 onClick={() => onOpen(s.key, s.label)}
               >
-                <span className="sdot" />
-                {s.label}
+                {(() => { const Si = iconForKey(s.key); return <Si {...IC} className="sg-ic" /> })()}
+                <span className="sg-l">{s.label}</span>
               </div>
             )
           })}

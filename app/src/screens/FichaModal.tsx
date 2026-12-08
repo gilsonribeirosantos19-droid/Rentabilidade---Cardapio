@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { SearchSelect } from '../components/SearchSelect'
@@ -313,7 +315,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                           <div className="r muted">—</div>
                           <div className="r mono">{brl(cu)}</div>
                           <div className="r bold mono">{brl(ct)}</div>
-                          <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}>🗑</button></div>
+                          <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                         </div>
                         {semi && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', margin: '2px 16px 8px', padding: '7px 10px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, fontSize: 12, color: '#92400e' }}>
@@ -336,7 +338,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                       <div className="r muted">{ins ? (ins.rendimento_pct || 100) + '%' : '—'}</div>
                       <div className="r mono">{ins ? brl(cu) : '—'}</div>
                       <div className="r bold mono">{ins ? brl(ct) : '—'}</div>
-                      <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}>🗑</button></div>
+                      <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                     </div>
                   )
                 })}

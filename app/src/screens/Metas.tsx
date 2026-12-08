@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -256,7 +258,7 @@ export function Metas() {
                       <td><input type="date" value={e.data} onChange={(ev) => setExcs((x) => x.map((y, j) => j === i ? { ...y, data: ev.target.value } : y))} /></td>
                       <td><input className="minp" value={e.valor ?? ''} onChange={(ev) => setExcs((x) => x.map((y, j) => j === i ? { ...y, valor: ev.target.value as unknown as number } : y))} placeholder="0" /></td>
                       <td><input style={{ width: '100%' }} value={e.motivo ?? ''} onChange={(ev) => setExcs((x) => x.map((y, j) => j === i ? { ...y, motivo: ev.target.value } : y))} placeholder="ex.: Feriado" /></td>
-                      <td><button className="x" onClick={() => setExcs((x) => x.filter((_, j) => j !== i))}>✕</button></td>
+                      <td><button className="x" onClick={() => setExcs((x) => x.filter((_, j) => j !== i))} title="Remover"><X {...ICO} /></button></td>
                     </tr>
                   ))}
                   {!excs.length && <tr><td colSpan={5} style={{ color: '#94a3b8', padding: '8px' }}>Nenhuma exceção.</td></tr>}

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { X } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -228,7 +230,7 @@ function NovaCotacao({ tenantId, fornecedores, insumos, onCancel, onCreated, onM
                 <div key={it.insumo_id} className="cot-itemrow">
                   <span className="n">{it.nome}{it.detalhe_lojas && it.detalhe_lojas.length > 1 ? <span className="cot-muted" style={{ fontSize: 11 }}> · {it.detalhe_lojas.length} lojas</span> : null}</span>
                   <span className="q mono">{it.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {it.unidade}</span>
-                  <button className="cot-x" onClick={() => rmItem(it.insumo_id)}>✕</button>
+                  <button className="cot-x" onClick={() => rmItem(it.insumo_id)} title="Remover"><X {...ICO} /></button>
                 </div>
               ))}
           </div>
