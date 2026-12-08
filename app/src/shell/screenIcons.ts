@@ -84,7 +84,7 @@ const SCREEN_ICON: Record<string, LucideIcon> = {
 }
 
 // fallback por módulo (tela sem ícone próprio)
-const MODULE_ICON: Record<string, LucideIcon> = {
+export const MODULE_ICON: Record<string, LucideIcon> = {
   estoque: Warehouse, compras: ShoppingCart, distribuicao: Truck, fiscal: FileText, cadastros: Layers,
   gestao: ChartColumn, pdv: CircleDollarSign, producao: Factory, etiquetas: Tags, config: Settings,
 }
