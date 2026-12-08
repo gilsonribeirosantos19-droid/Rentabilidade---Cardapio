@@ -226,7 +226,7 @@ export function Inicio() {
                       <td className={'r num' + (val < 0 ? ' neg' : '')}>{brl(val)}</td>
                       <td className="r num">{brl(compMes)}</td>
                       <td className="r num">{brl(cc.cmv)}</td>
-                      <td className="r num muted">{brl(cc.total - cc.cmv)}</td>
+                      <td className="r num dim">{brl(cc.total - cc.cmv)}</td>
                       <td className={'r num' + (perdMes > 0 ? ' neg' : '')}>{brl(perdMes)}</td>
                       <td className="r num">{fat > 0 ? pct(cons / fat * 100) : '—'}</td>
                       <td className="r num" style={{ fontWeight: 600, color: invA > 0 ? 'var(--brand-ink)' : 'var(--n-400)' }}>{invA} / {+(a.inv_total || 0)}</td>
@@ -239,7 +239,7 @@ export function Inicio() {
               <td className={'r num' + (tot.val < 0 ? ' neg' : '')}>{brl(tot.val)}</td>
               <td className="r num">{brl(tot.comp)}</td>
               <td className="r num">{brl(totCmv.cmv)}</td>
-              <td className="r num muted">{brl(totCmv.total - totCmv.cmv)}</td>
+              <td className="r num dim">{brl(totCmv.total - totCmv.cmv)}</td>
               <td className={'r num' + (tot.perd > 0 ? ' neg' : '')}>{brl(tot.perd)}</td>
               <td className="r num" title="Consumo total ÷ faturamento total da rede (não é média das lojas)">{tot.fat > 0 ? pct(tot.cons / tot.fat * 100) : '—'}</td>
               <td className="r num">{tot.inv} / {tot.invT}</td>

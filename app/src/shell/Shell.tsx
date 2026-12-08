@@ -241,7 +241,7 @@ export function Shell() {
             {!['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos'].includes(active) && !active.startsWith('config/') && (
               tb2 ? (
                 <label className="tb2-unit" title="Unidade operacional">
-                  <Store size={16} strokeWidth={1.75} aria-hidden />
+                  <Store size={17} strokeWidth={1.75} aria-hidden />
                   <span className="tb2-unit-t"><small>Unidade operacional</small>
                     <select value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
                       <option value="">Todas as lojas</option>

@@ -240,3 +240,17 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 70px; resize: vert
 .tb2-ut b { font-size: 12.5px; font-weight: 600; color: var(--text1); }
 .tb2-ut small { font-size: 10.5px; color: var(--n-500); }
 @media (max-width: 1180px) { .topbar.tb2 .cmdk-btn { min-width: 0; } .topbar.tb2 .cmdk-btn span, .tb2-ut { display: none; } }
+/* acabamento fino do topo (08/12): tudo na mesma altura (36px) e mesmo ícone (17px / traço 1.75) */
+.topbar.tb2 { height: 52px; }
+.tb2-unit, .topbar.tb2 .cmdk-btn { height: 36px; border-radius: 6px; }
+.topbar.tb2 .btn.ghost { height: 36px !important; width: 36px !important; border-color: transparent !important; background: none !important; border-radius: 6px !important; }
+.topbar.tb2 .btn.ghost:hover { background: var(--n-100) !important; }
+.topbar.tb2 .btn.ghost svg, .topbar.tb2 .cmdk-btn svg { width: 17px; height: 17px; stroke-width: 1.75; }
+.tb2-user { height: 36px; border-radius: 6px; }
+
+/* menu lateral: SELECIONADO (fundo + traço laranja) ≠ HOVER (só clareia) */
+.mod:hover { background: rgba(255,255,255,.05); }
+.mod.on { background: rgba(255,255,255,.09); color: var(--orange); }
+.mod.on:hover { background: rgba(255,255,255,.11); }
+.mod.on::before { content: ''; position: absolute; left: -14px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--orange); }
+.shell.dived .mod.on::before { left: -6px; }

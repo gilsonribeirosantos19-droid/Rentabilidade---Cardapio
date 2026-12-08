@@ -31,7 +31,7 @@ export function KpiStrip({ items }: { items: KpiItem[] }) {
     <div className="ds-kpis">
       {items.map(({ key, icon: Icon, label, value, sub, tone, title }) => (
         <div className="ds-kpi" key={key} title={title}>
-          <Icon className="ds-ic" size={18} strokeWidth={1.75} aria-hidden />
+          <Icon className="ds-ic" size={17} strokeWidth={1.75} aria-hidden />
           <div className="ds-kpi-t">
             <div className="ds-kpi-l">{label}</div>
             <div className={'ds-kpi-v' + (tone ? ' t-' + tone : '')}>{value}</div>

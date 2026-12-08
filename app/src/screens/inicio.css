@@ -55,3 +55,6 @@
 .inc2-scroll { overflow-x: auto; }
 .inc2-unid .ds-tbl td:first-child, .inc2-unid .ds-tbl th:first-child { min-width: 190px; }
 .inc2 .ds-panel { overflow: hidden; }
+/* acabamento fino 08/12 */
+.inicio-screen.inc2 { padding: 10px 16px 16px; gap: 10px; }
+.inc2-row { gap: 10px; }
