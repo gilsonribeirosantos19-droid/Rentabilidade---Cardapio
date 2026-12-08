@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -101,7 +103,7 @@ export function NfeExcluidas() {
                       <td className="c" style={{ fontSize: 12, fontWeight: 600, color: dias <= 5 ? '#dc2626' : '#94a3b8' }}>{dias === 0 ? 'hoje' : `${dias}d`}</td>
                       <td className="c">
                         <button className="cor-ico" title="Restaurar para o Monitor" disabled={busy} onClick={() => restaurar(n)}>↩️</button>
-                        <button className="cor-ico del" title="Excluir definitivamente" disabled={busy} onClick={() => excluirDefinitivo(n)}>🗑️</button>
+                        <button className="cor-ico del" title="Excluir definitivamente" disabled={busy} onClick={() => excluirDefinitivo(n)}><Trash2 {...ICO} /></button>
                       </td>
                     </tr>
                   )

@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -329,7 +331,7 @@ export function Fechamento() {
                 return (
                   <tr key={r.loja.id} className={sel.has(r.loja.id) ? 'sel' : ''}>
                     <td className="c-sel"><input type="checkbox" checked={sel.has(r.loja.id)} onChange={() => toggleRow(r.loja.id)} /></td>
-                    <td className="c-det"><button className="cm-det" title="Ver item a item" onClick={() => { setDetLoja(r.loja.id); setDetBusca('') }}>🔍</button></td>
+                    <td className="c-det"><button className="cm-det" title="Ver item a item" onClick={() => { setDetLoja(r.loja.id); setDetBusca('') }}><Search {...ICO} /></button></td>
                     <td className="col-fant">{r.loja.nome}</td>
                     <td className="col-cnpj">{r.loja.cnpj || '—'}</td>
                     <td style={{ textAlign: 'center' }}><span className={'fc-sit ' + (fechado ? 'fe' : 'ab')}>{fechado ? 'FECHADO' : 'ABERTO'}</span></td>

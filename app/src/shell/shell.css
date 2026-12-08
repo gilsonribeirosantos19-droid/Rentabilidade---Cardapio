@@ -326,3 +326,7 @@ button.tb2-unit { font: inherit; text-align: left; }
 .sbk:hover { background: var(--orange); color: #fff; border-color: var(--orange); }
 /* regra antiga (.sgrp-h svg 12px + giro no recolhido) não pode pegar o ícone da categoria */
 .sgrp-h svg.sg-ic, .sgrp.col .sgrp-h svg.sg-ic { width: 16px; height: 16px; margin-left: 0; transform: none; }
+/* submenu: nome inteiro, quebrando em até 2 linhas (sem reduzir a fonte nem a largura) — dono 08/12 */
+.sgrp-h, .sitem.stop { height: auto; min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
+.sgrp-items .sitem { height: auto; min-height: 34px; padding-top: 6px; padding-bottom: 6px; }
+.sgrp-h .sg-l, .sitem.stop .sg-l, .sgrp-items .sitem .sit-l { white-space: normal; line-height: 1.25; overflow: hidden; text-overflow: clip; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

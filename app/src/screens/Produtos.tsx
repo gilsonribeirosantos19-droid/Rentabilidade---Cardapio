@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { Pencil, Eye, Trash2 } from 'lucide-react'
+import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -185,9 +187,9 @@ export function Produtos() {
                   <td><span className={'badge ' + (p.participa_cmv ? 'b-sim' : 'b-nao')}>{p.participa_cmv ? 'Sim' : 'Não'}</span></td>
                   <td>{sitBadge(p)}</td>
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="act-btn" title={canEdit ? 'Editar' : 'Ver'} onClick={() => setEditing(p)}>{canEdit ? '✎' : '👁'}</button>
+                    <button className="act-btn" title={canEdit ? 'Editar' : 'Ver'} onClick={() => setEditing(p)}>{canEdit ? <Pencil {...ICO} /> : <Eye {...ICO} />}</button>
                     {canEdit && <button className="act-btn" title="Duplicar" onClick={() => duplicar(p)}>⧉</button>}
-                    {canEdit && <button className="act-btn del" title="Inativar" onClick={() => { if (confirm(`Inativar "${p.nome}"?`)) delMut.mutate(p.id) }}>🗑</button>}
+                    {canEdit && <button className="act-btn del" title="Inativar" onClick={() => { if (confirm(`Inativar "${p.nome}"?`)) delMut.mutate(p.id) }}><Trash2 {...ICO} /></button>}
                   </td>
                 </tr>
               ))}

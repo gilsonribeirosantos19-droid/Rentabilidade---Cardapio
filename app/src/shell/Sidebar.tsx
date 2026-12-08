@@ -152,8 +152,9 @@ export function Sidebar({
                         key={it.key}
                         className={'sitem' + (it.key === activeKey ? ' on' : '')}
                         onClick={() => onOpen(it.key, it.label)}
+                        title={it.label}
                       >
-                        {it.label}
+                        <span className="sit-l">{it.label}</span>
                       </div>
                     ))}
                   </div>
