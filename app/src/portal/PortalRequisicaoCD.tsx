@@ -195,7 +195,7 @@ export function PortalRequisicaoCD() {
                       <td>{ins?.nome || id}</td>
                       <td style={{ color: '#64748b' }}>{fmtV(meuSaldoMap[id])}</td>
                       <td style={{ color: '#64748b' }}>{fmtV(cdSaldoMap[id])}</td>
-                      <td className="r"><input type="text" inputMode="decimal" value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'DM Mono, monospace', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
+                      <td className="r"><input type="text" inputMode="decimal" value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
                     </tr>
                   ) })}
                 </tbody>

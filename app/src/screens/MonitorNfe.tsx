@@ -464,7 +464,7 @@ export function MonitorNfe() {
                           const val = rq !== undefined && rq !== '' ? Number(rq) : notaQ
                           const dif = +(val - notaQ).toFixed(3)
                           return <>
-                            <td className="r"><NumInput className="field" style={{ width: 84, textAlign: 'right', fontFamily: 'DM Mono, monospace' }} step="0.001" min="0" value={rq !== undefined ? rq : String(notaQ)} onChange={(e) => setRecebQ(it.id, e.target.value)} /></td>
+                            <td className="r"><NumInput className="field" style={{ width: 84, textAlign: 'right', fontFamily: 'var(--font-num)' }} step="0.001" min="0" value={rq !== undefined ? rq : String(notaQ)} onChange={(e) => setRecebQ(it.id, e.target.value)} /></td>
                             <td className="r mono" style={{ color: dif !== 0 ? '#dc2626' : '#94a3b8', fontWeight: 600 }}>{dif > 0 ? '+' : ''}{fmtQ(dif)}</td>
                             <td>{dif !== 0 ? <select className="field" value={receb[it.id]?.m || ''} onChange={(e) => setRecebM(it.id, e.target.value)}><option value="">Motivo…</option><option>Avaria / quebra</option><option>Falta na entrega</option><option>Sobra</option><option>Validade curta</option><option>Divergência de preço</option><option>Outro</option></select> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                           </>
@@ -663,7 +663,7 @@ function CorrigirItem({ item, nfe, insumos, vinculos, forn, lojas, tenantId, onC
             <div className="cor-forn">
               <div><div className="l">Código</div><div className="v">{forn?.codigo || '—'}</div></div>
               <div><div className="l">Nome</div><div className="v">{forn?.nome || nfe.nome_emitente || '—'}</div></div>
-              <div><div className="l">CNPJ</div><div className="v" style={{ fontFamily: 'DM Mono, monospace' }}>{nfe.cnpj_emitente || '—'}</div></div>
+              <div><div className="l">CNPJ</div><div className="v" style={{ fontFamily: 'var(--font-num)' }}>{nfe.cnpj_emitente || '—'}</div></div>
               <div><div className="l">Telefone</div><div className="v">—</div></div>
             </div>
           </div>

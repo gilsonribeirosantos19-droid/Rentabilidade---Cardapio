@@ -83,7 +83,7 @@ export function DistribuicaoNovaRequisicao() {
                   <td>{i.nome}</td>
                   <td className="c" style={{ color: '#94a3b8' }}>{defUn(i)}</td>
                   <td className="r mono" style={{ color: cd > 0 ? '#0f766e' : '#dc2626' }}>{cd > 0 ? fmtQ(cd) : '— sem estoque'}</td>
-                  <td className="r"><input value={qty[i.id] ?? ''} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} placeholder="0" style={{ width: 96, height: 28, border: '1px solid #cbd5e1', borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'DM Mono, monospace', fontSize: 12, background: '#fff' }} /></td>
+                  <td className="r"><input value={qty[i.id] ?? ''} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} placeholder="0" style={{ width: 96, height: 28, border: '1px solid #cbd5e1', borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12, background: '#fff' }} /></td>
                 </tr>
               ) })}
               {!filtrados.length && <tr><td colSpan={5} className="empty">Nenhum item.</td></tr>}

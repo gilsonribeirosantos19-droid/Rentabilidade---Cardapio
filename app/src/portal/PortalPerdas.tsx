@@ -165,7 +165,7 @@ export function PortalPerdas() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12, marginBottom: 12 }}>
             <div><label style={lbl}>Unidade</label><input className="p-field" style={{ width: '100%', background: '#f1f5f9' }} readOnly value={unidade} /></div>
-            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'DM Mono, monospace' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" /></div>
+            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" /></div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -227,7 +227,7 @@ export function PortalPerdas() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 14 }}>
               {[['Total perdas (kg)', q3(resumoCalc.totalKg)], ['Total perdas (R$)', brl(resumoCalc.totalRs)], ['Média diária (R$)', brl(resumoCalc.media)], ['Registros', String(resumoCalc.n)]].map(([k, v]) => (
-                <div key={k} style={{ background: '#f8fafc', borderRadius: 8, padding: '8px 10px' }}><div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>{k}</div><div style={{ fontSize: 16, fontWeight: 800, fontFamily: 'DM Mono, monospace' }}>{v}</div></div>
+                <div key={k} style={{ background: '#f8fafc', borderRadius: 8, padding: '8px 10px' }}><div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>{k}</div><div style={{ fontSize: 16, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{v}</div></div>
               ))}
             </div>
             <div style={cardTtl}>Perdas por motivo</div>

@@ -62,7 +62,7 @@ export function Novidades() {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 3 }}>
                       {t && <span style={{ fontSize: 9.5, fontWeight: 800, letterSpacing: '.03em', textTransform: 'uppercase', color: t.fg, background: t.bg, borderRadius: 5, padding: '1px 6px' }}>{t.lbl}</span>}
                       {i.modulo && <span style={{ fontSize: 10.5, fontWeight: 700, color: '#64748b' }}>{i.modulo}</span>}
-                      <span style={{ marginLeft: 'auto', fontSize: 10.5, color: '#94a3c4', fontFamily: 'DM Mono, monospace' }}>{fmtData(i.data)}</span>
+                      <span style={{ marginLeft: 'auto', fontSize: 10.5, color: '#94a3c4', fontFamily: 'var(--font-num)' }}>{fmtData(i.data)}</span>
                     </div>
                     <div style={{ fontSize: 13, fontWeight: 700, color: '#1e2030', lineHeight: 1.35 }}>{i.titulo}</div>
                     {i.descricao && <div style={{ fontSize: 12, color: '#586084', lineHeight: 1.45, marginTop: 2 }}>{i.descricao}</div>}

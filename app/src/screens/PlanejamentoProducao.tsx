@@ -58,7 +58,7 @@ export function PlanejamentoProducao() {
     } catch (e) { showToast('Erro: ' + (e as Error).message, true) } finally { setGerando(false) }
   }
 
-  const inp: React.CSSProperties = { width: 84, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 8px', fontFamily: 'DM Mono, monospace', fontSize: 12.5, background: '#fffdf8' }
+  const inp: React.CSSProperties = { width: 84, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12.5, background: '#fffdf8' }
 
   return (
     <div className="cfg-screen">
@@ -71,7 +71,7 @@ export function PlanejamentoProducao() {
 
       <div className="strip" style={{ display: 'flex', gap: 10, marginBottom: 12 }}>
         {[['Itens a produzir', String(aProduzir.length)], ['Ordens de Produção', String(nProd)], ['Ordens de Porcionamento', String(nPorc)]].map(([l, v]) => (
-          <div key={l} className="cfg-card" style={{ padding: '8px 14px', flex: 1 }}><div style={{ fontSize: 10.5, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>{l}</div><div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'DM Mono, monospace' }}>{v}</div></div>
+          <div key={l} className="cfg-card" style={{ padding: '8px 14px', flex: 1 }}><div style={{ fontSize: 10.5, color: '#94a3b8', textTransform: 'uppercase', fontWeight: 600 }}>{l}</div><div style={{ fontSize: 18, fontWeight: 800, fontFamily: 'var(--font-num)' }}>{v}</div></div>
         ))}
       </div>
 

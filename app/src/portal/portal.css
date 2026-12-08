@@ -79,7 +79,7 @@
 }
 
 /* ===== Componentes comuns do portal ===== */
-.portal .mono { font-family: 'DM Mono', monospace; }
+.portal .mono { font-family: var(--font-num); }
 /* título/descrição da tela agora ficam no cabeçalho fixo (.p-topbar) — escondidos no conteúdo */
 .portal .p-ttl { display: none; }
 .portal .p-sub { display: none; }
@@ -129,7 +129,7 @@
 .portal .psol-grade tbody td { border: 1px solid #eef2f7; }
 .portal .psol-grade tbody tr:hover td { background: #eef4ff; }
 .portal .p-badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
-.portal .p-qtd { width: 90px; text-align: right; height: 28px; border: 1px solid var(--n-300); border-radius: 6px; padding: 0 8px; font-family: 'DM Mono', monospace; font-size: 12px; background: #fffdf8; }
+.portal .p-qtd { width: 90px; text-align: right; height: 28px; border: 1px solid var(--n-300); border-radius: 6px; padding: 0 8px; font-family: var(--font-num); font-size: 12px; background: #fffdf8; }
 
 /* modal */
 .portal .p-ov { position: fixed; inset: 0; background: rgba(15,23,42,.4); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 16px; }

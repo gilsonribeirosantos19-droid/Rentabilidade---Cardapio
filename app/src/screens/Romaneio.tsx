@@ -39,7 +39,7 @@ export function Romaneio({ numeroLabel, dataLabel, cd, filial, linhas, onClose }
           <thead><tr><th style={{ ...TH, width: 34, textAlign: 'center' }}>#</th><th style={{ ...TH, textAlign: 'left' }}>Item</th><th style={{ ...TH, textAlign: 'center' }}>Un.</th><th style={{ ...TH, textAlign: 'right' }}>Qtd enviada</th><th style={{ ...TH, textAlign: 'center' }}>Conf.</th></tr></thead>
           <tbody>
             {linhas.map((l, i) => (
-              <tr key={i}><td style={{ ...TD, textAlign: 'center' }}>{i + 1}</td><td style={TD}>{l.nome}</td><td style={{ ...TD, textAlign: 'center' }}>{l.unidade || '—'}</td><td style={{ ...TD, textAlign: 'right', fontFamily: 'DM Mono, monospace' }}>{fmtQ(l.qtd)}</td><td style={{ ...TD, textAlign: 'center' }}>☐</td></tr>
+              <tr key={i}><td style={{ ...TD, textAlign: 'center' }}>{i + 1}</td><td style={TD}>{l.nome}</td><td style={{ ...TD, textAlign: 'center' }}>{l.unidade || '—'}</td><td style={{ ...TD, textAlign: 'right', fontFamily: 'var(--font-num)' }}>{fmtQ(l.qtd)}</td><td style={{ ...TD, textAlign: 'center' }}>☐</td></tr>
             ))}
           </tbody>
         </table>

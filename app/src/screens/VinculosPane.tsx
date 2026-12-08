@@ -187,7 +187,7 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
               </div>
               <div className="form-group"><label className="form-label">Descrição no fornecedor</label><input className="form-input" value={form.descricao_fornecedor || ''} onChange={(e) => setF('descricao_fornecedor', e.target.value)} placeholder="Como o fornecedor chama o produto" /></div>
               <div className="form-group"><label className="form-label">Código no fornecedor</label><input className="form-input" value={form.codigo_fornecedor || ''} onChange={(e) => setF('codigo_fornecedor', e.target.value)} placeholder="Cód. do produto no catálogo" /></div>
-              <div className="form-group"><label className="form-label">EAN/GTIN</label><input className="form-input" style={{ fontFamily: 'DM Mono, monospace' }} value={form.ean || ''} onChange={(e) => setF('ean', e.target.value)} placeholder="Código de barras" /></div>
+              <div className="form-group"><label className="form-label">EAN/GTIN</label><input className="form-input" style={{ fontFamily: 'var(--font-num)' }} value={form.ean || ''} onChange={(e) => setF('ean', e.target.value)} placeholder="Código de barras" /></div>
             </div>
           </div>
           <div className="form-section">
@@ -196,7 +196,7 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
               <div className="form-group"><label className="form-label">Embalagem fornecedor</label>
                 <SearchSelect value={form.embalagem_descricao || ''} options={embOpcoes} placeholder="Selecione a embalagem..." onChange={(v) => onEmbChange(v)} />
               </div>
-              <div className="form-group"><label className="form-label">Qt. na Embalagem (un. estoque)</label><NumInput className="form-input" style={{ fontFamily: 'DM Mono, monospace' }} step="0.001" min="0" placeholder="Auto" value={form.qtd_por_embalagem ?? ''} onChange={(e) => setF('qtd_por_embalagem', e.target.value)} /></div>
+              <div className="form-group"><label className="form-label">Qt. na Embalagem (un. estoque)</label><NumInput className="form-input" style={{ fontFamily: 'var(--font-num)' }} step="0.001" min="0" placeholder="Auto" value={form.qtd_por_embalagem ?? ''} onChange={(e) => setF('qtd_por_embalagem', e.target.value)} /></div>
             </div>
             <label className="vin-chk"><input type="checkbox" checked={!!form.embalagem_padrao} onChange={(e) => setF('embalagem_padrao', e.target.checked)} /> Embalagem padrão deste fornecedor</label>
             {showConv && <div className="conv-preview"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" /></svg><span>1 {form.embalagem_descricao} = {num(Number(form.qtd_por_embalagem))} {selUnd}</span></div>}

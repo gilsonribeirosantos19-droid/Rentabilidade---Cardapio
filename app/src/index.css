@@ -84,7 +84,12 @@ html, body, #root {
   height: 100%;
 }
 
+/* FONTE DOS NÚMEROS — padrão único (dono 08/12/2026): Inter com algarismos de largura fixa.
+   Antes ~45 telas pediam 'DM Mono', que nunca foi carregada → o navegador caía na Consolas. */
+:root { --font-num: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif; }
+
 body {
+  font-variant-numeric: tabular-nums;   /* números alinhados em colunas, em todo o sistema */
   font-family: Inter, 'Segoe UI', system-ui, -apple-system, sans-serif;
   background: var(--bg);
   color: var(--text1);

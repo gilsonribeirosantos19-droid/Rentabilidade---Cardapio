@@ -1,6 +1,6 @@
 /* Sugestão de Compra — monocromático, densidade PDV, negrito só nos cabeçalhos */
 .sug-screen { height: 100%; display: flex; flex-direction: column; min-height: 0; padding: 0 18px; box-sizing: border-box; }
-.sug-screen .mono { font-family: 'DM Mono', monospace; }
+.sug-screen .mono { font-family: var(--font-num); }
 .sug-screen .muted { color: var(--n-500); }
 
 /* toolbar densa */
@@ -41,7 +41,7 @@
 .sug-screen .q { font-size: 9px; color: #c3ccdb; border: 1px solid #d5dce8; border-radius: 50%; width: 12px; height: 12px; display: inline-flex; align-items: center; justify-content: center; margin-left: 3px; cursor: help; vertical-align: middle; }
 .sug-screen .sug-link { cursor: pointer; border-bottom: 1px dotted var(--n-400); }
 .sug-screen .chk { width: 15px; height: 15px; accent-color: var(--brand); cursor: pointer; vertical-align: middle; }
-.sug-screen .ci { width: 72px; height: 24px; border: 1px solid var(--n-300); border-radius: 5px; text-align: right; padding: 0 6px; font-family: 'DM Mono', monospace; font-size: 11.5px; color: var(--n-900); background: #fff; }
+.sug-screen .ci { width: 72px; height: 24px; border: 1px solid var(--n-300); border-radius: 5px; text-align: right; padding: 0 6px; font-family: var(--font-num); font-size: 11.5px; color: var(--n-900); background: #fff; }
 .sug-screen .ci:focus { outline: 1px solid var(--n-500); }
 .sug-screen .mark { margin-left: 5px; font-size: 11px; color: var(--n-900); cursor: help; }
 
@@ -64,7 +64,7 @@
 .sug-drawer .kv { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
 .sug-drawer .kv .k { font-size: 11px; color: var(--n-400); }
 .sug-drawer .kv .v { font-size: 13px; }
-.sug-drawer .calc { border: 1px solid #e5e9f0; border-radius: 9px; padding: 10px 13px; font-family: 'DM Mono', monospace; font-size: 12px; }
+.sug-drawer .calc { border: 1px solid #e5e9f0; border-radius: 9px; padding: 10px 13px; font-family: var(--font-num); font-size: 12px; }
 .sug-drawer .calc .row { display: flex; justify-content: space-between; padding: 2px 0; color: var(--n-600); }
 .sug-drawer .calc .row.total { border-top: 1px dashed var(--n-300); margin-top: 5px; padding-top: 7px; color: var(--n-900); font-size: 13px; font-weight: 700; }
 .sug-drawer .alert { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid #e5e9f0; border-radius: 8px; font-size: 12px; margin-bottom: 6px; color: var(--n-900); }
@@ -84,7 +84,7 @@
 .sug-screen .forn-hd .nm { font-weight: 700; font-size: 13px; }
 .sug-screen .badge-pref { border: 1px solid var(--n-300); color: var(--n-600); font-size: 10px; padding: 1px 7px; border-radius: 20px; }
 .sug-screen .forn-hd .cnt { color: var(--n-400); font-size: 11.5px; }
-.sug-screen .forn-hd .tot { margin-left: auto; font-family: 'DM Mono', monospace; }
+.sug-screen .forn-hd .tot { margin-left: auto; font-family: var(--font-num); }
 .sug-screen .subtbl { width: 100%; border-collapse: collapse; font-size: 11.5px; }
 .sug-screen .subtbl th { text-align: left; color: var(--n-400); font-weight: 700; font-size: 10px; text-transform: uppercase; padding: 5px 14px; background: var(--n-50); border-bottom: 1px solid #e5e9f0; }
 .sug-screen .subtbl th.r { text-align: right; } .sug-screen .subtbl td.r { text-align: right; }

@@ -187,7 +187,7 @@ export function DistribuicaoCentral() {
                       <td className="c" style={{ color: '#94a3b8' }}>{it.unidade || ins?.unidade_medida || '—'}</td>
                       <td className="r mono">{fmtQ(it.qtd_pedida)}</td>
                       <td className="r mono" style={{ color: disp <= 0 ? '#dc2626' : '#0f766e' }}>{fmtQ(disp)}</td>
-                      <td className="r"><input value={atend[it.id] ?? ''} onChange={(e) => setAtend((a) => ({ ...a, [it.id]: e.target.value }))} style={{ width: 84, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 7px', fontFamily: 'DM Mono, monospace', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
+                      <td className="r"><input value={atend[it.id] ?? ''} onChange={(e) => setAtend((a) => ({ ...a, [it.id]: e.target.value }))} style={{ width: 84, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 7px', fontFamily: 'var(--font-num)', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
                     </tr>
                   ) })}
                 {!itens.length && <tr><td colSpan={5} className="empty">Sem itens.</td></tr>}
