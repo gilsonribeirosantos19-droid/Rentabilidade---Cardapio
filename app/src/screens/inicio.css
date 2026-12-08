@@ -9,7 +9,7 @@
 .inicio-screen .kpi-label { font-size: 11px; color: var(--n-400); font-weight: 600; margin-bottom: 10px; }
 .inicio-screen .kpi-icon-row { display: flex; align-items: center; gap: 10px; }
 .inicio-screen .kpi-icon { width: 36px; height: 36px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.inicio-screen .kpi-val { font-size: 19px; font-weight: 800; font-family: 'DM Mono', monospace; color: var(--n-900); }
+.inicio-screen .kpi-val { font-size: 19px; font-weight: 800; font-family: var(--font-num); color: var(--n-900); }
 .inicio-screen .kpi-unit { font-size: 11px; color: var(--n-400); }
 .inicio-screen .kpi-cmp { font-size: 11px; margin-top: 10px; font-weight: 600; }
 .inicio-screen .kpi-cmp.up { color: var(--ok); } .inicio-screen .kpi-cmp.down { color: #e11d48; } .inicio-screen .kpi-cmp.neutral { color: var(--n-400); }
@@ -25,9 +25,9 @@
 .inicio-screen .tbl tbody tr.clik { cursor: pointer; }
 .inicio-screen .tbl tbody tr.clik:hover td { background: #d0dff2; }
 .inicio-screen .tbl tfoot td { padding: 5px 10px; border-top: 2px solid var(--n-200); font-weight: 700; }
-.inicio-screen .mono { font-family: 'DM Mono', monospace; }
+.inicio-screen .mono { font-family: var(--font-num); }
 .inicio-screen .pend-ic { width: 32px; height: 32px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.inicio-screen .pend-num { font-size: 18px; font-weight: 800; font-family: 'DM Mono', monospace; }
+.inicio-screen .pend-num { font-size: 18px; font-weight: 800; font-family: var(--font-num); }
 .inicio-screen .loja-icon { width: 22px; height: 22px; border-radius: 6px; background: var(--n-100); display: inline-flex; align-items: center; justify-content: center; margin-right: 8px; }
 .inicio-screen .mini-bar-wrap { width: 72px; height: 6px; background: var(--n-100); border-radius: 3px; overflow: hidden; }
 .inicio-screen .mini-bar { height: 100%; border-radius: 3px; }
@@ -42,7 +42,7 @@
 .inicio-screen .crit-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; font-size: 12.5px; border-bottom: 1px solid var(--n-100); }
 .inicio-screen .crit-row:last-child { border-bottom: none; }
 .inicio-screen .crit-nome { color: var(--n-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inicio-screen .crit-dias { font-weight: 700; font-family: 'DM Mono', monospace; flex-shrink: 0; margin-left: 8px; }
+.inicio-screen .crit-dias { font-weight: 700; font-family: var(--font-num); flex-shrink: 0; margin-left: 8px; }
 .inicio-screen .muted { font-size: 12px; color: var(--n-400); padding: 8px 0; }
 
 /* ── Visão Geral v2 (protótipo 12/2026) — usa as peças .ds-* de components/ds.css ── */

@@ -178,7 +178,7 @@ export function PdvFaturamento() {
                   {porCanal.length > 0 && <ChartBox config={donutConfig} width={160} height={160} />}
                   <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                     <div style={{ fontSize: 11, color: '#94a3b8' }}>Total</div>
-                    <div style={{ fontSize: 13, fontWeight: 700, fontFamily: "'DM Mono', monospace", color: '#0f172a' }}>{brl(kpi.total)}</div>
+                    <div style={{ fontSize: 13, fontWeight: 700, fontFamily: 'var(--font-num)', color: '#0f172a' }}>{brl(kpi.total)}</div>
                   </div>
                 </div>
                 <div style={{ flex: 1 }}>

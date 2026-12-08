@@ -489,7 +489,7 @@ export function Insumos() {
               {vis.map((c) => <div key={c.id} onClick={() => pick(c.id)} onMouseDown={(e) => e.preventDefault()}
                 style={{ padding: '8px 12px', fontSize: 13, cursor: 'pointer', background: c.id === pconta.ins.conta_gerencial_id ? '#fff7ed' : undefined, fontWeight: c.id === pconta.ins.conta_gerencial_id ? 600 : 400 }}
                 onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')} onMouseLeave={(e) => (e.currentTarget.style.background = c.id === pconta.ins.conta_gerencial_id ? '#fff7ed' : 'transparent')}>
-                <span style={{ color: '#94a3b8', fontSize: 11, marginRight: 6, fontFamily: 'DM Mono, monospace' }}>{c.codigo}</span>{c.nome}</div>)}
+                <span style={{ color: '#94a3b8', fontSize: 11, marginRight: 6, fontFamily: 'var(--font-num)' }}>{c.codigo}</span>{c.nome}</div>)}
               {vis.length === 0 && <div style={{ padding: '10px 12px', fontSize: 12.5, color: '#94a3b8' }}>Nenhuma conta encontrada.</div>}
             </div>
           </div>

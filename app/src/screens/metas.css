@@ -18,27 +18,27 @@
 .metas-screen .month { display: flex; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
 .metas-screen .mc { background: #fff; border: 1px solid #e5e9f0; border-radius: 11px; padding: 11px 15px; min-width: 150px; flex: 1; }
 .metas-screen .mc .lb { font-size: 10.5px; color: var(--n-500); text-transform: uppercase; letter-spacing: .03em; }
-.metas-screen .mc .vl { font-size: 20px; font-weight: 800; margin-top: 3px; font-family: 'DM Mono', monospace; }
+.metas-screen .mc .vl { font-size: 20px; font-weight: 800; margin-top: 3px; font-family: var(--font-num); }
 .metas-screen .pos { color: var(--ok-strong); } .metas-screen .neg { color: var(--danger-strong); }
 /* resumo em linha (no lugar dos cards) */
 .metas-screen .msum { font-size: 15px; line-height: 1.9; color: var(--n-700); margin: 2px 0 12px; }
 .metas-screen .msum .lb { color: var(--n-400); font-weight: 500; }
-.metas-screen .msum b { font-weight: 700; color: var(--n-900); font-family: 'DM Mono', monospace; }
+.metas-screen .msum b { font-weight: 700; color: var(--n-900); font-family: var(--font-num); }
 .metas-screen .msum .sep { color: var(--n-300); margin: 0 10px; }
 
 .metas-screen table.d { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #e7ebf0; border-radius: 12px; overflow: hidden; font-size: 13px; }
 .metas-screen table.d thead th { background: var(--n-100); color: var(--n-500); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 6px 12px; text-align: right; border-bottom: 1px solid #e2e8f0; }
 .metas-screen table.d thead th:first-child { text-align: left; }
-.metas-screen table.d td { padding: 5px 12px; text-align: right; border-top: 1px solid #e8edf3; font-family: 'DM Mono', monospace; }
+.metas-screen table.d td { padding: 5px 12px; text-align: right; border-top: 1px solid #e8edf3; font-family: var(--font-num); }
 .metas-screen table.d th, .metas-screen table.d td { border-right: 1px solid #e8edf3; }
 .metas-screen table.d th:last-child, .metas-screen table.d td:last-child { border-right: none; }
 .metas-screen table.d td:first-child { text-align: left; color: var(--n-500); font-family: inherit; }
 .metas-screen table.d tr.today { background: var(--info-tint); } .metas-screen table.d tr.today td:first-child { font-weight: 700; color: var(--n-900); }
 .metas-screen table.d tr:hover td { background: #d0dff2; } .metas-screen table.d tr.today:hover td { background: #e3edfd; }
 .metas-screen table.d tfoot td { font-weight: 800; border-top: 2px solid var(--n-200); background: #fbfcfe; }
-.metas-screen .chip-dif { display: inline-block; padding: 2px 9px; border-radius: 6px; font-weight: 700; font-family: 'DM Mono', monospace; }
+.metas-screen .chip-dif { display: inline-block; padding: 2px 9px; border-radius: 6px; font-weight: 700; font-family: var(--font-num); }
 .metas-screen .chip-dif.pos { background: var(--ok-tint-2); color: var(--ok-strong); } .metas-screen .chip-dif.neg { background: var(--danger-tint-2); color: var(--danger-strong); }
-.metas-screen .pct { color: var(--n-400); font-family: 'DM Mono', monospace; font-size: 12px; }
+.metas-screen .pct { color: var(--n-400); font-family: var(--font-num); font-size: 12px; }
 .metas-screen .tk-ok { color: var(--ok-strong); } .metas-screen .tk-low { color: var(--danger-strong); }
 .metas-screen .gtag { display: inline-block; font-size: 9.5px; font-weight: 700; background: var(--info-tint); color: var(--info-strong); padding: 1px 7px; border-radius: 20px; margin-left: 8px; }
 
@@ -57,7 +57,7 @@
 .metas-screen .mgrid td { padding: 3px 4px; }
 .metas-screen .mgrid td:first-child { text-align: center; }
 .metas-screen .mgrid td:nth-child(2) { font-weight: 600; padding-right: 12px; white-space: nowrap; min-width: 150px; }
-.metas-screen .minp { width: 80px; height: 28px; border: 1px solid var(--n-300); border-radius: 6px; text-align: right; padding: 0 7px; font-family: 'DM Mono', monospace; font-size: 12px; background: #fff; color: var(--n-900); }
+.metas-screen .minp { width: 80px; height: 28px; border: 1px solid var(--n-300); border-radius: 6px; text-align: right; padding: 0 7px; font-family: var(--font-num); font-size: 12px; background: #fff; color: var(--n-900); }
 .metas-screen .minp:focus { outline: 2px solid #bfdbfe; }
 .metas-screen .exc { border-collapse: collapse; width: 100%; font-size: 12.5px; border: 1px solid #e5e9f0; border-radius: 8px; overflow: hidden; }
 .metas-screen .exc th { text-align: left; font-size: 10px; text-transform: uppercase; color: var(--n-500); padding: 6px 8px; background: var(--n-50); }

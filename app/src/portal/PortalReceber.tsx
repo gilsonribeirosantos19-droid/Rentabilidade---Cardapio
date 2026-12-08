@@ -215,12 +215,12 @@ export function PortalReceber() {
                       </td>
                       <td className="r mono" style={{ whiteSpace: 'nowrap' }}>{fmtQ(l.nota)} {unc}</td>
                       <td className="r" style={{ whiteSpace: 'nowrap' }}>
-                        <NumInput inputMode="decimal" step="0.001" min="0" style={{ width: 80, textAlign: 'right', fontFamily: 'DM Mono, monospace', fontWeight: 600, fontSize: 13, color: '#0f2744', padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fff', outline: 'none' }}
+                        <NumInput inputMode="decimal" step="0.001" min="0" style={{ width: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, fontSize: 13, color: '#0f2744', padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fff', outline: 'none' }}
                           value={l.rq !== undefined ? l.rq : String(l.nota)} onChange={(e) => setQ(it.id, e.target.value)} /> <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>{unc}</span>
                       </td>
                       <td className="r mono" style={{ fontWeight: 700, color: '#14315f', whiteSpace: 'nowrap' }}>{fmtQ(l.est)} {l.une}</td>
                       <td className="r">
-                        <span style={{ display: 'inline-block', minWidth: 80, textAlign: 'right', fontFamily: 'DM Mono, monospace', fontWeight: 600, padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fafbfd', color: l.dif !== 0 ? '#dc2626' : '#94a3b8' }}>{l.dif > 0 ? '+' : ''}{fmt3(l.dif)}</span>
+                        <span style={{ display: 'inline-block', minWidth: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fafbfd', color: l.dif !== 0 ? '#dc2626' : '#94a3b8' }}>{l.dif > 0 ? '+' : ''}{fmt3(l.dif)}</span>
                       </td>
                       <td>{l.dif !== 0
                         ? <select className="p-field" style={{ minWidth: 150, borderColor: '#f3c6c6' }} value={receb[it.id]?.m || ''} onChange={(e) => setM(it.id, e.target.value)}>

@@ -24,7 +24,7 @@
 .mvend-screen .kbar .it { display: flex; align-items: baseline; gap: 6px; padding: 0 16px; border-right: 1px solid #eef1f5; }
 .mvend-screen .kbar .it:first-child { padding-left: 0; } .mvend-screen .kbar .it:last-child { border-right: none; }
 .mvend-screen .kbar .k { font-size: 11px; color: var(--n-500); }
-.mvend-screen .kbar .v { font-size: 14px; font-weight: 800; font-family: 'DM Mono', monospace; }
+.mvend-screen .kbar .v { font-size: 14px; font-weight: 800; font-family: var(--font-num); }
 .mvend-screen .kbar .v.err { color: var(--danger); } .mvend-screen .kbar .v.ok { color: var(--ok); }
 
 /* chips de status (espelha o Monitor NF-e) */
@@ -47,7 +47,7 @@
 .mvend-screen thead th { background: var(--n-100); color: var(--n-500); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 5px 10px; text-align: left; border-bottom: 1px solid #e7ebf0; white-space: nowrap; }
 .mvend-screen thead th.r { text-align: right; } .mvend-screen thead th.c { text-align: center; }
 .mvend-screen tbody td { padding: 4px 10px; border-bottom: 1px solid var(--n-100); color: var(--n-900); white-space: nowrap; line-height: 1.5; }
-.mvend-screen tbody td.r { text-align: right; font-family: 'DM Mono', monospace; } .mvend-screen tbody td.c { text-align: center; }
+.mvend-screen tbody td.r { text-align: right; font-family: var(--font-num); } .mvend-screen tbody td.c { text-align: center; }
 .mvend-screen tbody tr { cursor: pointer; }
 .mvend-screen tbody tr:hover td { background: #d0dff2; }
 .mvend-screen tbody tr.sel td { background: #eaf1fb; }
@@ -74,7 +74,7 @@
 .mvend-screen .ms-opt:hover { background: var(--n-100); }
 .mvend-screen .ms-opt input { width: 15px; height: 15px; accent-color: var(--brand); }
 .mvend-screen .ms-sep { border-top: 1px solid #eef1f5; margin: 4px 0; }
-.mvend-screen .arq { font-family: 'DM Mono', monospace; font-size: 11.5px; color: var(--n-700); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mvend-screen .arq { font-family: var(--font-num); font-size: 11.5px; color: var(--n-700); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mvend-screen .ico-btn { border: 1px solid var(--n-200); background: #fff; border-radius: 6px; width: 28px; height: 26px; cursor: pointer; color: var(--n-600); }
 .mvend-screen .ico-btn:hover { background: var(--n-100); }
 
@@ -82,9 +82,9 @@
 .mv-ov { position: fixed; inset: 0; background: rgba(15,23,42,.45); z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .mv-modal { background: #fff; border-radius: 12px; width: min(940px, 96vw); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(15,23,42,.3); }
 .mv-modal .h { display: flex; align-items: center; justify-content: space-between; padding: 13px 18px; border-bottom: 1px solid #e5e9f0; }
-.mv-modal .h .t { font-size: 13px; font-weight: 700; font-family: 'DM Mono', monospace; color: var(--n-900); word-break: break-all; }
+.mv-modal .h .t { font-size: 13px; font-weight: 700; font-family: var(--font-num); color: var(--n-900); word-break: break-all; }
 .mv-modal .h .x { width: 30px; height: 30px; border: none; background: var(--n-100); border-radius: 8px; cursor: pointer; color: var(--n-500); font-size: 15px; flex-shrink: 0; }
-.mv-modal pre { margin: 0; overflow: auto; padding: 14px 18px; font-family: 'DM Mono', 'Consolas', monospace; font-size: 12px; line-height: 1.55; color: #1e293b; background: #fbfcfe; white-space: pre; }
+.mv-modal pre { margin: 0; overflow: auto; padding: 14px 18px; font-family: var(--font-num); font-size: 12px; line-height: 1.55; color: #1e293b; background: #fbfcfe; white-space: pre; }
 
 /* painel de erros (embaixo, tipo Everest) */
 .mvend-screen .err-panel .h2 { padding: 11px 16px; border-bottom: 1px solid var(--n-100); font-size: 11px; font-weight: 700; color: var(--n-400); text-transform: uppercase; letter-spacing: .05em; }

@@ -334,7 +334,7 @@ export function CmvTeoricoReal() {
                         <td className="r mono">{fq(r.qReal)}</td>
                         <td className="r mono">{brl(r.cReal)}</td>
                         <td className="c">
-                          <div style={{ fontFamily: "'DM Mono', monospace", fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{psign}{r.dPct.toFixed(1)}%</div>
+                          <div style={{ fontFamily: 'var(--font-num)', fontSize: 12, fontWeight: 700, color: '#0f172a' }}>{psign}{r.dPct.toFixed(1)}%</div>
                         </td>
                         <td className="r mono" style={{ fontWeight: 600 }}>{sign}{fq(r.dQtd)}</td>
                         <td className="r mono" style={{ fontWeight: 600 }}>{isign}{brl(Math.abs(r.imp))}</td>
@@ -347,7 +347,7 @@ export function CmvTeoricoReal() {
                 <td>TOTAL GERAL</td><td>—</td>
                 <td /><td className="r mono">{brl(foot.tTeo)}</td>
                 <td /><td className="r mono">{brl(foot.tReal)}</td>
-                <td className="c" style={{ fontFamily: "'DM Mono', monospace" }}>{(foot.tPct >= 0 ? '+' : '') + foot.tPct.toFixed(1)}%</td>
+                <td className="c" style={{ fontFamily: 'var(--font-num)' }}>{(foot.tPct >= 0 ? '+' : '') + foot.tPct.toFixed(1)}%</td>
                 <td className="r mono">{(foot.tDQ >= 0 ? '+' : '') + fq(foot.tDQ)}</td>
                 <td className="r mono">{brlSigned(foot.tImp)}</td>
               </tr>
@@ -360,7 +360,7 @@ export function CmvTeoricoReal() {
         <div className="bottom-left">
           <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '.07em', marginBottom: 10 }}>Resumo das Divergências</div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
-            <div style={{ fontSize: 13, color: '#64748b' }}>Impacto financeiro total: <strong style={{ color: foot.tImp >= 0 ? '#e11d48' : '#16a34a', fontFamily: "'DM Mono', monospace" }}>{brlSigned(foot.tImp)}</strong></div>
+            <div style={{ fontSize: 13, color: '#64748b' }}>Impacto financeiro total: <strong style={{ color: foot.tImp >= 0 ? '#e11d48' : '#16a34a', fontFamily: 'var(--font-num)' }}>{brlSigned(foot.tImp)}</strong></div>
           </div>
         </div>
         <div className="bottom-right">
@@ -401,17 +401,17 @@ export function CmvTeoricoReal() {
                     : detIns.det.map((d, idx) => (
                       <tr key={idx} style={{ borderBottom: '1px solid #eef1f6' }}>
                         <td style={{ padding: '6px 14px' }}>{d.nome}</td>
-                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>{d.qtdVend.toLocaleString('pt-BR')}</td>
-                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace", color: '#64748b' }}>{d.qtdVend > 0 ? fq(d.qtd / d.qtdVend) : '—'}</td>
-                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>{fq(d.qtd)}</td>
-                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>{brl(d.custo)}</td>
+                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: 'var(--font-num)' }}>{d.qtdVend.toLocaleString('pt-BR')}</td>
+                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: 'var(--font-num)', color: '#64748b' }}>{d.qtdVend > 0 ? fq(d.qtd / d.qtdVend) : '—'}</td>
+                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: 'var(--font-num)' }}>{fq(d.qtd)}</td>
+                        <td style={{ padding: '6px 14px', textAlign: 'right', fontFamily: 'var(--font-num)' }}>{brl(d.custo)}</td>
                       </tr>
                     ))}
                 </tbody>
                 {detIns.det.length > 0 && <tfoot><tr style={{ borderTop: '2px solid #e2e8f0', fontWeight: 700 }}>
                   <td style={{ padding: '8px 14px' }}>Total</td><td /><td />
-                  <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>{fq(detIns.qTot)}</td>
-                  <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>{brl(detIns.cTot)}</td>
+                  <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: 'var(--font-num)' }}>{fq(detIns.qTot)}</td>
+                  <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: 'var(--font-num)' }}>{brl(detIns.cTot)}</td>
                 </tr></tfoot>}
               </table>
             </div>

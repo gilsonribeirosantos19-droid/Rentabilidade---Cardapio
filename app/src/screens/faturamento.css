@@ -59,12 +59,12 @@
 .fatv-screen thead th.r { text-align: right; }
 .fatv-screen thead th.c { text-align: center; }
 .fatv-screen tbody td { padding: 4px 9px; border-bottom: 1px solid var(--n-100); border-right: 1px solid #f3f5f9; color: var(--n-900); white-space: nowrap; line-height: 1.5; }
-.fatv-screen tbody td.r { text-align: right; font-family: 'DM Mono', monospace; }
+.fatv-screen tbody td.r { text-align: right; font-family: var(--font-num); }
 .fatv-screen tbody td.c { text-align: center; }
 .fatv-screen thead th:last-child, .fatv-screen tbody td:last-child { border-right: none; }
 .fatv-screen tbody tr:nth-child(even) td { background: #fafbfc; }
 .fatv-screen tbody tr:hover td { background: #d0dff2; }
 .fatv-screen tbody td.grp { color: var(--n-500); }
 .fatv-screen tbody td.canc-sim { color: var(--danger); font-weight: 700; }
-.fatv-screen tfoot td { position: sticky; bottom: 0; background: var(--n-100); font-weight: 800; padding: 4px 9px; border-top: 2px solid #d6dce6; text-align: right; font-family: 'DM Mono', monospace; color: var(--n-900); }
+.fatv-screen tfoot td { position: sticky; bottom: 0; background: var(--n-100); font-weight: 800; padding: 4px 9px; border-top: 2px solid #d6dce6; text-align: right; font-family: var(--font-num); color: var(--n-900); }
 .fatv-screen tfoot td.l { text-align: left; font-family: inherit; }

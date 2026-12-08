@@ -187,7 +187,7 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 70px; resize: vert
 /* ====== BUSCA RÁPIDA DE TELAS (Ctrl+K) ====== */
 .cmdk-btn { height: 32px; display: inline-flex; align-items: center; gap: 7px; padding: 0 8px 0 10px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--n-500); font: inherit; font-size: 12.5px; cursor: pointer; }
 .cmdk-btn:hover { border-color: var(--n-400); color: var(--text1); }
-.cmdk-btn kbd, .cmdk kbd { font-family: 'DM Mono', monospace; font-size: 10.5px; background: var(--n-100); border: 1px solid var(--border-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--n-600); }
+.cmdk-btn kbd, .cmdk kbd { font-family: var(--font-num); font-size: 10.5px; background: var(--n-100); border: 1px solid var(--border-2); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; color: var(--n-600); }
 .cmdk-back { position: fixed; inset: 0; z-index: 300; background: rgba(15,23,42,.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
 .cmdk { width: min(560px, 92vw); background: var(--surface); border-radius: 14px; box-shadow: 0 24px 60px rgba(15,39,68,.3); overflow: hidden; border: 1px solid var(--border-2); }
 .cmdk-in { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--border); color: var(--n-400); }

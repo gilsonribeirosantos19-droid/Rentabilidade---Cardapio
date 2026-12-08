@@ -33,7 +33,7 @@
 .fiscal-screen .aud-fg .ass { flex: none; width: 100%; }
 
 .fiscal-screen .summary { display: flex; align-items: center; justify-content: space-between; padding: 10px 4px; font-size: 13px; color: var(--n-500); }
-.fiscal-screen .summary .sval { font-weight: 700; color: var(--ok); font-family: 'DM Mono', monospace; }
+.fiscal-screen .summary .sval { font-weight: 700; color: var(--ok); font-family: var(--font-num); }
 
 .fiscal-screen .tbl-wrap { background: #fff; border: 1px solid #e7ebf0; border-radius: 12px; overflow: hidden; }
 .fiscal-screen .tbl-scroll { overflow-x: auto; }
@@ -60,7 +60,7 @@
 .fiscal-screen .tbl th, .fiscal-screen .tbl td { border-right: 1px solid #e7ecf3; }
 .fiscal-screen .tbl th:last-child, .fiscal-screen .tbl td:last-child { border-right: none; }
 .fiscal-screen .tbl thead th { border-bottom: 1px solid #d6dce6; }
-.fiscal-screen .mono { font-family: 'DM Mono', monospace; }
+.fiscal-screen .mono { font-family: var(--font-num); }
 .fiscal-screen .nfe-link { font-weight: 700; color: var(--n-900); }
 .fiscal-screen .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
 .fiscal-screen .b-proc { background: var(--ok-tint-2); color: var(--ok); }
@@ -95,7 +95,7 @@
 .fov-portal .tbl thead th { background: var(--n-100); color: var(--n-500); font-weight: 700; text-transform: uppercase; font-size: 11px; text-align: left; padding: 9px 12px; }
 .fov-portal .tbl th.r { text-align: right; } .fov-portal .tbl td.r { text-align: right; }
 .fov-portal .tbl tbody td { padding: 8px 12px; border-bottom: 1px solid #eef1f5; }
-.fov-portal .mono { font-family: 'DM Mono', monospace; }
+.fov-portal .mono { font-family: var(--font-num); }
 
 /* Monitor NF-e */
 .fiscal-screen .mon-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
@@ -119,7 +119,7 @@
 .fiscal-screen .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--n-200); margin-top: 4px; }
 .fiscal-screen .tab-btn { padding: 9px 16px; font-size: 13px; font-weight: 600; color: var(--n-500); cursor: pointer; border: none; background: none; border-bottom: 2px solid transparent; font-family: inherit; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 7px; }
 .fiscal-screen .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); }
-.fiscal-screen .tab-cnt { font-family: 'DM Mono', monospace; background: var(--n-100); border-radius: 10px; padding: 1px 7px; font-size: 11px; }
+.fiscal-screen .tab-cnt { font-family: var(--font-num); background: var(--n-100); border-radius: 10px; padding: 1px 7px; font-size: 11px; }
 .fiscal-screen .det-bar { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 10px 14px; background: var(--n-50); border: 1px solid var(--n-200); border-radius: 8px; font-size: 12px; color: var(--n-500); }
 .fiscal-screen .chk { accent-color: var(--brand); width: 14px; height: 14px; cursor: pointer; }
 .fiscal-screen .stat-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
@@ -132,7 +132,7 @@
 .fiscal-screen .subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--n-200); margin: 18px 0 0; }
 .fiscal-screen .subtab { padding: 9px 16px; font-size: 13px; font-weight: 600; color: var(--n-500); cursor: pointer; border: none; background: none; border-bottom: 2px solid transparent; font-family: inherit; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 7px; }
 .fiscal-screen .subtab.on { color: var(--brand); border-bottom-color: var(--brand); }
-.fiscal-screen .subtab .n { font-family: 'DM Mono', monospace; background: var(--n-100); border-radius: 10px; padding: 1px 7px; font-size: 11px; }
+.fiscal-screen .subtab .n { font-family: var(--font-num); background: var(--n-100); border-radius: 10px; padding: 1px 7px; font-size: 11px; }
 .fiscal-screen .sel-hint { font-size: 13px; color: var(--n-400); padding: 30px 20px; text-align: center; }
 .fiscal-screen .corrigir { height: 28px; padding: 0 12px; border: 1px solid var(--brand); border-radius: 7px; background: var(--brand-tint); color: #ea6c00; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
 
@@ -194,7 +194,7 @@
 .cor-tbl tbody td { padding: 4px 9px; border-bottom: 1px solid #eef1f5; border-right: 1px solid #f3f5f9; white-space: nowrap; }
 .cor-tbl tbody td:last-child { border-right: none; }
 .cor-tbl tbody tr:hover td { background: #d0dff2; }
-.cor-tbl .mono { font-family: 'DM Mono', monospace; }
+.cor-tbl .mono { font-family: var(--font-num); }
 .cor-pad { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; border: 1px solid var(--n-300); border-radius: 4px; color: var(--brand); font-weight: 800; font-size: 11px; }
 .cor-emp { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: var(--info); background: var(--info-tint); border: 1px solid var(--info-tint-2); border-radius: 14px; padding: 2px 9px; cursor: pointer; }
 .cor-ico { border: none; background: none; cursor: pointer; padding: 2px 5px; border-radius: 6px; color: var(--n-500); }

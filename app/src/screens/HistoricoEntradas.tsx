@@ -122,7 +122,7 @@ export function HistoricoEntradas() {
         </table>
       </div>
       <div className="pag-bar">
-        <span>{grupos.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, grupos.length)} de ${grupos.length.toLocaleString('pt-BR')} · Total geral ` : 'Nenhum registro'}{grupos.length ? <strong style={{ color: '#0f172a', fontFamily: "'DM Mono', monospace" }}>{brl(kpis.valor)}</strong> : ''}</span>
+        <span>{grupos.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, grupos.length)} de ${grupos.length.toLocaleString('pt-BR')} · Total geral ` : 'Nenhum registro'}{grupos.length ? <strong style={{ color: '#0f172a', fontFamily: 'var(--font-num)' }}>{brl(kpis.valor)}</strong> : ''}</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
           <select className="field" style={{ height: 30 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={10}>10 por página</option><option value={25}>25 por página</option><option value={50}>50 por página</option></select>

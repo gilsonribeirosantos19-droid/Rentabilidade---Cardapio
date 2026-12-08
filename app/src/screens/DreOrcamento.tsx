@@ -162,7 +162,7 @@ export function DreOrcamento() {
                           <td>{consolidado
                             ? <span className="mono" style={{ display: 'inline-block', width: 96, textAlign: 'right', fontSize: 12.5, color: orc > 0 ? '#1e2030' : '#cbd5e1' }}>{orc > 0 ? brl(orc) : '—'}</span>
                             : <input value={vals[c.id] ?? ''} placeholder="0,00" inputMode="decimal" onFocus={(e) => e.target.select()} onChange={(e) => setVals((m) => ({ ...m, [c.id]: e.target.value }))} onBlur={() => onBlur(c.id)}
-                              style={{ width: 104, height: 28, textAlign: 'right', border: '1px solid #e2e8f0', borderRadius: 6, padding: '0 8px', fontFamily: 'DM Mono, monospace', fontSize: 12.5 }} />}</td>
+                              style={{ width: 104, height: 28, textAlign: 'right', border: '1px solid #e2e8f0', borderRadius: 6, padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12.5 }} />}</td>
                           <td className="mono" style={{ color: orc > 0 ? '#586084' : '#cbd5e1' }}>{orc > 0 ? brl(esp) : '—'}</td>
                           <td className="mono">{real > 0 ? brl(real) : '—'}</td>
                           <td className="l">{orc > 0 ? <><span style={{ display: 'inline-block', width: 120, height: 8, borderRadius: 5, background: '#eceff5', position: 'relative', verticalAlign: 'middle', overflow: 'hidden' }}><span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: w + '%', background: cor(s), borderRadius: 5 }} /></span> <span className="mono" style={{ fontSize: 12, color: cor(s) }}>{Math.round(p * 100)}%</span></> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>

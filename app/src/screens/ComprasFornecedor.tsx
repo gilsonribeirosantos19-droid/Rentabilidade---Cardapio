@@ -131,7 +131,7 @@ export function ComprasFornecedor() {
         </table>
       </div>
       <div className="pag-bar">
-        <span>{lista.length ? `${lista.length.toLocaleString('pt-BR')} fornecedor(es) · Total ` : 'Nenhum registro'}{lista.length ? <strong style={{ color: '#0f172a', fontFamily: "'DM Mono', monospace" }}>{brl(lista.reduce((a, f) => a + f.valor, 0))}</strong> : ''}</span>
+        <span>{lista.length ? `${lista.length.toLocaleString('pt-BR')} fornecedor(es) · Total ` : 'Nenhum registro'}{lista.length ? <strong style={{ color: '#0f172a', fontFamily: 'var(--font-num)' }}>{brl(lista.reduce((a, f) => a + f.valor, 0))}</strong> : ''}</span>
         <span style={{ fontSize: 12, color: '#94a3b8' }}>Clique no fornecedor para ver os itens comprados · ajustes e transferências não contam como compra</span>
       </div>
       </div>

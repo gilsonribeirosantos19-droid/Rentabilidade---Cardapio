@@ -9,5 +9,5 @@
 .ass-opt { padding: 9px 13px; font-size: 13px; cursor: pointer; color: var(--n-700); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ass-opt:hover { background: var(--brand-tint); color: var(--brand); }
 .ass-opt.on { background: var(--brand-tint); color: var(--brand); font-weight: 600; }
-.ass-meta { font-size: 11px; color: var(--n-400); font-family: 'DM Mono', monospace; flex-shrink: 0; }
+.ass-meta { font-size: 11px; color: var(--n-400); font-family: var(--font-num); flex-shrink: 0; }
 .ass-none { padding: 10px 13px; color: var(--n-400); font-size: 12px; }

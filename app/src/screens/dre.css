@@ -58,7 +58,7 @@ table.dcl tbody tr.dcl-on td { background:var(--brand-tint); }
 .dre-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:14px; }
 .dre-kpi { min-width:0; background:#fff; border:1px solid #d3dbe8; border-radius:12px; padding:13px 15px 13px 18px; position:relative; overflow:hidden; box-shadow:0 1px 3px rgba(20,32,64,.07); }
 .dre-kpi .k { font-size:11.5px; color:#586084; font-weight:600; }
-.dre-kpi .v { font-family:'DM Mono',monospace; font-size:20px; font-weight:500; margin-top:6px; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+.dre-kpi .v { font-family:var(--font-num); font-size:20px; font-weight:500; margin-top:6px; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
 .dre-kpi .d { font-size:11.5px; margin-top:3px; font-weight:600; color:#586084; }
 .dre-kpi .rail { position:absolute; left:0; top:0; bottom:0; width:4px; }
 
@@ -73,7 +73,7 @@ table.dre { width:100%; border-collapse:collapse; min-width:1040px; }
 table.dre th, table.dre td { padding:8px 11px; font-size:12.5px; white-space:nowrap; }
 table.dre thead th { font-size:10.5px; text-transform:uppercase; letter-spacing:.3px; color:#99a2c0; font-weight:700; text-align:right; background:#fbfcfe; border-bottom:1px solid #e6eaf2; }
 table.dre thead th.l { text-align:left; }
-table.dre td { text-align:right; border-bottom:1px solid #eef1f7; font-family:'DM Mono',monospace; font-variant-numeric:tabular-nums; }
+table.dre td { text-align:right; border-bottom:1px solid #eef1f7; font-family:var(--font-num); font-variant-numeric:tabular-nums; }
 table.dre td.l { text-align:left; font-family:inherit; }
 .dre-stick { position:sticky; left:0; background:#fff; z-index:2; box-shadow:1px 0 0 #eef1f7; text-align:left !important; min-width:240px; }
 table.dre thead .dre-stick { background:#fbfcfe; z-index:3; }
@@ -96,7 +96,7 @@ tr.dre-hidden { display:none; }
 .dre-caret { display:inline-block; width:15px; color:#99a2c0; transition:transform .15s; }
 tr.open .dre-caret { transform:rotate(90deg); }
 tr.dre-sub td { cursor:default; }
-.dre-cod { font-family:'DM Mono',monospace; color:#99a2c0; font-size:11px; margin-right:7px; }
+.dre-cod { font-family:var(--font-num); color:#99a2c0; font-size:11px; margin-right:7px; }
 
 .dre-empty { padding:40px; text-align:center; color:#94a3c4; font-size:13px; }
 .dre-note { font-size:12.5px; color:#586084; line-height:1.6; background:#fff; border:1px solid #e6eaf2; border-radius:12px; padding:13px 15px; margin-top:14px; }

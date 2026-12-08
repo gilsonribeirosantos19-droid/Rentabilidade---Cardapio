@@ -47,7 +47,7 @@
 .est-screen .tbl th.c, .est-screen .tbl td.c { text-align: center; }
 .est-screen .tbl tbody td { padding: 4px 9px; border-bottom: 1px solid #eef1f5; color: var(--n-900); white-space: nowrap; vertical-align: middle; line-height: 1.5; }
 .est-screen .tbl tbody tr:hover td { background: #d0dff2; }
-.est-screen .tbl .mono { font-family: 'DM Mono', monospace; }
+.est-screen .tbl .mono { font-family: var(--font-num); }
 .est-screen .tbl tfoot td { padding: 8px 12px; border-top: 2px solid var(--n-200); }
 .est-screen .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 20px; }
 .est-screen .cmv-box { display: inline-flex; width: 18px; height: 18px; border: 1px solid var(--n-300); border-radius: 4px; align-items: center; justify-content: center; color: var(--brand); font-size: 12px; font-weight: 800; background: #fff; }
@@ -107,14 +107,14 @@
 /* Entrada Manual: campos mais altos (modal "mais comprido") */
 .est-screen .ent-modal .fg input, .est-screen .ent-modal .fg select, .est-screen .ent-modal .ass-btn { height: 46px; }
 .est-screen .ent-modal h2 { margin-bottom: 24px; }
-.est-screen .conv-box { margin: 0 0 14px; padding: 9px 12px; background: var(--emerald-tint); border: 1px solid #a7f3d0; border-radius: 8px; font-size: 12px; color: var(--emerald); font-family: 'DM Mono', monospace; }
+.est-screen .conv-box { margin: 0 0 14px; padding: 9px 12px; background: var(--emerald-tint); border: 1px solid #a7f3d0; border-radius: 8px; font-size: 12px; color: var(--emerald); font-family: var(--font-num); }
 .est-screen .kpi-bar { display: flex; background: #fff; border: 1px solid var(--n-200); border-radius: 10px; overflow: hidden; margin-bottom: 14px; flex-wrap: wrap; }
 .est-screen .kpi-cell { padding: 12px 18px; border-right: 1px solid var(--n-200); min-width: 0; }
 .est-screen .kpi-cell .l { font-size: 11px; color: var(--n-400); margin-bottom: 3px; }
-.est-screen .kpi-cell .v { font-size: 18px; font-weight: 700; font-family: 'DM Mono', monospace; color: var(--n-900); }
+.est-screen .kpi-cell .v { font-size: 18px; font-weight: 700; font-family: var(--font-num); color: var(--n-900); }
 .est-screen .kpi-cell .v.sm { font-size: 13px; font-weight: 600; }
 .est-screen .kpi-cell .v.red { color: #e11d48; }
-.est-screen .saldo-info { margin-bottom: 14px; padding: 8px 12px; background: var(--n-100); border-radius: 8px; font-size: 12px; color: var(--n-600); font-family: 'DM Mono', monospace; }
+.est-screen .saldo-info { margin-bottom: 14px; padding: 8px 12px; background: var(--n-100); border-radius: 8px; font-size: 12px; color: var(--n-600); font-family: var(--font-num); }
 .est-screen .modal-foot { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .est-screen .btn-sec { height: 34px; padding: 0 16px; border: 1px solid var(--n-200); border-radius: 8px; background: #fff; color: var(--n-600); font-size: 13px; font-weight: 600; cursor: pointer; font-family: inherit; }
 .est-screen .inv-det-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 14px 18px; background: #fff; border: 1px solid var(--n-200); border-radius: 12px; }
@@ -124,7 +124,7 @@
 /* Rendimento — preview do modal + acoes da linha */
 .est-screen .rd-prev { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; padding: 14px; background: var(--n-50); border: 1px solid var(--n-200); border-radius: 10px; }
 .est-screen .rd-prev .pl { font-size: 10px; color: var(--n-400); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
-.est-screen .rd-prev .pv { font-size: 18px; font-weight: 700; font-family: 'DM Mono', monospace; }
+.est-screen .rd-prev .pv { font-size: 18px; font-weight: 700; font-family: var(--font-num); }
 .est-screen .rd-act { display: flex; gap: 4px; align-items: center; }
 .est-screen .rd-act button { padding: 5px 10px; font-size: 11px; border: 1px solid var(--n-200); border-radius: 7px; background: #fff; cursor: pointer; font-family: inherit; font-weight: 600; color: var(--n-600); }
 .est-screen .rd-act button:hover { background: var(--n-50); }
@@ -156,7 +156,7 @@
 .est-screen .dv-kpi.warn { background: #fff8f8; }
 .est-screen .dv-kpi:hover { border-color: var(--n-400); box-shadow: 0 6px 16px rgba(15,39,68,.12); transform: translateY(-1px); }
 .est-screen .dv-kpi .l { font-size: 10.5px; font-weight: 700; color: var(--n-600); text-transform: uppercase; letter-spacing: .02em; line-height: 1.25; min-height: 26px; }
-.est-screen .dv-kpi .v { font-size: 26px; font-weight: 800; margin-top: 4px; font-family: 'DM Mono', monospace; line-height: 1; }
+.est-screen .dv-kpi .v { font-size: 26px; font-weight: 800; margin-top: 4px; font-family: var(--font-num); line-height: 1; }
 .est-screen .dv-kpi .st { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; margin-top: 4px; }
 .est-screen .dv-kpi.ok .v, .est-screen .dv-kpi.ok .st { color: var(--ok); }
 .est-screen .dv-kpi.warn .v, .est-screen .dv-kpi.warn .st { color: var(--danger); }
@@ -212,7 +212,7 @@
 .est-screen .cm-grid tbody tr.sel { background: #e8f0fe; }
 .est-screen .cm-grid tbody tr:not(.sel):hover td { background: #d0dff2; }
 .est-screen .cm-grid .c-sel { width: 44px; text-align: center; }
-.est-screen .cm-grid .c-num { text-align: right; font-family: 'DM Mono', monospace; color: var(--n-700); white-space: nowrap; }
+.est-screen .cm-grid .c-num { text-align: right; font-family: var(--font-num); color: var(--n-700); white-space: nowrap; }
 .est-screen .cm-grid input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--brand); cursor: pointer; }
 .est-screen .cm-grid-empty { padding: 16px !important; text-align: center; color: var(--n-400); height: auto !important; }
 
@@ -247,7 +247,7 @@
 .est-screen .cm-toprow + .cm-grid-wrap { background: #fff; border-color: #e7ebf0; border-top: 0; border-radius: 0 0 12px 12px; }
 .est-screen .cm-selall { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--n-600); cursor: pointer; margin-left: auto; }
 .est-screen .cm-selall input { width: 15px; height: 15px; accent-color: var(--brand); }
-.est-screen .gnova { width: 120px; height: 30px; border: 1px solid var(--n-300); border-radius: 5px; padding: 0 8px; font-size: 13px; font-family: 'DM Mono', monospace; text-align: right; background: #fff; color: var(--n-900); }
+.est-screen .gnova { width: 120px; height: 30px; border: 1px solid var(--n-300); border-radius: 5px; padding: 0 8px; font-size: 13px; font-family: var(--font-num); text-align: right; background: #fff; color: var(--n-900); }
 .est-screen .gnova:disabled { background: var(--n-100); color: var(--n-300); cursor: not-allowed; }
 /* Recalcular — dropdown de lojas */
 .est-screen .rc-loja-btn { width: 100%; height: 34px; border: 1px solid var(--n-300); border-radius: 8px; background: #fff; text-align: left; padding: 0 10px; font-size: 13px; font-family: inherit; cursor: pointer; display: flex; align-items: center; justify-content: space-between; }

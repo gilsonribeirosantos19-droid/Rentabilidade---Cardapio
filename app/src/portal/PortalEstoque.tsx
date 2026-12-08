@@ -329,7 +329,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
           <SearchSelect value={insSel?.nome || ''} placeholder="Buscar insumo…" options={[...new Set(listaInsumos.map((i) => i.nome || '').filter(Boolean))]} onChange={(nome) => { const found = listaInsumos.find((i) => (i.nome || '') === nome); onInsumo(found?.id || '') }} />
         </div>
         <div style={{ marginBottom: 12 }}><label style={lbl}>{tipo === 'entrada' ? 'Quantas embalagens *' : 'Quantidade *'}</label>
-          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'DM Mono, monospace' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" />
+          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" />
         </div>
 
         {tipo === 'entrada' && (
@@ -456,7 +456,7 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
                   <td className="col-hide-mob" style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>{i.tipo_item || '—'}</td>
                   <td className="col-hide-mob" style={{ fontSize: 12, color: '#64748b' }}>{i.categoria || '—'}</td>
                   <td style={{ color: '#94a3b8', fontSize: 12 }}>{un(i)}</td>
-                  <td className="r"><input inputMode="decimal" className="p-field" style={{ width: 110, height: 30, textAlign: 'right', fontFamily: 'DM Mono, monospace' }} placeholder="0,000" value={saida[i.id] ?? ''} onChange={(e) => setQ(i.id, e.target.value)} /></td>
+                  <td className="r"><input inputMode="decimal" className="p-field" style={{ width: 110, height: 30, textAlign: 'right', fontFamily: 'var(--font-num)' }} placeholder="0,000" value={saida[i.id] ?? ''} onChange={(e) => setQ(i.id, e.target.value)} /></td>
                   <td className="col-hide-mob c"><input type="checkbox" checked={i.participa_cmv !== 'nao'} readOnly style={{ accentColor: '#f97316', pointerEvents: 'none', cursor: 'default' }} /></td>
                   <td className="col-hide-mob" aria-hidden="true"></td>
                 </tr>
@@ -590,7 +590,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
             </div>
             <div style={{ padding: '16px 18px' }}>
               <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 5 }}>Quantidade correta <span style={{ color: '#94a3b8', fontWeight: 400 }}>(0 = apagar o lançamento)</span></label>
-              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'DM Mono, monospace' }} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} autoFocus />
+              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} autoFocus />
               <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 8 }}>O saldo é ajustado pela diferença (devolve a errada, aplica a certa). Custo médio não muda em saída.</div>
             </div>
             <div style={{ padding: '12px 18px 16px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

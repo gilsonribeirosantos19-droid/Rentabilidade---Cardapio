@@ -394,8 +394,8 @@ export function SugestaoCompra() {
                     <tr key={r.insumoId}>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', fontWeight: 600 }}>{r.desc}</td>
                       <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'center', color: '#94a3b8' }}>{r.un}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontFamily: 'DM Mono, monospace', color: cd > 0 ? '#0f766e' : '#dc2626' }}>{cd > 0 ? q2(cd) : '—'}</td>
-                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'right' }}><input value={reqQty[r.insumoId] ?? ''} onChange={(e) => setReqQty((p) => ({ ...p, [r.insumoId]: e.target.value }))} style={{ width: 90, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'DM Mono, monospace', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'right', fontFamily: 'var(--font-num)', color: cd > 0 ? '#0f766e' : '#dc2626' }}>{cd > 0 ? q2(cd) : '—'}</td>
+                      <td style={{ padding: '6px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'right' }}><input value={reqQty[r.insumoId] ?? ''} onChange={(e) => setReqQty((p) => ({ ...p, [r.insumoId]: e.target.value }))} style={{ width: 90, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
                     </tr>
                   ) })}
                 </tbody>
