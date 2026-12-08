@@ -81,3 +81,6 @@
 .ds-alerts li { padding: 4px 12px; gap: 9px; line-height: 1.2; }
 .ds-alerts .lbl { font-weight: 600; }
 .ds-alerts .lbl small { font-weight: 400; margin-top: 1px; }
+/* faixa de KPIs um pouco mais alta (dono 08/12) */
+.ds-kpi { padding-top: 7px; padding-bottom: 7px; }
+.ds-kpi-v { margin: 1px 0; }

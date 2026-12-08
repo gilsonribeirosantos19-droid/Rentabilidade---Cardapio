@@ -155,10 +155,10 @@ export function Inicio() {
           { key: 'est', icon: Archive, label: 'Estoque total', value: brl(k.valEstTotal), sub: 'Todos os itens', tone: k.valEstTotal < 0 ? 'danger' : undefined },
           { key: 'mp', icon: Boxes, label: 'Matéria-prima', value: brl(k.valEst), sub: 'Itens que entram no CMV', tone: k.valEst < 0 ? 'danger' : undefined },
           { key: 'cmp', icon: ShoppingCart, label: 'Compras do mês', value: brl(k.compMes), title: `${k.compSemQtd} entradas nos últimos 7 dias`,
-            sub: <>Semana: {brl(k.compSem)}{cmpSem && <span style={{ color: cmpSem.up ? 'var(--ok)' : 'var(--danger)' }}> {cmpSem.up ? '↑' : '↓'}{cmpSem.pct}%</span>}</> },
+            sub: <>Semana: {brl(k.compSem)}{cmpSem && <span style={{ color: cmpSem.up ? 'var(--ok)' : 'var(--danger)' }}> {cmpSem.up ? '↑' : '↓'}{cmpSem.pct.replace('.', ',')}%</span>}</> },
           { key: 'cmv', icon: Percent, label: 'CMV real', value: cmvPct != null ? pct(+cmvPct) : '—', tone: cmvAcima ? 'danger' : undefined, sub: cmvPct == null ? 'Sem faturamento no mês' : 'Meta: 28,0%' },
           { key: 'ps', icon: TriangleAlert, label: 'Perdas da semana', value: k.perdSem, tone: k.perdSem > 0 ? 'danger' : undefined,
-            sub: cmpPerd ? <span style={{ color: cmpPerd.good ? 'var(--ok)' : 'var(--danger)' }}>{cmpPerd.good ? '↓' : '↑'} {cmpPerd.pct}% vs semana anterior</span> : 'registros' },
+            sub: cmpPerd ? <span style={{ color: cmpPerd.good ? 'var(--ok)' : 'var(--danger)' }}>{cmpPerd.good ? '↓' : '↑'} {cmpPerd.pct.replace('.', ',')}% vs semana anterior</span> : 'registros' },
           { key: 'pm', icon: FileWarning, label: 'Perdas do mês', value: k.perdMes, tone: k.perdMes > 0 ? 'danger' : undefined, sub: 'registros' },
         ]} />
       </Panel>
