@@ -254,3 +254,15 @@ textarea.input { height: auto; padding: 9px 12px; min-height: 70px; resize: vert
 .mod.on:hover { background: rgba(255,255,255,.11); }
 .mod.on::before { content: ''; position: absolute; left: -14px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--orange); }
 .shell.dived .mod.on::before { left: -6px; }
+/* seletor de unidade: lista própria (o <select> nativo abria estreito e fora do padrão) */
+button.tb2-unit { font: inherit; text-align: left; }
+.tb2-unit.on { border-color: var(--nav); }
+.tb2-unit-t b { font-size: 12.5px; font-weight: 600; color: var(--text1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.tb2-unit-pop { position: absolute; top: calc(100% + 4px); left: 0; min-width: 100%; width: max-content; max-width: 320px; max-height: min(420px, 70vh); overflow-y: auto; z-index: 50; list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 6px; box-shadow: 0 10px 28px rgba(15,39,68,.16); }
+.tb2-unit-pop li { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 4px; font-size: 12.5px; color: var(--text1); cursor: pointer; white-space: nowrap; outline: none; }
+.tb2-unit-pop li svg { color: var(--n-500); flex: none; }
+.tb2-unit-pop li:hover, .tb2-unit-pop li:focus-visible { background: #d7e4f7; }
+.tb2-unit-pop li.sel { font-weight: 600; color: var(--nav); }
+.tb2-unit-pop li.sel svg { color: var(--nav); }
+.tb2-unit-pop li .ck { margin-left: auto; padding-left: 12px; box-sizing: content-box; color: var(--orange) !important; }
+.tb2-unit-pop li:first-child { border-bottom: 1px solid var(--n-100); border-radius: 4px 4px 0 0; margin-bottom: 2px; }

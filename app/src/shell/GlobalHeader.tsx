@@ -1,7 +1,7 @@
 // Cabeçalho GLOBAL do ERP (padrão oficial — dono 08/12/2026). Um componente só para todas as telas:
 // título/subtítulo vêm de headForKey (nav.ts); nenhuma tela cria cabeçalho próprio.
 import { useState } from 'react'
-import { Store, ChevronDown, Search } from 'lucide-react'
+import { Store, ChevronDown, Search, Check, Layers } from 'lucide-react'
 import { headForKey } from './nav'
 import { Ajuda } from './Ajuda'
 import { Novidades } from './Novidades'
@@ -22,6 +22,9 @@ export function GlobalHeader({ active, isAdmin, onOpenScreen }: { active: string
   const { usuario, signOut } = useAuth()
   const { lojas, lojaId, setLojaId } = useLoja()
   const [userMenu, setUserMenu] = useState(false)
+  const [lojaMenu, setLojaMenu] = useState(false)
+  const lojaNome = lojaId ? (lojas.find((l) => l.id === lojaId)?.nome || 'Todas as lojas') : 'Todas as lojas'
+  const escolheLoja = (id: string) => { setLojaId(id || null); setLojaMenu(false) }
   const { title, sub } = headForKey(active)
   const roleTxt = roleLabel(usuario?.role || usuario?.perfil || '')
   const userNome = usuario?.nome?.trim().split(/\s+/)[0] || usuario?.email || '—'
@@ -34,16 +37,31 @@ export function GlobalHeader({ active, isAdmin, onOpenScreen }: { active: string
       </div>
       <div className="tr">
         {mostraLoja && (
-          <label className="tb2-unit" title="Unidade operacional">
-            <Store size={17} strokeWidth={1.75} aria-hidden />
-            <span className="tb2-unit-t"><small>Unidade operacional</small>
-              <select value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
-                <option value="">Todas as lojas</option>
-                {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-              </select>
-            </span>
-            <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
-          </label>
+          <div style={{ position: 'relative' }}>
+            <button className={'tb2-unit' + (lojaMenu ? ' on' : '')} title="Unidade operacional" aria-haspopup="listbox" aria-expanded={lojaMenu} onClick={() => setLojaMenu((o) => !o)}>
+              <Store size={17} strokeWidth={1.75} aria-hidden />
+              <span className="tb2-unit-t"><small>Unidade operacional</small><b>{lojaNome}</b></span>
+              <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+            </button>
+            {lojaMenu && (
+              <>
+                <div onClick={() => setLojaMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                <ul className="tb2-unit-pop" role="listbox" onKeyDown={(e) => { if (e.key === 'Escape') setLojaMenu(false) }}>
+                  {[{ id: '', nome: 'Todas as lojas' }, ...lojas].map((l) => {
+                    const sel = (lojaId ?? '') === l.id
+                    return (
+                      <li key={l.id || 'todas'} role="option" aria-selected={sel} className={sel ? 'sel' : undefined}
+                        tabIndex={0} onClick={() => escolheLoja(l.id)} onKeyDown={(e) => { if (e.key === 'Enter') escolheLoja(l.id) }}>
+                        {l.id ? <Store size={15} strokeWidth={1.75} aria-hidden /> : <Layers size={15} strokeWidth={1.75} aria-hidden />}
+                        <span>{l.nome}</span>
+                        {sel && <Check size={15} strokeWidth={2} aria-hidden className="ck" />}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
+          </div>
         )}
         <button className="cmdk-btn" title="Buscar e abrir uma tela (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('aiko:busca-telas'))}>
           <Search size={17} strokeWidth={1.75} aria-hidden />
