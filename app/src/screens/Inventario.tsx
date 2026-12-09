@@ -6,10 +6,12 @@ import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
-import { brl, parseQtdBR, fmtQtdBR } from '../lib/format'
+import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
+import { useValidacaoEstoque } from '../lib/validacaoEstoque'
+import { leitorQtd, msgAmbiguo, analisarQtd } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string; categoria?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
@@ -143,14 +145,20 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   const { data: itens = [], isLoading } = useQuery({ queryKey: ['inv-itens', invId], queryFn: async () => { const { data } = await supabase.from('inventario_itens').select('*').eq('inventario_id', invId).order('insumo_id'); return (data ?? []) as InvItem[] } })
 
   const isAtivo = inv?.status === 'ativo'
+  // Validação emergencial (Fase 1): ligada no tenant → "4.800" (ambíguo) não é aceito na contagem.
+  const { cfg: valid } = useValidacaoEstoque(tenantId, inv?.loja_id)
+  const estrito = valid.ativo
+  const leitor = useRef(leitorQtd(estrito)); leitor.current = leitorQtd(estrito)
+  const parseQ = (v?: string | null) => leitor.current.parse(v)
+  const fmtQ = (n?: number | null) => leitor.current.fmt(n)
   const [counts, setCounts] = useState<Record<string, string>>({})
   const [orig, setOrig] = useState<Record<string, string>>({})
   // salvamento automático da contagem (não mexe no estoque — isso só no "Encerrar")
   const itemPorId = useRef<Record<string, InvItem>>({})
   const auto = useAutoSalvarContagem(async (iid, vals) => {
     const rows = Object.entries(vals)
-      .filter(([id, v]) => itemPorId.current[id] && (!String(v || '').trim() || parseQtdBR(v) != null))
-      .map(([id, v]) => { const it = itemPorId.current[id]; return { id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id || iid, insumo_id: it.insumo_id, qtd_contada: String(v || '').trim() ? parseQtdBR(v) : null } })
+      .filter(([id, v]) => itemPorId.current[id] && (!String(v || '').trim() || parseQ(v) != null))
+      .map(([id, v]) => { const it = itemPorId.current[id]; return { id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id || iid, insumo_id: it.insumo_id, qtd_contada: String(v || '').trim() ? parseQ(v) : null } })
     if (!rows.length) return
     const { error } = await supabase.from('inventario_itens').upsert(rows, { onConflict: 'id' }); if (error) throw error
   })
@@ -159,7 +167,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     const c: Record<string, string> = {}
     // vem EM BRANCO: só mostra valor nos itens já contados (qtd_contada salva). Em branco = ainda não contado.
     // padrão BR no campo (2,125 / 1.550) — o campo lê vírgula=decimal e ponto=milhar (parseQtdBR)
-    itens.forEach((it) => { c[it.id] = it.qtd_contada != null ? fmtQtdBR(Number(it.qtd_contada)) : '' })
+    itens.forEach((it) => { c[it.id] = it.qtd_contada != null ? fmtQ(Number(it.qtd_contada)) : '' })
     itemPorId.current = Object.fromEntries(itens.map((it) => [it.id, it]))
     setOrig(c)
     // contagem que ficou só neste aparelho (ex.: caiu o login antes de gravar) volta pra tela e é gravada
@@ -168,7 +176,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     setCounts(nRec ? { ...c, ...rec } : c)
     if (nRec) showToast(`${nRec} contagem(ns) que não tinham sido salvas foram recuperadas deste aparelho.`, 'ok')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itens, inv?.status])
+  }, [itens, inv?.status, estrito])
   const digitar = (id: string, v: string) => { setCounts((c) => ({ ...c, [id]: v })); if (isAtivo && canEdit) auto.marcar(invId, id, v) }
 
   const visItens = itens.filter((it) => insMap[it.insumo_id])
@@ -176,7 +184,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   const rows = visItens.map((it) => {
     const sys = it.qtd_sistema || 0
     const raw = counts[it.id]
-    const parsed = parseQtdBR(raw)
+    const parsed = parseQ(raw)
     const contado = parsed != null
     const cnt = parsed ?? 0
     const dif = contado ? cnt - sys : null   // em branco (não contado) = sem diferença (não vira −saldo)
@@ -198,6 +206,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     return true
   })
   const nContados = rows.filter((r) => r.contado).length
+  const nInval = rows.filter((r) => !r.contado && String(counts[r.it.id] || '').trim()).length   // texto que não virou número
 
   // + Adicionar item (inventário ATIVO): entra com o saldo/custo da loja agora, igual aos itens criados no início
   const [addOpen, setAddOpen] = useState(false)
@@ -240,10 +249,14 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       const msg = ref && ref < hoje
         ? `Este inventário é de ${ref.split('-').reverse().join('/')} (data passada).\n\nO estoque será reconciliado NA DATA DA CONTAGEM e o que entrou/saiu depois será preservado. Encerrar?`
         : 'Encerrar o inventário? Os saldos serão ajustados com base nas quantidades contadas.'
+      if (estrito) {
+        const ruins = itens.filter((it) => String(counts[it.id] || '').trim() && parseQ(counts[it.id]) == null)
+        if (ruins.length) throw new Error(`${ruins.length} contagem(ns) ambígua(s) ou inválida(s) (em vermelho). Ex.: digite 4800 ou 4,8 — nunca "4.800".`)
+      }
       if (!confirm(msg)) throw new Error('__cancel__')
       // salva só as contagens editadas. Upsert manda a linha COM tenant_id/inventario_id/insumo_id:
       // o RLS checa o upsert como INSERT — só {id, qtd_contada} dava "violates row-level security policy".
-      const updates = itens.filter((it) => counts[it.id] != null && counts[it.id] !== orig[it.id]).map((it) => ({ id: it.id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id, insumo_id: it.insumo_id, qtd_contada: parseQtdBR(counts[it.id]) ?? 0 }))
+      const updates = itens.filter((it) => counts[it.id] != null && counts[it.id] !== orig[it.id]).map((it) => ({ id: it.id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id, insumo_id: it.insumo_id, qtd_contada: parseQ(counts[it.id]) ?? 0 }))
       if (updates.length) { const { error } = await supabase.from('inventario_itens').upsert(updates, { onConflict: 'id' }); if (error) throw error }
       const { error } = await supabase.rpc('encerrar_inventario', { p_inventario_id: invId })
       if (error) throw error
@@ -277,7 +290,9 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
           <div style={{ fontWeight: 700, fontSize: 14 }}>{inv ? `${grupoMap[inv.grupo_id || ''] || 'Inventário'} · ${lojaMap[inv.loja_id || ''] || '—'}` : 'Inventário'}</div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>{inv ? `${TIPO_LABEL[inv.tipo || ''] || inv.tipo} · ${fmtD(inv.data_inicial)} a ${fmtD(inv.data_final)} · ${inv.status === 'ativo' ? 'Ativo' : 'Encerrado'}` : ''}</div>
         </div>
-        {isAtivo && canEdit && stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
+        {isAtivo && canEdit && (estrito && nInval > 0
+          ? <span style={{ fontSize: 12, fontWeight: 600, color: '#e11d48' }}>{nInval} contagem(ns) inválida(s) — não salva(s)</span>
+          : stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>)}
         <button className="btn-sec" onClick={() => { void auto.flush(); onBack() }}>← Voltar</button>
         {isAtivo && canEdit && <button className="btn-sec" onClick={() => { setAddNome(''); setAddOpen(true) }}>+ Adicionar item</button>}
         {isAtivo && canEdit && <button className="btn-sec btn-del" disabled={cancelarMut.isPending} onClick={() => cancelarMut.mutate()}>{cancelarMut.isPending ? 'Cancelando…' : '✕ Cancelar inventário'}</button>}
@@ -329,7 +344,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <td style={{ color: '#64748b', fontSize: 12.5 }}>{catDe(it.insumo_id)}</td>
                     <td style={{ color: '#94a3b8' }}>{un}</td>
                     <td className="r mono">{qtd(sys)}</td>
-                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title="Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco" style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQtdBR(counts[it.id]); if (n != null && fmtQtdBR(n) !== counts[it.id]) digitar(it.id, fmtQtdBR(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
+                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title={(estrito && analisarQtd(counts[it.id]).status === 'ambiguo' ? msgAmbiguo(counts[it.id] || '', insMap[it.insumo_id]?.unidade_medida) : estrito ? 'Digite sem ponto de milhar: 4800 ou 4,8' : 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco')} style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQ(counts[it.id]); if (n != null && fmtQ(n) !== counts[it.id]) digitar(it.id, fmtQ(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + qtd(dif)}</td>
                     <td className="r mono">{brl(it.custo_medio)}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + brl(vDif)}</td>
