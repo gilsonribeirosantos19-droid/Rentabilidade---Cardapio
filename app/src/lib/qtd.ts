@@ -25,6 +25,8 @@ export function analisarQtd(texto?: string | number | null): LeituraQtd {
   if (!s.includes(',') && AMBIGUO.test(s)) {
     return { status: 'ambiguo', valor: null, leituras: [Number(s.replace('.', '')), Number(s)] }
   }
+  // Ponto + vírgula juntos: o ponto só vale como milhar em grupos de 3 ("1.550,5"). "1.55,5" = mal formado.
+  if (s.includes(',') && s.includes('.') && !/^-?\d{1,3}(\.\d{3})+,\d*$/.test(s)) return { status: 'invalido', valor: null }
   const v = parseQtdBR(s)
   return v == null ? { status: 'invalido', valor: null } : { status: 'ok', valor: v }
 }

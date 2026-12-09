@@ -60,3 +60,13 @@ describe('leitorQtd (inventário)', () => {
     expect(L.fmt(4800)).toBe('4.800')
   })
 })
+
+describe('milhar mal formado', () => {
+  it('"1.55,5" é inválido; "1.550,5" vale 1550,5; "12.300.000,25" ok', () => {
+    expect(analisarQtd('1.55,5').status).toBe('invalido')
+    expect(analisarQtd('1.5500,5').status).toBe('invalido')
+    expect(analisarQtd('1.550,5')).toEqual({ status: 'ok', valor: 1550.5 })
+    expect(analisarQtd('12.300.000,25')).toEqual({ status: 'ok', valor: 12300000.25 })
+    expect(analisarQtd('4,8')).toEqual({ status: 'ok', valor: 4.8 })
+  })
+})
