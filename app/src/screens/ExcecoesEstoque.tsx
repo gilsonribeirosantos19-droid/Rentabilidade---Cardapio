@@ -32,6 +32,10 @@ const PER_OPTS = ['Mês Atual', 'Mês Anterior', 'Últimos 90 dias', 'Período']
 
 const n3 = (v?: number | null) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 const fmtQ = (v: number | null | undefined, un?: string | null) => v == null ? '—' : fmtQtdUn(Number(v), un || '')
+const fmtD = (d?: string | null) => d ? new Date(d).toLocaleDateString('pt-BR') : '—'
+// exceções gravadas antes da v2 não têm saldo_resultante gravado → calcula (saldo anterior − o que saiu a mais)
+const saldoRes = (e: Excecao) => e.saldo_resultante != null ? Number(e.saldo_resultante)
+  : e.saldo_disponivel != null ? Number(e.saldo_disponivel) - (Number(e.quantidade) - Number(e.quantidade_anterior || 0)) : null
 
 function situacao(e: Excecao): { t: string; bg: string; c: string } {
   if (e.status === 'silencioso') return { t: 'Silencioso', bg: '#f1f5f9', c: '#64748b' }
@@ -96,6 +100,22 @@ export function ExcecoesEstoque() {
       return out
     },
   })
+  // nome de quem revisou = último evento "classificada" do histórico
+  const excIds = useMemo(() => excecoes.filter((e) => e.revisado_em).map((e) => e.id), [excecoes])
+  const { data: revisores = {} } = useQuery({
+    queryKey: ['est-exc-rev', excIds.join(',')],
+    enabled: excIds.length > 0,
+    queryFn: async () => {
+      const m: Record<string, string> = {}
+      for (let i = 0; i < excIds.length; i += 200) {
+        const { data, error } = await supabase.from('estoque_excecoes_historico').select('excecao_id,usuario_nome,criado_em')
+          .in('excecao_id', excIds.slice(i, i + 200)).eq('evento', 'classificada').order('criado_em')
+        if (error) throw error
+        ;(data || []).forEach((h: any) => { if (h.usuario_nome) m[h.excecao_id] = h.usuario_nome })
+      }
+      return m
+    },
+  })
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])), [insumos])
   const lojaNome = (id: string) => lojas.find((l) => l.id === id)?.nome || '—'
   const insNomes = useMemo(() => [...new Set(insumos.map((i) => i.nome))].sort(), [insumos])
@@ -144,18 +164,18 @@ export function ExcecoesEstoque() {
                 const s = situacao(e)
                 return (
                   <tr key={e.id} style={{ cursor: 'pointer' }} onClick={() => setSel(e)}>
-                    <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fmtDH(e.data_movimento || e.criado_em)}</td>
+                    <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fmtDH(e.criado_em)}</td>
                     <td>{lojaNome(e.loja_id)}</td>
                     <td>{ins?.nome || '—'}</td>
                     <td style={{ fontSize: 12 }}>{e.responsavel_nome || '—'}</td>
                     <td className="r mono">{fmtQ(e.saldo_disponivel, un)}</td>
                     <td className="r mono">{e.operacao === 'update' && e.quantidade_anterior != null ? `${n3(e.quantidade_anterior)} → ${fmtQ(e.quantidade, un)}` : fmtQ(e.quantidade, un)}</td>
-                    <td className="r mono" style={{ color: Number(e.saldo_resultante) < 0 ? '#b91c1c' : undefined }}>{fmtQ(e.saldo_resultante, un)}</td>
+                    <td className="r mono" style={{ color: (saldoRes(e) ?? 0) < 0 ? '#b91c1c' : undefined }}>{fmtQ(saldoRes(e), un)}</td>
                     <td style={{ fontSize: 12 }}>{regraTxt(e)}{e.tipo_mov ? <span style={{ color: '#94a3b8' }}> · {e.tipo_mov}</span> : null}</td>
                     <td style={{ fontSize: 12, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={e.justificativa || ''}>
                       {e.aprovador_nome ? <>Aprovado por <b>{e.aprovador_nome}</b>{e.justificativa ? ' · ' : ''}</> : null}{e.justificativa || (e.aprovador_nome ? '' : '—')}
                     </td>
-                    <td style={{ fontSize: 12 }}>{e.revisado_em ? fmtDH(e.revisado_em) : '—'}</td>
+                    <td style={{ fontSize: 12 }}>{e.revisado_em ? <>{revisores[e.id] ? <b>{revisores[e.id]}</b> : null}<div style={{ color: '#94a3b8' }}>{fmtDH(e.revisado_em)}</div></> : '—'}</td>
                     <td className="c"><span className="badge-pill" style={{ background: s.bg, color: s.c }}>{s.t}</span></td>
                   </tr>
                 )
@@ -203,12 +223,13 @@ function ExcecaoModal({ e, ins, loja, podeRevisar, onClose, onSaved }: {
   const linhas: [string, string][] = [
     ['Unidade', loja],
     ['Insumo', ins?.nome || '—'],
-    ['Data e horário', fmtDH(e.data_movimento || e.criado_em)],
+    ['Data e horário do lançamento', fmtDH(e.criado_em)],
+    ['Data do movimento', fmtD(e.data_movimento)],
     ['Tipo de saída', e.tipo_mov || '—'],
     ['Responsável pelo lançamento', e.responsavel_nome || '—'],
     ['Saldo anterior', fmtQ(e.saldo_disponivel, un)],
     ['Quantidade movimentada', e.operacao === 'update' && e.quantidade_anterior != null ? `${fmtQ(e.quantidade_anterior, un)} → ${fmtQ(e.quantidade, un)} (edição)` : fmtQ(e.quantidade, un)],
-    ['Saldo resultante', fmtQ(e.saldo_resultante, un)],
+    ['Saldo resultante', fmtQ(saldoRes(e), un)],
     ['Motivo da exceção', regraTxt(e)],
     ['Referência (mediana)', e.mediana_ref != null ? `${fmtQ(e.mediana_ref, un)} — ${e.fonte_mediana === 'rede' ? 'rede' : e.fonte_mediana === 'loja' ? 'loja' : 'sem histórico'}${e.amostras ? `, ${e.amostras} lançamentos` : ''}` : 'Sem histórico suficiente'],
     ['Justificativa', e.justificativa || '—'],
