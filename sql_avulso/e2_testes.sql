@@ -21,7 +21,7 @@ create or replace function pg_temp.sem_conferencia(p_t uuid) returns void langua
   update public.estoque_validacao_config set ativo = false where tenant_id = p_t;
 $f$;
 
-do $
+do $$
 declare
   T      constant uuid := '00000000-0000-0000-0000-000000000001';
   MARCA  constant text := 'TESTE_E2';
