@@ -10,7 +10,7 @@ with fluxos(ordem, fluxo, frequencia, rotina) as (values
   ( 2, 'Entrada manual',                           'diária',     'registrar_entrada_estoque'),
   ( 3, 'Recebimento de NF-e',                      'diária',     'processar_recebimento_nfe'),
   ( 4, 'Edição de saída',                          'semanal',    'editar_saida_estoque'),
-  ( 5, 'Baixa por etiqueta',                       'semanal',    'baixar_etiqueta'),
+  ( 5, 'Baixa por etiqueta',                       'semanal',    '(hoje NÃO movimenta estoque — só muda a etiqueta)'),
   ( 6, 'Requisição do CD (atender)',               'semanal',    'atender_requisicao'),
   ( 7, 'Transferência entre lojas',                'semanal',    'transferir_estoque'),
   ( 8, 'Encerramento de inventário',               'mensal',     'encerrar_inventario'),
@@ -32,6 +32,8 @@ select f.ordem, f.fluxo, f.frequencia, f.rotina,
        o.ultima_vez,
        case
          when f.ordem = 12 then '⏳ aguarda E2'
+         when f.ordem = 5  then 'ℹ️ não movimenta estoque (decidir: descarte vira perda?)'
+         when f.ordem in (6, 7) and coalesce(o.gravacoes, 0) = 0 then '🚫 bloqueado hoje (entrada tipo transferência recusada) — corrigir c/ teste de 11 pontos'
          when f.ordem = 13 then case when exists (select 1 from obs where canal = 'cron') then '⚠️ cron gravou saldo — investigar' else '✅ nenhuma gravação (esperado)' end
          when o.gravacoes > 0 then '✅ comprovado'
          else '❌ ainda não apareceu'
