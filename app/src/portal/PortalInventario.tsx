@@ -104,7 +104,9 @@ export function PortalInventario() {
   // campo no padrão BR: vírgula = decimal, ponto = milhar ("1.550" = 1550 · "1,55" = 1,55)
   const num = (v: string) => parseQ(v) ?? 0
   const filtradas = useMemo(() => linhas.filter((l) => { if (fCat && l.categoria !== fCat) return false; const b = fBusca.toLowerCase().trim(); if (b && !l.nome.toLowerCase().includes(b) && !l.codigo.includes(b)) return false; if (fMostrar === 'sim' && !lancado(l)) return false; if (fMostrar === 'nao' && lancado(l)) return false; return true }), [linhas, fCat, fBusca, fMostrar])
-  const total = linhas.length, nLanc = linhas.filter(lancado).length, pct = total ? Math.round((nLanc / total) * 100) : 0
+  // regra ligada: só conta como lançado o número VÁLIDO; inválido/ambíguo não salva (avisado no rodapé)
+  const nInval = estrito ? linhas.filter((l) => lancado(l) && parseQ(l.qtd) == null).length : 0
+  const total = linhas.length, nLanc = linhas.filter(lancado).length - nInval, pct = total ? Math.round((nLanc / total) * 100) : 0
 
   const salvarMut = useMutation({
     mutationFn: async () => {
@@ -229,7 +231,8 @@ export function PortalInventario() {
                 <button className="p-btn" onClick={() => setInv(null)}>Fechar</button>
                 <button className="p-btn" disabled={reabrirMut.isPending} onClick={() => reabrirMut.mutate()}>{reabrirMut.isPending ? 'Reabrindo…' : '↺ Reabrir pra editar'}</button>
               </> : <>
-                {stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
+                {nInval > 0 ? <span style={{ fontSize: 12, fontWeight: 600, color: '#e11d48' }}>{nInval} contagem(ns) inválida(s) — não salva(s)</span>
+                  : stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
                 <button className="p-btn" onClick={fechar}>Fechar</button>
                 <button className="p-btn" disabled={salvarMut.isPending || total === 0} onClick={() => salvarMut.mutate()}>{salvarMut.isPending ? 'Salvando…' : 'Salvar'}</button>
                 <button className="p-btn p-btn-pri" disabled={concluirMut.isPending || total === 0} onClick={() => concluirMut.mutate()}>{concluirMut.isPending ? 'Concluindo…' : '✓ Concluir contagem'}</button>

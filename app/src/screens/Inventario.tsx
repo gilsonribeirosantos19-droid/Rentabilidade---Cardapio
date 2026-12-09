@@ -206,6 +206,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     return true
   })
   const nContados = rows.filter((r) => r.contado).length
+  const nInval = rows.filter((r) => !r.contado && String(counts[r.it.id] || '').trim()).length   // texto que não virou número
 
   // + Adicionar item (inventário ATIVO): entra com o saldo/custo da loja agora, igual aos itens criados no início
   const [addOpen, setAddOpen] = useState(false)
@@ -289,7 +290,9 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
           <div style={{ fontWeight: 700, fontSize: 14 }}>{inv ? `${grupoMap[inv.grupo_id || ''] || 'Inventário'} · ${lojaMap[inv.loja_id || ''] || '—'}` : 'Inventário'}</div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 3 }}>{inv ? `${TIPO_LABEL[inv.tipo || ''] || inv.tipo} · ${fmtD(inv.data_inicial)} a ${fmtD(inv.data_final)} · ${inv.status === 'ativo' ? 'Ativo' : 'Encerrado'}` : ''}</div>
         </div>
-        {isAtivo && canEdit && stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>}
+        {isAtivo && canEdit && (estrito && nInval > 0
+          ? <span style={{ fontSize: 12, fontWeight: 600, color: '#e11d48' }}>{nInval} contagem(ns) inválida(s) — não salva(s)</span>
+          : stSalvo && <span style={{ fontSize: 12, fontWeight: 600, color: stSalvo.cor }}>{stSalvo.txt}</span>)}
         <button className="btn-sec" onClick={() => { void auto.flush(); onBack() }}>← Voltar</button>
         {isAtivo && canEdit && <button className="btn-sec" onClick={() => { setAddNome(''); setAddOpen(true) }}>+ Adicionar item</button>}
         {isAtivo && canEdit && <button className="btn-sec btn-del" disabled={cancelarMut.isPending} onClick={() => cancelarMut.mutate()}>{cancelarMut.isPending ? 'Cancelando…' : '✕ Cancelar inventário'}</button>}
