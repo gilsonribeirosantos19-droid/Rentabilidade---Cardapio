@@ -11,6 +11,9 @@
 begin;
 
 drop trigger if exists trg_estoque_razao_observa on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_ins on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_upd on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_del on public.saldo_estoque;
 drop function if exists public.trg_estoque_razao_observa();
 
 drop function if exists public.estoque_movimentar(uuid, uuid, uuid, numeric, text, numeric, numeric, text, text, text, timestamptz, text, boolean);

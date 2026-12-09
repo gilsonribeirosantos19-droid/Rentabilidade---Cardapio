@@ -369,6 +369,27 @@ begin
   insert into pg_temp.resultado values ('E17 reconciliação', v_ok, v_msg);
 
   -------------------------------------------------------------------------------------------
+  -- E18 · lote (como um inventário): todos os itens da loja num comando só → 1 linha por item
+  --        no razão + tempo medido (desempenho)
+  -------------------------------------------------------------------------------------------
+  v_ok := false; v_msg := '';
+  declare v_t0 timestamptz; v_ms numeric; v_itens int;
+  begin
+    select count(*) into v_itens from public.saldo_estoque where tenant_id = T and loja_id = v_loja;
+    select count(*) into v_n from public.estoque_razao where tenant_id = T;
+    v_t0 := clock_timestamp();
+    update public.saldo_estoque set quantidade = coalesce(quantidade, 0) + 1
+     where tenant_id = T and loja_id = v_loja;
+    v_ms := round(extract(epoch from clock_timestamp() - v_t0) * 1000, 1);
+    select count(*) into v_n2 from public.estoque_razao where tenant_id = T;
+    v_ok := v_n2 - v_n = v_itens;
+    v_msg := format('%s itens alterados → %s linhas no razão · %s ms no total', v_itens, v_n2 - v_n, v_ms);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  insert into pg_temp.resultado values ('E18 lote (inventário) + desempenho', v_ok, v_msg);
+
+  -------------------------------------------------------------------------------------------
   -- Z · nada sobrou dos testes
   -------------------------------------------------------------------------------------------
   select count(*) into v_n from public.estoque_razao

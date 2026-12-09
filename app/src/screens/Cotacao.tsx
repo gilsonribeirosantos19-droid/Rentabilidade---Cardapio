@@ -27,7 +27,7 @@ type ItemPed = { pedido_id: string; insumo_id: string; quantidade?: number; unid
 
 const STATUS_LBL: Record<string, string> = { aberta: 'Aberta', respondida: 'Respondida', fechada: 'Fechada', cancelada: 'Cancelada' }
 const fmtData = (s?: string | null) => s ? new Date(s + (s.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('pt-BR') : '—'
-const parseNum = (s: string) => { const n = Number((s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? null : n }
+const parseNum = (s: string) => { if (!(s || '').trim()) return null; const n = Number((s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? null : n }
 const fornNome = (f?: Forn) => f ? (f.nome_fantasia || f.nome || f.razao_social || '—') : '—'
 
 export function Cotacao() {
@@ -283,7 +283,9 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
 
   const comp = useMemo(() => {
     // estrito só p/ texto digitado (ambíguo/inválido = sem preço); vazio segue o comportamento de sempre (parseNum)
-    const val = (itemId: string, fornId: string) => { const s = px[itemId + '|' + fornId] ?? ''; return NUM_ESTRITO && s.trim() ? parseQtdEstrito(s) : parseNum(s) }
+    // Sem preço (vazio) ou R$ 0 = "Não cotado" (decisão do dono 09/12): fica FORA da comparação daquele item —
+    // antes o vazio virava R$ 0 e "ganhava" como o mais barato.
+    const val = (itemId: string, fornId: string) => { const s = px[itemId + '|' + fornId] ?? ''; const v = NUM_ESTRITO && s.trim() ? parseQtdEstrito(s) : parseNum(s); return v != null && v > 0 ? v : null }
     const totals: Record<string, number> = {}; const complete: Record<string, boolean> = {}
     cotForns.forEach((cf) => { totals[cf.fornecedor_id] = 0; complete[cf.fornecedor_id] = true })
     let bestTotal = 0; const winner: Record<string, string | null> = {}; let semForn = 0
@@ -388,7 +390,7 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
                         return (
                           <td key={cf.id} className={'pc' + (win ? ' win' : '')}>
                             <div className="pin"><span>R$</span>
-                              <input className="mono" inputMode="decimal" value={px[k] ?? ''} placeholder="0,00" disabled={fechada || !canEdit}
+                              <input className="mono" inputMode="decimal" value={px[k] ?? ''} placeholder="Não cotado" title={comp.val(it.id, cf.fornecedor_id) == null ? 'Não cotado — fica fora da comparação deste item' : undefined} disabled={fechada || !canEdit}
                                 onChange={(e) => setPx((m) => ({ ...m, [k]: e.target.value }))}
                                 onBlur={(e) => salvarPreco(it.id, cf.fornecedor_id, e.target.value)} />
                             </div>

@@ -135,3 +135,26 @@ describe('2ª entrega: números estritos além da quantidade', () => {
     expect(fmtNumSemMilhar(null)).toBe('')
   })
 })
+
+describe('regra única em todos os módulos (aprovada 09/12): DRE/orçamento usa a mesma leitura', () => {
+  it('"12.50" = 12,5 (antes a DRE apagava os pontos e gravava 1250)', () => {
+    expect(lerNumEstrito('12.50', 'Orçamento')).toEqual({ valor: 12.5, problema: null })
+  })
+  it('"1.00" = 1 em qualquer módulo', () => {
+    expect(lerNumEstrito('1.00', 'Orçamento').valor).toBe(1)
+    expect(analisarQtd('1.00')).toEqual({ status: 'ok', valor: 1 })
+  })
+  it('formato que a própria DRE exibe ("35.301,00") volta igual', () => {
+    expect(lerNumEstrito('35.301,00', 'Orçamento').valor).toBe(35301)
+    expect(lerNumEstrito('1.234.567,89', 'Orçamento').valor).toBe(1234567.89)
+  })
+  it('ambíguo continua bloqueado ("1.000" não grava, explica)', () => {
+    const r = lerNumEstrito('1.000', 'Orçamento')
+    expect(r.valor).toBeNull()
+    expect(r.problema).toMatch(/^Orçamento ambíguo/)
+  })
+  it('vazio é vazio (nem 0, nem erro) — a tela decide se é obrigatório', () => {
+    expect(lerNumEstrito('', 'Rendimento (%)')).toEqual({ valor: null, problema: null })
+    expect(lerNumEstrito('0', 'Rendimento (%)')).toEqual({ valor: 0, problema: null })
+  })
+})

@@ -48,7 +48,7 @@ export function ItemPorcionamento() {
   const derivsOf = (itemId: string) => derivados.filter((d) => d.item_porcionamento_id === itemId)
 
   const novo = () => { setProbs({}); setForm({ insumoId: '', setorId: '', perda: '0', ativo: true, derivados: [{ insumoId: '', rend: '' }] }) }
-  const editar = (it: Item) => { setProbs({}); setForm({ id: it.id, insumoId: it.insumo_id, setorId: it.setor_id ?? '', perda: String(it.perda_pct ?? 0), ativo: it.ativo !== false, derivados: derivsOf(it.id).map((d) => ({ insumoId: d.insumo_id, rend: String(d.rendimento_pct ?? 0) })) }) }
+  const editar = (it: Item) => { setProbs({}); setForm({ id: it.id, insumoId: it.insumo_id, setorId: it.setor_id ?? '', perda: it.perda_pct == null ? '' : String(it.perda_pct), ativo: it.ativo !== false, derivados: derivsOf(it.id).map((d) => ({ insumoId: d.insumo_id, rend: d.rendimento_pct == null ? '' : String(d.rendimento_pct) })) }) }   // sem valor gravado = campo VAZIO (não "0")
 
   const setD = (i: number, patch: Partial<FormD>) => setForm((f) => f ? { ...f, derivados: f.derivados.map((d, j) => j === i ? { ...d, ...patch } : d) } : f)
   const addD = () => setForm((f) => f ? { ...f, derivados: [...f.derivados, { insumoId: '', rend: '' }] } : f)
@@ -61,6 +61,10 @@ export function ItemPorcionamento() {
       if (ders.length === 0) throw new Error('Adicione pelo menos um item derivado.')
       const ruim = Object.values(probs).find(Boolean)
       if (ruim) throw new Error(ruim)
+      // Percentual em branco ≠ zero (decisão do dono 09/12): vazio é obrigatório; 0 só se for digitado.
+      if (fm.perda.trim() === '') throw new Error('Informe a perda esperada (%). Se não há perda, digite 0.')
+      const semRend = ders.find((d) => d.rend.trim() === '')
+      if (semRend) throw new Error(`Informe o rendimento (%) de ${insMap[semRend.insumoId]?.nome || 'todos os derivados'}.`)
       const body = { insumo_id: fm.insumoId, setor_id: fm.setorId || null, perda_pct: parseFloat(fm.perda.replace(',', '.')) || 0, ativo: fm.ativo }
       let itemId = fm.id
       if (itemId) { const { error } = await supabase.from('itens_porcionamento').update(body).eq('id', itemId); if (error) throw error }

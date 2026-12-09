@@ -92,6 +92,8 @@ create trigger trg_estoque_operacoes_imutavel
   for each row execute function public.trg_razao_somente_anexar();
 
 -- ── C) Gatilho de OBSERVAÇÃO no saldo_estoque (não bloqueia; à prova de falha) ──────────────
+-- Roda UMA VEZ POR COMANDO (não por linha): um fechamento de inventário com 800 itens gera 800
+-- registros no razão com UM único insert e UMA única proteção de falha — sem custo por linha.
 create or replace function public.trg_estoque_razao_observa()
 returns trigger
 language plpgsql security definer set search_path = public as $$
@@ -105,29 +107,9 @@ declare
   v_app    text;
   v_uid    uuid;
   v_nome   text;
-  v_tenant uuid; v_loja uuid; v_insumo uuid;
-  v_qa numeric; v_qd numeric; v_ca numeric; v_cd numeric;
+  v_dmov   timestamptz;
 begin
   begin
-    if TG_OP = 'DELETE' then
-      v_tenant := OLD.tenant_id; v_loja := OLD.loja_id; v_insumo := OLD.insumo_id;
-      v_qa := OLD.quantidade; v_ca := OLD.custo_medio; v_qd := 0; v_cd := null;
-    elsif TG_OP = 'INSERT' then
-      v_tenant := NEW.tenant_id; v_loja := NEW.loja_id; v_insumo := NEW.insumo_id;
-      v_qa := 0; v_ca := null; v_qd := NEW.quantidade; v_cd := NEW.custo_medio;
-      -- linha "vazia" criada só para travar (motor/upsert) não é movimento
-      if coalesce(NEW.quantidade, 0) = 0 and coalesce(NEW.custo_medio, 0) = 0 then return null; end if;
-    else
-      v_tenant := NEW.tenant_id; v_loja := NEW.loja_id; v_insumo := NEW.insumo_id;
-      v_qa := OLD.quantidade; v_ca := OLD.custo_medio; v_qd := NEW.quantidade; v_cd := NEW.custo_medio;
-      -- update que não muda quantidade nem custo (ex.: só atualizado_em) não é movimento
-      if OLD.quantidade is not distinct from NEW.quantidade
-         and OLD.custo_medio is not distinct from NEW.custo_medio
-         and OLD.tenant_id = NEW.tenant_id and OLD.loja_id = NEW.loja_id and OLD.insumo_id = NEW.insumo_id then
-        return null;
-      end if;
-    end if;
-
     v_motor := nullif(current_setting('aiko.motor', true), '')::jsonb;
 
     -- quem gravou: pilha de funções do banco (de dentro pra fora), sem o próprio gatilho/bloco anônimo
@@ -157,20 +139,47 @@ begin
     if v_uid is not null then
       select coalesce(nome, email) into v_nome from public.usuarios where id = v_uid;
     end if;
+    v_dmov := coalesce((v_motor->>'data_movimento')::timestamptz, now());
 
-    insert into public.estoque_razao (
-      tenant_id, loja_id, insumo_id, operacao_sql,
-      qtd_antes, qtd_depois, delta_qtd, custo_antes, custo_depois,
-      via_motor, canal, rotina, cadeia,
-      origem_tipo, origem_id, documento, motivo, operacao_id,
-      usuario_id, usuario_nome, data_movimento)
-    values (
-      v_tenant, v_loja, v_insumo, TG_OP,
-      v_qa, v_qd, coalesce(v_qd, 0) - coalesce(v_qa, 0), v_ca, v_cd,
-      v_motor is not null, v_canal, v_rotina, array_to_string(v_chain, ' < '),
-      v_motor->>'origem_tipo', v_motor->>'origem_id', v_motor->>'documento', v_motor->>'motivo',
-      nullif(v_motor->>'operacao_id', '')::uuid,
-      v_uid, v_nome, coalesce((v_motor->>'data_movimento')::timestamptz, now()));
+    if TG_OP = 'INSERT' then
+      insert into public.estoque_razao (
+        tenant_id, loja_id, insumo_id, operacao_sql, qtd_antes, qtd_depois, delta_qtd, custo_antes, custo_depois,
+        via_motor, canal, rotina, cadeia, origem_tipo, origem_id, documento, motivo, operacao_id,
+        usuario_id, usuario_nome, data_movimento)
+      select n.tenant_id, n.loja_id, n.insumo_id, 'INSERT', 0, n.quantidade, coalesce(n.quantidade, 0), null, n.custo_medio,
+             v_motor is not null, v_canal, v_rotina, array_to_string(v_chain, ' < '),
+             v_motor->>'origem_tipo', v_motor->>'origem_id', v_motor->>'documento', v_motor->>'motivo',
+             nullif(v_motor->>'operacao_id', '')::uuid, v_uid, v_nome, v_dmov
+        from novo n
+       -- linha "vazia" criada só para travar (motor/upsert) não é movimento
+       where not (coalesce(n.quantidade, 0) = 0 and coalesce(n.custo_medio, 0) = 0);
+
+    elsif TG_OP = 'UPDATE' then
+      insert into public.estoque_razao (
+        tenant_id, loja_id, insumo_id, operacao_sql, qtd_antes, qtd_depois, delta_qtd, custo_antes, custo_depois,
+        via_motor, canal, rotina, cadeia, origem_tipo, origem_id, documento, motivo, operacao_id,
+        usuario_id, usuario_nome, data_movimento)
+      select n.tenant_id, n.loja_id, n.insumo_id, 'UPDATE', o.quantidade, n.quantidade,
+             coalesce(n.quantidade, 0) - coalesce(o.quantidade, 0), o.custo_medio, n.custo_medio,
+             v_motor is not null, v_canal, v_rotina, array_to_string(v_chain, ' < '),
+             v_motor->>'origem_tipo', v_motor->>'origem_id', v_motor->>'documento', v_motor->>'motivo',
+             nullif(v_motor->>'operacao_id', '')::uuid, v_uid, v_nome, v_dmov
+        from novo n
+        join velho o on o.tenant_id = n.tenant_id and o.loja_id = n.loja_id and o.insumo_id = n.insumo_id
+       -- update que não muda quantidade nem custo (ex.: só atualizado_em) não é movimento
+       where o.quantidade is distinct from n.quantidade or o.custo_medio is distinct from n.custo_medio;
+
+    else  -- DELETE
+      insert into public.estoque_razao (
+        tenant_id, loja_id, insumo_id, operacao_sql, qtd_antes, qtd_depois, delta_qtd, custo_antes, custo_depois,
+        via_motor, canal, rotina, cadeia, origem_tipo, origem_id, documento, motivo, operacao_id,
+        usuario_id, usuario_nome, data_movimento)
+      select o.tenant_id, o.loja_id, o.insumo_id, 'DELETE', o.quantidade, 0, -coalesce(o.quantidade, 0), o.custo_medio, null,
+             v_motor is not null, v_canal, v_rotina, array_to_string(v_chain, ' < '),
+             v_motor->>'origem_tipo', v_motor->>'origem_id', v_motor->>'documento', v_motor->>'motivo',
+             nullif(v_motor->>'operacao_id', '')::uuid, v_uid, v_nome, v_dmov
+        from velho o;
+    end if;
   exception when others then
     -- OBSERVAÇÃO nunca derruba operação de estoque: só avisa
     raise warning 'estoque_razao (observação) não registrou: %', sqlerrm;
@@ -179,10 +188,20 @@ begin
 end $$;
 revoke all on function public.trg_estoque_razao_observa() from public, anon, authenticated;
 
-drop trigger if exists trg_estoque_razao_observa on public.saldo_estoque;
-create trigger trg_estoque_razao_observa
-  after insert or update or delete on public.saldo_estoque
-  for each row execute function public.trg_estoque_razao_observa();
+-- (o PostgreSQL exige 1 gatilho por tipo de operação quando o gatilho lê o "lote" de linhas)
+drop trigger if exists trg_estoque_razao_observa     on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_ins     on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_upd     on public.saldo_estoque;
+drop trigger if exists trg_estoque_razao_obs_del     on public.saldo_estoque;
+create trigger trg_estoque_razao_obs_ins after insert on public.saldo_estoque
+  referencing new table as novo
+  for each statement execute function public.trg_estoque_razao_observa();
+create trigger trg_estoque_razao_obs_upd after update on public.saldo_estoque
+  referencing old table as velho new table as novo
+  for each statement execute function public.trg_estoque_razao_observa();
+create trigger trg_estoque_razao_obs_del after delete on public.saldo_estoque
+  referencing old table as velho
+  for each statement execute function public.trg_estoque_razao_observa();
 
 -- ── D) MOTOR central (interno — na E1 ninguém chama ainda) ──────────────────────────────────
 create or replace function public.estoque_movimentar(
