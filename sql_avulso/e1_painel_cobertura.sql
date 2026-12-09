@@ -32,7 +32,7 @@ select f.ordem, f.fluxo, f.frequencia, f.rotina,
        o.ultima_vez,
        case
          when f.ordem = 12 then '⏳ aguarda E2'
-         when f.ordem = 5  then 'ℹ️ não movimenta estoque (decidir: descarte vira perda?)'
+         when f.ordem = 5  then 'ℹ️ fora do escopo — etiqueta é só validade, não mexe em estoque (decisão do dono 09/12)'
          when f.ordem in (6, 7) and coalesce(o.gravacoes, 0) = 0 then '🚫 bloqueado hoje (entrada tipo transferência recusada) — corrigir c/ teste de 11 pontos'
          when f.ordem = 13 then case when exists (select 1 from obs where canal = 'cron') then '⚠️ cron gravou saldo — investigar' else '✅ nenhuma gravação (esperado)' end
          when o.gravacoes > 0 then '✅ comprovado'
