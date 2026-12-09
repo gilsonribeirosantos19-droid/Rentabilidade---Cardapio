@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, SUPA_URL, SUPA_KEY } from './supabase'
 
@@ -14,8 +15,8 @@ export type CfgValidacao = { ativo: boolean; fator_aprovacao: number }
 // lojaId: a regra pode estar ligada só em algumas lojas (lojas_ativas; vazio = todas).
 // Sem loja definida (ex.: "Todas as lojas") conta como ligada — quem decide no fim é o banco.
 export function useValidacaoEstoque(tenantId?: string | null, lojaId?: string | null): { cfg: CfgValidacao; pronto: boolean } {
-  const { data, isFetched } = useQuery({
-    queryKey: ['est-validacao-cfg', tenantId], enabled: !!tenantId, staleTime: 60_000,
+  const { data, isFetched, refetch } = useQuery({
+    queryKey: ['est-validacao-cfg', tenantId], enabled: !!tenantId, staleTime: 60_000, refetchOnWindowFocus: true,
     queryFn: async (): Promise<{ ativo: boolean; fator_aprovacao: number; lojas: string[] }> => {
       // select('*'): funciona antes e depois da v2 (coluna lojas_ativas)
       const { data, error } = await supabase.from('estoque_validacao_config').select('*').eq('tenant_id', tenantId!).maybeSingle()
@@ -24,6 +25,13 @@ export function useValidacaoEstoque(tenantId?: string | null, lojaId?: string | 
       return { ativo: !!d.ativo, fator_aprovacao: Number(d.fator_aprovacao) || 10, lojas: d.lojas_ativas ?? [] }
     },
   })
+  // O banco recusou por validação (AIKO_VALIDACAO) → a configuração pode ter mudado com a tela aberta:
+  // relê na hora, para a próxima tentativa já abrir a conferência (justificativa/aprovação).
+  useEffect(() => {
+    const f = () => { if (tenantId) void refetch() }
+    window.addEventListener(EVT_VALIDACAO, f)
+    return () => window.removeEventListener(EVT_VALIDACAO, f)
+  }, [tenantId, refetch])
   const ativo = !!data?.ativo && (!data.lojas.length || !lojaId || data.lojas.includes(lojaId))
   return { cfg: { ativo, fator_aprovacao: data?.fator_aprovacao ?? 10 }, pronto: !tenantId || isFetched }
 }
@@ -101,10 +109,12 @@ export async function aprovarComLogin(email: string, senha: string, itens: ItemC
 }
 
 // Erros do banco vêm como "AIKO_VALIDACAO:REGRA|mensagem" → mostra só a mensagem.
+const EVT_VALIDACAO = 'aiko-validacao-recusou'
 export function traduzirErroValidacao(msg?: string | null): string {
   const m = String(msg ?? '')
   const i = m.indexOf('AIKO_VALIDACAO:')
   if (i < 0) return m
+  try { window.dispatchEvent(new Event(EVT_VALIDACAO)) } catch { /* fora do navegador (testes) */ }
   const p = m.indexOf('|', i)
   return p >= 0 ? m.slice(p + 1).trim() : m.slice(i + 15).trim()
 }

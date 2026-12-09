@@ -10,8 +10,7 @@ import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
-import { useValidacaoEstoque } from '../lib/validacaoEstoque'
-import { leitorQtd, msgAmbiguo, analisarQtd } from '../lib/qtd'
+import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string; categoria?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
@@ -145,9 +144,9 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   const { data: itens = [], isLoading } = useQuery({ queryKey: ['inv-itens', invId], queryFn: async () => { const { data } = await supabase.from('inventario_itens').select('*').eq('inventario_id', invId).order('insumo_id'); return (data ?? []) as InvItem[] } })
 
   const isAtivo = inv?.status === 'ativo'
-  // Validação emergencial (Fase 1): ligada no tenant → "4.800" (ambíguo) não é aceito na contagem.
-  const { cfg: valid } = useValidacaoEstoque(tenantId, inv?.loja_id)
-  const estrito = valid.ativo
+  // Contagem: leitura estrita ("4.800" ambíguo não é aceito) vale em TODAS as lojas — correção de erro
+  // do sistema (decisão 09/12). Em branco = não contado (nunca vira 0).
+  const estrito = QTD_ESTRITA
   const leitor = useRef(leitorQtd(estrito)); leitor.current = leitorQtd(estrito)
   const parseQ = (v?: string | null) => leitor.current.parse(v)
   const fmtQ = (n?: number | null) => leitor.current.fmt(n)
@@ -256,7 +255,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       if (!confirm(msg)) throw new Error('__cancel__')
       // salva só as contagens editadas. Upsert manda a linha COM tenant_id/inventario_id/insumo_id:
       // o RLS checa o upsert como INSERT — só {id, qtd_contada} dava "violates row-level security policy".
-      const updates = itens.filter((it) => counts[it.id] != null && counts[it.id] !== orig[it.id]).map((it) => ({ id: it.id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id, insumo_id: it.insumo_id, qtd_contada: parseQ(counts[it.id]) ?? 0 }))
+      const updates = itens.filter((it) => counts[it.id] != null && counts[it.id] !== orig[it.id]).map((it) => ({ id: it.id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id, insumo_id: it.insumo_id, qtd_contada: parseQ(counts[it.id]) ?? null }))   // apagado = não contado (antes virava 0)
       if (updates.length) { const { error } = await supabase.from('inventario_itens').upsert(updates, { onConflict: 'id' }); if (error) throw error }
       const { error } = await supabase.rpc('encerrar_inventario', { p_inventario_id: invId })
       if (error) throw error

@@ -2,7 +2,7 @@
 // O caso que motivou: "4.800" digitado querendo 4,8 kg virou 4.800 kg de Cream Cheese no Djalma.
 
 import { describe, it, expect } from 'vitest'
-import { analisarQtd, fmtQtdUn, msgAmbiguo, leitorQtd } from './qtd'
+import { analisarQtd, fmtQtdUn, msgAmbiguo, leitorQtd, QTD_ESTRITA, parseQtdEstrito, fmtQtdSemMilhar, msgQtdProblema } from './qtd'
 
 describe('analisarQtd — formato ambíguo nunca é interpretado em silêncio', () => {
   it('um ponto + 3 dígitos, sem vírgula = AMBÍGUO (os dois sentidos possíveis)', () => {
@@ -68,5 +68,31 @@ describe('milhar mal formado', () => {
     expect(analisarQtd('1.550,5')).toEqual({ status: 'ok', valor: 1550.5 })
     expect(analisarQtd('12.300.000,25')).toEqual({ status: 'ok', valor: 12300000.25 })
     expect(analisarQtd('4,8')).toEqual({ status: 'ok', valor: 4.8 })
+  })
+})
+
+// 09/12: leitura estrita das QUANTIDADES vale para TODOS os clientes/lojas (independe da regra do piloto).
+describe('separação: número estrito para todos', () => {
+  it('QTD_ESTRITA está ligada (não depende da validação do tenant)', () => {
+    expect(QTD_ESTRITA).toBe(true)
+  })
+  it('campo vazio nunca vira zero', () => {
+    expect(parseQtdEstrito('')).toBeNull()
+    expect(parseQtdEstrito('   ')).toBeNull()
+    expect(parseQtdEstrito(null)).toBeNull()
+    expect(msgQtdProblema('')).toBeNull()
+  })
+  it('ambíguo e inválido bloqueiam com mensagem; válido passa', () => {
+    expect(parseQtdEstrito('4.800')).toBeNull()
+    expect(msgQtdProblema('4.800', 'kg')).toMatch(/ambígua/)
+    expect(msgQtdProblema('1.55,5', 'kg')).toMatch(/não é um número válido/)
+    expect(msgQtdProblema('4,8', 'kg')).toBeNull()
+    expect(parseQtdEstrito('0,5')).toBe(0.5)
+    expect(parseQtdEstrito('1.550,5')).toBe(1550.5)
+  })
+  it('ao editar, o número aparece sem milhar (nunca reabre como "4.800")', () => {
+    expect(fmtQtdSemMilhar(4800)).toBe('4800')
+    expect(parseQtdEstrito(fmtQtdSemMilhar(4800))).toBe(4800)
+    expect(parseQtdEstrito(fmtQtdSemMilhar(1550.5))).toBe(1550.5)
   })
 })

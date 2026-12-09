@@ -8,8 +8,11 @@ import { parseQtdBR, fmtQtdBR } from './format'
 // "0.500") é AMBÍGUO: a tela não escolhe sozinha — pede para digitar sem ponto (4800) ou com
 // vírgula (4,8). Todo o resto segue o padrão brasileiro de parseQtdBR.
 //
-// Só é usada quando a validação de estoque está ATIVA no tenant; desligada, as telas continuam
-// com o comportamento antigo.
+// 09/12/2026 (decisão do dono): a leitura ESTRITA das QUANTIDADES de estoque vale para TODOS os
+// clientes e lojas — é correção de erro do sistema, não regra operacional. As regras operacionais
+// (justificativa, aprovação ≥ 10×, modo silencioso, exceções) continuam presas à configuração por
+// loja (useValidacaoEstoque). Preços/custos/fichas/porcionamento/conversões: 2ª entrega.
+export const QTD_ESTRITA = true
 
 export type LeituraQtd =
   | { status: 'vazio'; valor: null }
