@@ -223,10 +223,10 @@ end $$;
 -- falhava, caía num "plano B" no navegador que GRAVAVA O SALDO DIRETO. Devolvendo 0, ela só mostra
 -- "0 itens recalculados" e não grava nada. A tela nova não usa mais esta rotina.
 create or replace function public.recalc_custo_medio(p_loja uuid, p_insumos uuid[] default null)
-returns integer language plpgsql as $
+returns integer language plpgsql as $$
 begin
   return 0;   -- contenção 09/12/2026: use Simular → Aplicar (Ajustes › Recalcular)
-end $;
+end $$;
 
 -- ── H) Noturno: SÓ SIMULA (registra divergências, não altera custo) ──────────────────────
 create or replace function public.recalc_custo_medio_noturno(p_tenant uuid default null)
