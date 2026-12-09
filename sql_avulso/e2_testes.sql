@@ -15,7 +15,13 @@ begin
   perform set_config('role', 'authenticated', true);
 end $$;
 
-do $$
+-- desliga a conferência de saídas SÓ dentro do teste (desfeito pelo ROLLBACK_TESTE) — o tenant de testes
+-- tem a conferência ligada; aqui queremos medir o cálculo, não a conferência (ela é testada no T13)
+create or replace function pg_temp.sem_conferencia(p_t uuid) returns void language sql as $f$
+  update public.estoque_validacao_config set ativo = false where tenant_id = p_t;
+$f$;
+
+do $
 declare
   T      constant uuid := '00000000-0000-0000-0000-000000000001';
   MARCA  constant text := 'TESTE_E2';
@@ -48,6 +54,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     select quantidade, custo_medio into v_qA, v_cmA from public.saldo_estoque where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     perform pg_temp.como(v_adm);
     v_r := public.registrar_saida_estoque(jsonb_build_object('tenant_id', T, 'loja_id', v_loja, 'insumo_id', v_ins,
@@ -85,6 +92,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     update public.saldo_estoque set quantidade = 5 where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     perform pg_temp.como(v_adm);
     v_r := public.registrar_saida_estoque(jsonb_build_object('tenant_id', T, 'loja_id', v_loja, 'insumo_id', v_ins,
@@ -101,6 +109,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     select quantidade, coalesce(custo_medio, 0) into v_qA, v_cmA from public.saldo_estoque where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     v_esp_cm := round((greatest(0, v_qA) * v_cmA + 0.33333 * 7.777777) / (greatest(0, v_qA) + 0.33333), 6);
     perform pg_temp.como(v_adm);
@@ -125,6 +134,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     update public.saldo_estoque set quantidade = -5, custo_medio = 100 where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     perform pg_temp.como(v_adm);
     v_r := public.registrar_entrada_estoque(jsonb_build_object('tenant_id', T, 'loja_id', v_loja, 'insumo_id', v_ins,
@@ -180,6 +190,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     select quantidade into v_qA from public.saldo_estoque where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     perform pg_temp.como(v_adm);
     v_r := public.registrar_saida_estoque(jsonb_build_object('tenant_id', T, 'loja_id', v_loja, 'insumo_id', v_ins,
@@ -200,6 +211,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     insert into public.motivos_perda (tenant_id, nome, ativo) values (T, MARCA, true) returning id into v_motivo;
     select quantidade, coalesce(custo_medio, 0) into v_qA, v_cmA from public.saldo_estoque where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     perform pg_temp.como(v_adm);
@@ -227,6 +239,7 @@ begin
   -------------------------------------------------------------------------------------------
   v_ok := false; v_msg := '';
   begin
+    perform pg_temp.sem_conferencia(T);
     insert into public.motivos_perda (tenant_id, nome, ativo) values (T, MARCA, true) returning id into v_motivo;
     select quantidade into v_qA from public.saldo_estoque where tenant_id = T and loja_id = v_loja and insumo_id = v_ins;
     begin
@@ -267,10 +280,12 @@ begin
   if v_valid then
     v_ok := false; v_msg := '';
     begin
+      update public.estoque_validacao_config set lojas_ativas = null where tenant_id = T;   -- vale p/ a loja do teste
       perform pg_temp.como(v_adm);
       v_r := public.registrar_saida_estoque(jsonb_build_object('tenant_id', T, 'loja_id', v_loja, 'insumo_id', v_ins,
                'quantidade', 99999999, 'tipo', 'consumo', 'responsavel', MARCA, 'permite_negativo', true));
       v_msg := 'NÃO pediu justificativa: ' || v_r::text;
+      raise exception 'ROLLBACK_TESTE';
     exception when others then v_ok := sqlerrm like 'AIKO_VALIDACAO%'; v_msg := left(sqlerrm, 160);
     end;
     insert into pg_temp.resultado values ('T13 validação de saída continua valendo', v_ok, v_msg);
