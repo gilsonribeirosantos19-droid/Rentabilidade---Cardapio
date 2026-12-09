@@ -407,6 +407,10 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
 function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, onSaved, valid }: any) {
   const conf = useConferenciaEstoque(usuario?.id, { cego: true })
   const estrito = !!(valid as CfgValidacao)?.ativo
+  // Regra ligada: lê no padrão BR estrito ("1.550,5" = 1550,5; "4.800" ambíguo = 0 e barrado).
+  // Desligada: leitura antiga (num), sem mudança de comportamento.
+  const qOf = (v?: string) => (estrito ? (analisarQtd(v).valor ?? 0) : num(v || ''))
+  const digitado = (v?: string) => { if (!estrito) return num(v || '') > 0; const r = analisarQtd(v); return r.status === 'ambiguo' || r.status === 'invalido' || (r.status === 'ok' && r.valor > 0) }
   const [data, setData] = useState(hojeStr())
   const [motivo, setMotivo] = useState('Consumo')
   const [grupoFiltro, setGrupoFiltro] = useState('')
@@ -420,22 +424,22 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
     if (grupoFiltro) l = l.filter((i) => (i.categoria || '') === grupoFiltro)
     const b = busca.toLowerCase().trim()
     if (b) l = l.filter((i) => (i.nome || '').toLowerCase().includes(b))
-    if (soSaldo) l = l.filter((i) => (Number(saldoMap[i.id]?.quantidade) || 0) > 0 || num(saida[i.id]) > 0)
+    if (soSaldo) l = l.filter((i) => (Number(saldoMap[i.id]?.quantidade) || 0) > 0 || digitado(saida[i.id]))
     return l.slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
-  }, [insumos, grupoFiltro, busca, soSaldo, saldoMap, saida])
+  }, [insumos, grupoFiltro, busca, soSaldo, saldoMap, saida, estrito])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const comSaida = useMemo(() => (insumos as Insumo[]).filter((i) => num(saida[i.id]) > 0), [insumos, saida])
-  const valTotal = comSaida.reduce((a, i) => a + num(saida[i.id]) * (Number(saldoMap[i.id]?.custo_medio) || 0), 0)
+  const comSaida = useMemo(() => (insumos as Insumo[]).filter((i) => digitado(saida[i.id])), [insumos, saida, estrito])  // eslint-disable-line react-hooks/exhaustive-deps
+  const valTotal = comSaida.reduce((a, i) => a + qOf(saida[i.id]) * (Number(saldoMap[i.id]?.custo_medio) || 0), 0)
 
   const registrar = useMutation({
     mutationFn: async () => {
-      const itens = comSaida.map((i) => ({ id: i.id, qtd: num(saida[i.id]) })).filter((x) => x.qtd > 0)
+      const itens = comSaida.map((i) => ({ id: i.id, qtd: qOf(saida[i.id]) })).filter((x) => x.qtd > 0)
       if (!itens.length) throw new Error('Digite a saída de ao menos um item.')
       if (estrito) {
         // Número ambíguo ("4.800": 4.800 ou 4,8?) não é gravado — pede para digitar sem ponto.
         const amb = comSaida.filter((i) => analisarQtd(saida[i.id]).status !== 'ok')
         if (amb.length) throw new Error(`${amb.length} item(ns) com quantidade ambígua ou inválida (marcados em laranja). Ex.: digite 4800 ou 4,8 — nunca "4.800".`)
-        const conf_itens: ItemConferencia[] = comSaida.map((i) => ({ chave: i.id, nome: i.nome || 'Insumo', unidade: un(i), quantidade: num(saida[i.id]), loja_id: lojaId, insumo_id: i.id, tipo: 'consumo' }))
+        const conf_itens: ItemConferencia[] = comSaida.map((i) => ({ chave: i.id, nome: i.nome || 'Insumo', unidade: un(i), quantidade: qOf(saida[i.id]), loja_id: lojaId, insumo_id: i.id, tipo: 'consumo' }))
         if (!(await conf.pedir(conf_itens))) throw new Error('__cancel__')
       }
       const criadoEm = data + 'T12:00:00.000Z'
@@ -475,7 +479,7 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
           <tbody>
             {!lista.length ? <tr><td colSpan={8} className="p-empty">Nenhum item no filtro.</td></tr>
               : lista.map((i: Insumo) => (
-                <tr key={i.id} style={num(saida[i.id]) > 0 ? { background: '#fff7ed' } : undefined}>
+                <tr key={i.id} style={digitado(saida[i.id]) ? { background: '#fff7ed' } : undefined}>
                   <td className="col-hide-mob mono" style={{ fontSize: 12, color: '#64748b' }}>{fmtCod(i.codigo_interno)}</td>
                   <td>{i.nome}</td>
                   <td className="col-hide-mob" style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>{i.tipo_item || '—'}</td>
