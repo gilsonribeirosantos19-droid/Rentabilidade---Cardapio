@@ -42,7 +42,7 @@ export function msgAmbiguo(texto: string, un?: string | null): string {
   const r = analisarQtd(texto)
   if (r.status !== 'ambiguo') return ''
   const [milhar, decimal] = r.leituras
-  return `"${texto.trim()}" pode ser ${fmtQtdUn(milhar, un)} ou ${fmtQtdUn(decimal, un)}. Digite ${String(milhar)} (sem ponto) ou ${fmtQtdUn(decimal)} (com vírgula).`
+  return `"${texto.trim()}" pode ser ${fmtQtdUn(milhar, un)} ou ${fmtQtdUn(decimal, un).replace(/.$/, "")}. Digite ${String(milhar)} (sem ponto) ou ${fmtQtdUn(decimal)} (com vírgula).`
 }
 
 // Leitura estrita para campos de texto livre (inventário): ambíguo/inválido = null (não grava, fica vermelho).
