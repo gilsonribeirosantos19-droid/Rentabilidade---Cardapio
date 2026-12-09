@@ -97,7 +97,9 @@ export function Movimentacao() {
       const perdas = await supabase.from('perdas').select('id').eq('tenant_id', tenantId).gte('data_perda', de).lte('data_perda', ate)
       if (perdas.data?.length) {
         const ids = perdas.data.map((p: any) => p.id)
-        const its = await fetchAll<{ insumo_id: string; quantidade?: number }>((f, t) => supabase.from('perdas_itens').select('insumo_id,quantidade').in('perda_id', ids).order('id').range(f, t))
+        // só as perdas ANTIGAS (que não baixaram estoque). As novas (E2) já viraram saída tipo "perda"
+        // e entram em qPerdSaida — contar aqui de novo seria dobrar a perda.
+        const its = await fetchAll<{ insumo_id: string; quantidade?: number }>((f, t) => supabase.from('perdas_itens').select('insumo_id,quantidade').in('perda_id', ids).eq('movimentou_estoque', false).order('id').range(f, t))
         its.forEach((it) => { perdasMap[it.insumo_id] = (perdasMap[it.insumo_id] || 0) + (Number(it.quantidade) || 0) })
       }
       return { invIni, perdasMap }

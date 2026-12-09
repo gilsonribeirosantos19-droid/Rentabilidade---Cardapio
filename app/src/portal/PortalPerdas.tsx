@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useToastErr } from '../lib/toast'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -8,6 +8,8 @@ import { brl, num } from '../lib/format'
 import { hojeStr } from '../lib/date'
 import { NumInput } from '../components/NumInput'
 import { QTD_ESTRITA } from '../lib/qtd'
+import { useValidacaoEstoque, traduzirErroValidacao, type ItemConferencia } from '../lib/validacaoEstoque'
+import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 
 // Portal › Perdas — registra perdas reais (insumo ou produto) + dashboard
 // (histórico recente, resumo do período, donut por motivo). Fiel ao loja.html.
@@ -47,6 +49,10 @@ export function PortalPerdas() {
   const [resumoDe, setResumoDe] = useState(primeiroDiaMes())
   const [resumoAte, setResumoAte] = useState(hojeStr())
   const { toast, setToast, showToast } = useToastErr(3000, 6000)
+  // E2: a perda agora BAIXA o estoque (vira saída tipo "perda") → passa pela mesma conferência das saídas
+  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)
+  const conf = useConferenciaEstoque(usuario?.id, { cego: true })
+  const chaveEnvio = useRef(crypto.randomUUID())   // 1 chave por perda (renova após gravar)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['pperdas-insumos', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('insumos').select('id,nome,ativo,unidade_medida,unidade_compra,preco_compra').eq('tenant_id', tenantId); return (data ?? []) as Insumo[] } })
   const { data: fichas = [] } = useQuery({ queryKey: ['pperdas-fichas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('fichas_tecnicas').select('id,nome, itens_ficha(insumo_id,quantidade_g)').eq('tenant_id', tenantId).order('nome'); return (data ?? []) as Ficha[] } })
@@ -117,11 +123,8 @@ export function PortalPerdas() {
       if (QTD_ESTRITA && probQ) throw new Error(probQ)
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
       if (!motivoId) throw new Error('Selecione o motivo.')
-      const { data: p, error } = await supabase.from('perdas').insert({ tenant_id: tenantId, loja_id: lojaId, motivo_id: motivoId, data_perda: data || hojeStr(), observacao: obs.trim() || null, solicitante_id: usuario?.id || null }).select('id').single()
-      if (error) throw error
-      const perdaId = (p as { id: string }).id
-      let rows: { perda_id: string; insumo_id: string; quantidade: number; origem: string }[] = []
-      if (tipo === 'insumo') rows = [{ perda_id: perdaId, insumo_id: itemId, quantidade: num(qtd), origem: 'insumo' }]
+      let rows: { insumo_id: string; quantidade: number; origem: string }[] = []
+      if (tipo === 'insumo') rows = [{ insumo_id: itemId, quantidade: num(qtd), origem: 'insumo' }]
       else {
         const f = fichaMap[itemId]
         rows = (f?.itens_ficha ?? []).filter((it) => it.insumo_id).map((it) => {
@@ -129,13 +132,26 @@ export function PortalPerdas() {
           const um = ins?.unidade_medida || ins?.unidade_compra
           // un/pct/cx: quantidade_g já é contagem (1 = 1 un). Demais: grama → kg (/1000).
           const base = ehContagem(um) ? (Number(it.quantidade_g) || 0) : (Number(it.quantidade_g) || 0) / 1000
-          return { perda_id: perdaId, insumo_id: it.insumo_id as string, quantidade: base * num(qtd), origem: 'produto' }
-        })
+          return { insumo_id: it.insumo_id as string, quantidade: base * num(qtd), origem: 'produto' }
+        }).filter((r) => r.quantidade > 0)
       }
-      if (rows.length) { const { error: e2 } = await supabase.from('perdas_itens').insert(rows); if (e2) throw e2 }
+      if (!rows.length) throw new Error('Este produto não tem ficha com insumos — não há o que baixar do estoque.')
+      if (valid?.ativo) {
+        // mesma conferência das saídas: perda acima do saldo / muito acima do normal pede justificativa/aprovação
+        const conf_itens: ItemConferencia[] = rows.map((r, i) => ({ chave: r.insumo_id + ':' + i, nome: insMap[r.insumo_id]?.nome || 'Insumo', unidade: insMap[r.insumo_id]?.unidade_medida || insMap[r.insumo_id]?.unidade_compra || '', quantidade: r.quantidade, loja_id: lojaId, insumo_id: r.insumo_id, tipo: 'perda' }))
+        if (!(await conf.pedir(conf_itens))) throw new Error('__cancel__')
+      }
+      // E2: perda + itens + saída "perda" + baixa do saldo numa transação só (tudo ou nada) pelo motor central.
+      // A chave evita gravar 2x se o mesmo envio for repetido (ex.: internet caiu e clicou de novo).
+      const { error } = await supabase.rpc('registrar_perda', { p: {
+        loja_id: lojaId, motivo_id: motivoId, data_perda: data || hojeStr(), observacao: obs.trim() || null,
+        solicitante_id: usuario?.id || null, responsavel: resp.trim() || usuario?.nome || null,
+        chave: chaveEnvio.current, itens: rows,
+      } })
+      if (error) throw error
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pperdas-hist'] }); qc.invalidateQueries({ queryKey: ['pperdas-resumo'] }); limpar(); showToast('Perda registrada com sucesso!') },
-    onError: (e: Error) => showToast('Erro: ' + e.message, true),
+    onSuccess: () => { chaveEnvio.current = crypto.randomUUID(); qc.invalidateQueries({ queryKey: ['pperdas-hist'] }); qc.invalidateQueries({ queryKey: ['pperdas-resumo'] }); qc.invalidateQueries({ queryKey: ['pperdas-saldos'] }); limpar(); showToast('Perda registrada com sucesso!') },
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro: ' + traduzirErroValidacao(e.message), true) },
   })
 
   const lbl: React.CSSProperties = { fontSize: 11, color: '#64748b', fontWeight: 500, display: 'block', marginBottom: 4 }
@@ -145,6 +161,7 @@ export function PortalPerdas() {
     <div>
       <div className="p-ttl">Perdas</div>
       <div className="p-sub">Registre as perdas reais de insumos e produtos.</div>
+      {conf.modal}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 380px', gap: 16, alignItems: 'start' }}>
         {/* ===== FORM ===== */}
