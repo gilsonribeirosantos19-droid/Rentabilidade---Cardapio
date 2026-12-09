@@ -44,6 +44,7 @@ declare
   v_q    numeric; v_cm numeric;
   v_q2   numeric; v_cm2 numeric;
   v_base numeric;
+  v_cm_bruto numeric;   -- custo como está gravado (pode ser vazio): saída não troca vazio por 0
 begin
   -- validações de integridade
   if p_tenant is null or p_loja is null or p_insumo is null or p_delta_qtd is null
@@ -89,11 +90,12 @@ begin
   insert into public.saldo_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_medio, atualizado_em)
   values (p_tenant, p_insumo, p_loja, 0, 0, now())
   on conflict (tenant_id, insumo_id, loja_id) do nothing;
-  select quantidade, coalesce(custo_medio, 0) into v_q, v_cm
+  select quantidade, custo_medio into v_q, v_cm_bruto
     from public.saldo_estoque
    where tenant_id = p_tenant and loja_id = p_loja and insumo_id = p_insumo
    for update;
-  v_q := coalesce(v_q, 0);
+  v_q  := coalesce(v_q, 0);
+  v_cm := coalesce(v_cm_bruto, 0);
 
   -- regra única de quantidade e custo médio
   if p_delta_qtd = 0 then
@@ -101,13 +103,13 @@ begin
   elsif p_delta_qtd > 0 then
     v_q2 := round(v_q + p_delta_qtd, 4);
     if p_valor_total is null then
-      v_cm2 := v_cm;                               -- entra pelo custo atual
+      v_cm2 := v_cm_bruto;                         -- entra pelo custo atual
     else
       v_base := greatest(v_q, 0);                  -- saldo negativo não "puxa" o custo
       v_cm2  := round((v_base * v_cm + p_valor_total) / (v_base + p_delta_qtd), 6);
     end if;
   else
-    v_q2 := round(v_q + p_delta_qtd, 4); v_cm2 := v_cm;      -- saída não muda custo médio
+    v_q2 := round(v_q + p_delta_qtd, 4); v_cm2 := v_cm_bruto;  -- saída não muda custo médio
     if not p_permite_negativo and v_q2 < 0 then
       raise exception 'Saldo insuficiente: disponível %, saída %.', v_q, abs(p_delta_qtd);
     end if;
