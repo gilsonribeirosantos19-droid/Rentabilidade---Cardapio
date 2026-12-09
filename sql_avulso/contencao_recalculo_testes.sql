@@ -269,16 +269,18 @@ begin
     v_msg := 'PULADO: tenant de testes sem NF-e processada (testar pela tela)';
   else
     begin
-      create temp table _antes on commit drop as
-        select s.insumo_id, s.loja_id, s.quantidade, x.qtd
-          from (select insumo_id, loja_id, sum(quantidade) qtd from public.entradas_estoque
-                 where tenant_id = T and chave_acesso = v_chave group by insumo_id, loja_id) x
-          join public.saldo_estoque s on s.tenant_id = T and s.insumo_id = x.insumo_id and s.loja_id = x.loja_id;
+      -- foto ANTES num jsonb (tabela temporária criada como dono não seria legível como usuário)
+      select jsonb_agg(jsonb_build_object('insumo_id', s.insumo_id, 'loja_id', s.loja_id, 'saldo', s.quantidade, 'nota', x.qtd))
+        into v_j
+        from (select insumo_id, loja_id, sum(quantidade) qtd from public.entradas_estoque
+               where tenant_id = T and chave_acesso = v_chave group by insumo_id, loja_id) x
+        join public.saldo_estoque s on s.tenant_id = T and s.insumo_id = x.insumo_id and s.loja_id = x.loja_id;
       perform pg_temp.como(v_adm);
       perform public.estornar_nfe(v_nfe);
-      select count(*) filter (where s.quantidade = round(a.quantidade - a.qtd, 4)), count(*)
+      select count(*) filter (where s.quantidade = round(a.saldo - a.nota, 4)), count(*)
         into v_n, v_q
-        from _antes a join public.saldo_estoque s on s.tenant_id = T and s.insumo_id = a.insumo_id and s.loja_id = a.loja_id;
+        from jsonb_to_recordset(v_j) as a(insumo_id uuid, loja_id uuid, saldo numeric, nota numeric)
+        join public.saldo_estoque s on s.tenant_id = T and s.insumo_id = a.insumo_id and s.loja_id = a.loja_id;
       v_ok := v_q > 0 and v_n = v_q;
       v_msg := format('%s de %s itens com saldo = anterior − quantidade da nota', v_n, v_q);
       raise exception 'ROLLBACK_TESTE';
