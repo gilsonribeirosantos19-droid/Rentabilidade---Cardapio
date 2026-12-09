@@ -12,7 +12,7 @@ import { hojeStr, fmtDH as fmtDataHora } from '../lib/date'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao, type CfgValidacao, type ItemConferencia } from '../lib/validacaoEstoque'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
-import { analisarQtd, msgAmbiguo, fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
+import { analisarQtd, msgAmbiguo, fmtQtdUn, QTD_ESTRITA, NUM_ESTRITO } from '../lib/qtd'
 
 // Portal › Estoque — 3 sub-abas: Relatório (posição atual + estoque inicial da
 // última contagem), Movimentação (lança entrada/saída) e Histórico. Fiel ao loja.html.
@@ -280,7 +280,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione o insumo.')
       if (QTD_ESTRITA && probQ) throw new Error(probQ)                                  // quantidade: todas as lojas
-      if ((valid as CfgValidacao)?.ativo && probC) throw new Error(probC)              // preço: 2ª entrega
+      if (NUM_ESTRITO && tipo === 'entrada' && probC) throw new Error(probC)           // preço: 2ª entrega (todas as lojas)
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
       if ((valid as CfgValidacao)?.ativo) {
         // Conferência: o que vai ser gravado (com unidade); saída acima do saldo/≥10× pede justificativa/aprovação.
@@ -357,7 +357,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
               <div><label style={lbl}>Quantidade na embalagem</label><SearchSelect value={unidCompra} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." /></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} estrito={valid?.ativo} value={custo} onChange={(e) => setCusto(e.target.value)} onProblema={(m) => setProbC(m && 'Preço: ' + m)} /></div>
+              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} estrito={NUM_ESTRITO} rotulo="Preço por embalagem" value={custo} onChange={(e) => setCusto(e.target.value)} onProblema={setProbC} /></div>
               <div><label style={lbl}>Valor total</label><div style={{ fontSize: 14, fontWeight: 700, height: 34, display: 'flex', alignItems: 'center', color: '#f97316' }}>{brl(valorTotal)}</div></div>
             </div>
             {num(qtd) > 0 && num(custo) > 0 && <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '7px 10px', marginBottom: 10 }}>{num(qtd)} × {num(fator) || 1} = <b>{(num(qtd) * (num(fator) || 1)).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {unSel}</b> no estoque · <b>{brl(num(custo) / (num(fator) || 1))}/{unSel}</b></div>}

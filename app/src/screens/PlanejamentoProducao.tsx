@@ -7,6 +7,8 @@ import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
 import { useItensProduziveis, type ItemProd } from '../lib/pcp'
 import { num } from '../lib/format'
+import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 import './config.css'
 
 // Produção › Planejar › Planejamento da Produção — lista os itens produzíveis com
@@ -24,6 +26,7 @@ export function PlanejamentoProducao() {
   const { itens } = useItensProduziveis()
   const qc = useQueryClient()
   const [prod, setProd] = useState<Record<string, string>>({})
+  const [probs, setProbs] = useState<Record<string, string | null>>({})   // "Produzir hoje" ambíguo/inválido (números estritos) → bloqueia
   const [gerando, setGerando] = useState(false)
   const { toast, setToast, showToast } = useToastErr(3000, 6000)
 
@@ -40,6 +43,8 @@ export function PlanejamentoProducao() {
   const nPorc = aProduzir.filter((i) => i.tipo === 'porcionamento').length
 
   const gerarOrdens = async () => {
+    const ruim = itens.find((i) => probs[i.insumoId])
+    if (ruim) { showToast(`${ruim.nome}: ${probs[ruim.insumoId]}`, true); return }
     if (!aProduzir.length) { showToast('Informe “Produzir hoje” em pelo menos um item.', true); return }
     setGerando(true)
     try {
@@ -81,7 +86,7 @@ export function PlanejamentoProducao() {
           <tbody>
             {!itens.length ? <tr><td colSpan={8} className="empty">Nenhum item produzível (cadastre fichas com item vinculado ou itens de porcionamento).</td></tr>
               : grupos.filter((grp) => grp.itens.length).map((grp) => (
-                <FragmentGroup key={grp.g} grp={grp} estMap={estMap} prod={prod} setProd={setProd} inp={inp} />
+                <FragmentGroup key={grp.g} grp={grp} estMap={estMap} prod={prod} setProd={setProd} inp={inp} onProb={(id, m) => setProbs((p) => ({ ...p, [id]: m }))} />
               ))}
           </tbody>
         </table>
@@ -94,7 +99,7 @@ export function PlanejamentoProducao() {
   )
 }
 
-function FragmentGroup({ grp, estMap, prod, setProd, inp }: { grp: { g: string; tipo: ItemProd['tipo']; itens: ItemProd[] }; estMap: Record<string, number>; prod: Record<string, string>; setProd: (f: (p: Record<string, string>) => Record<string, string>) => void; inp: React.CSSProperties }) {
+function FragmentGroup({ grp, estMap, prod, setProd, inp, onProb }: { grp: { g: string; tipo: ItemProd['tipo']; itens: ItemProd[] }; estMap: Record<string, number>; prod: Record<string, string>; setProd: (f: (p: Record<string, string>) => Record<string, string>) => void; inp: React.CSSProperties; onProb: (id: string, m: string | null) => void }) {
   return (
     <>
       <tr><td colSpan={8} style={{ background: '#f8fafc', fontWeight: 700, fontSize: 11.5, color: '#475569' }}>{grp.g}</td></tr>
@@ -107,7 +112,7 @@ function FragmentGroup({ grp, estMap, prod, setProd, inp }: { grp: { g: string; 
           <td className="r mono">{q3(estMap[it.insumoId] || 0)}</td>
           <td className="r mono muted">—</td>
           <td className="r mono muted">—</td>
-          <td className="c"><input style={inp} value={prod[it.insumoId] || ''} placeholder="0" onChange={(e) => setProd((p) => ({ ...p, [it.insumoId]: e.target.value }))} /></td>
+          <td className="c"><NumInput step="0.001" estrito={NUM_ESTRITO} eco={false} rotulo="Produzir hoje" unidade={(it.unidade || 'kg')} onProblema={(m) => onProb(it.insumoId, m)} style={inp} value={prod[it.insumoId] || ''} placeholder="0" onChange={(e) => setProd((p) => ({ ...p, [it.insumoId]: e.target.value }))} /></td>
         </tr>
       ))}
     </>

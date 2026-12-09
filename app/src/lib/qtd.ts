@@ -14,6 +14,12 @@ import { parseQtdBR, fmtQtdBR } from './format'
 // loja (useValidacaoEstoque). Preços/custos/fichas/porcionamento/conversões: 2ª entrega.
 export const QTD_ESTRITA = true
 
+// 09/12/2026 — 2ª ENTREGA (aprovada pelo dono): a MESMA leitura estrita passa a valer, para TODOS os
+// clientes, nos números digitados de PREÇOS, CUSTOS, FICHAS TÉCNICAS (gramas, rendimentos),
+// PORCIONAMENTO e CONVERSÕES (fator/qtd. por embalagem). "4.800" num preço/custo/fator também é
+// ambíguo: a tela pede 4800 ou 4,8 e o Salvar fica bloqueado até corrigir.
+export const NUM_ESTRITO = true
+
 export type LeituraQtd =
   | { status: 'vazio'; valor: null }
   | { status: 'ok'; valor: number }
@@ -54,8 +60,12 @@ export function parseQtdEstrito(v?: string | null): number | null {
   return r.status === 'ok' ? r.valor : null
 }
 // Formata SEM separador de milhar (4800 → "4800", 4,8 → "4,8"): o número reformatado nunca vira "4.800" ambíguo.
-export const fmtQtdSemMilhar = (n?: number | null) =>
-  n == null || !Number.isFinite(n) ? '' : n.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 3, useGrouping: false })
+export const fmtQtdSemMilhar = (n?: number | null) => fmtNumSemMilhar(n, 3)
+// Igual, mas respeitando a precisão do campo (custo com até 6 casas não pode ser truncado ao focar):
+// fmtNumSemMilhar(12.345678, 6) → "12,345678" · fmtNumSemMilhar(49.9, 2, 2) → "49,90".
+export function fmtNumSemMilhar(n?: number | null, maxCasas = 3, minCasas = 0): string {
+  return n == null || !Number.isFinite(n) ? '' : n.toLocaleString('pt-BR', { minimumFractionDigits: minCasas, maximumFractionDigits: maxCasas, useGrouping: false })
+}
 // Par ler/formatar conforme a validação do tenant (desligada = padrão BR de sempre).
 export function leitorQtd(estrito: boolean) {
   return estrito ? { parse: parseQtdEstrito, fmt: fmtQtdSemMilhar } : { parse: parseQtdBR, fmt: fmtQtdBR }
@@ -63,8 +73,28 @@ export function leitorQtd(estrito: boolean) {
 
 // Mensagem para a tela quando o número digitado não pode ser gravado (ambíguo ou inválido); null = ok/vazio.
 export function msgQtdProblema(texto?: string | null, un?: string | null): string | null {
+  return msgNumProblema(texto, un)
+}
+
+// Mesma mensagem para qualquer número digitado (2ª entrega). `rotulo` diz O QUE é o número, p/ não
+// chamar preço de "Quantidade": msgNumProblema('4.800', null, 'Preço') → 'Preço ambíguo: "4.800" pode ser…'.
+// Sem rótulo = texto de quantidade de sempre ("Quantidade ambígua: …").
+const FEMININOS = /^(quantidade|perda|margem|meta|taxa|variação|qt\.|qtd\.)/i
+export function msgNumProblema(texto?: string | null, un?: string | null, rotulo?: string | null): string | null {
   const r = analisarQtd(texto)
-  if (r.status === 'ambiguo') return 'Quantidade ambígua: ' + msgAmbiguo(String(texto), un)
-  if (r.status === 'invalido') return `"${String(texto).trim()}" não é um número válido${un ? ` (${un})` : ''}. Use vírgula para decimais (ex.: 4,8) e ponto só para milhar (ex.: 1.550,5).`
+  const nome = (rotulo || '').trim()
+  if (r.status === 'ambiguo') {
+    const pre = nome ? `${nome} ${FEMININOS.test(nome) ? 'ambígua' : 'ambíguo'}: ` : 'Quantidade ambígua: '
+    return pre + msgAmbiguo(String(texto), un)
+  }
+  if (r.status === 'invalido') return `${nome ? nome + ': ' : ''}"${String(texto).trim()}" não é um número válido${un ? ` (${un})` : ''}. Use vírgula para decimais (ex.: 4,8) e ponto só para milhar (ex.: 1.550,5).`
   return null
+}
+
+// Leitura estrita de um campo de TEXTO livre (input comum, sem <NumInput>) já com o problema explicado.
+// vazio = { valor: null, problema: null } — a tela decide se o campo é obrigatório.
+export function lerNumEstrito(texto?: string | number | null, rotulo?: string | null, un?: string | null): { valor: number | null; problema: string | null } {
+  const r = analisarQtd(texto)
+  if (r.status === 'ok') return { valor: r.valor, problema: null }
+  return { valor: null, problema: r.status === 'vazio' ? null : msgNumProblema(String(texto), un, rotulo) }
 }

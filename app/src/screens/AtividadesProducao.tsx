@@ -8,7 +8,7 @@ import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useItensProduziveis } from '../lib/pcp'
 import { SearchSelect } from '../components/SearchSelect'
-import { num } from '../lib/format'
+import { lerNumEstrito } from '../lib/qtd'
 import './config.css'
 
 // Produção › Cadastros › Atividades — etapas/checklist por item produzível.
@@ -28,7 +28,7 @@ export function AtividadesProducao() {
   const itemSel = itens.find((i) => i.insumoId === insumoId)
 
   const { data: ativs = [] } = useQuery({ queryKey: ['ativ-prod', tenantId, insumoId], enabled: !!tenantId && !!insumoId, queryFn: async () => { const { data } = await supabase.from('atividades_producao').select('id,descricao,tempo_min,ordem').eq('tenant_id', tenantId).eq('insumo_id', insumoId).order('ordem'); return (data ?? []) as { id: string; descricao?: string; tempo_min?: number; ordem?: number }[] } })
-  useEffect(() => { setLinhas(ativs.map((a) => ({ id: a.id, descricao: a.descricao || '', tempo: a.tempo_min != null ? String(a.tempo_min) : '' }))) }, [ativs])
+  useEffect(() => { setLinhas(ativs.map((a) => ({ id: a.id, descricao: a.descricao || '', tempo: a.tempo_min != null ? String(a.tempo_min).replace('.', ',') : '' }))) }, [ativs])   // BR (vírgula): "0.125" cru seria lido como ambíguo
 
   const add = () => setLinhas((ls) => [...ls, { descricao: '', tempo: '' }])
   const set = (i: number, patch: Partial<Ativ>) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
@@ -36,7 +36,9 @@ export function AtividadesProducao() {
 
   const salvar = async () => {
     if (!insumoId) { showToast('Selecione o item.', true); return }
-    const rows = linhas.filter((l) => l.descricao.trim()).map((l, i) => ({ tenant_id: tenantId, insumo_id: insumoId, ordem: i + 1, descricao: l.descricao.trim(), tempo_min: l.tempo ? num(l.tempo) : null }))
+    // números estritos (2ª entrega): tempo digitado ambíguo ("1.500") ou inválido bloqueia o Salvar
+    for (const l of linhas) { if (!l.descricao.trim()) continue; const p = lerNumEstrito(l.tempo, `Tempo de "${l.descricao.trim()}"`, 'min').problema; if (p) { showToast(p, true); return } }
+    const rows = linhas.filter((l) => l.descricao.trim()).map((l, i) => ({ tenant_id: tenantId, insumo_id: insumoId, ordem: i + 1, descricao: l.descricao.trim(), tempo_min: l.tempo.trim() ? lerNumEstrito(l.tempo).valor : null }))
     // insere as NOVAS antes de apagar as antigas (se o insert falhar, não perde o que já existia)
     let novos: string[] = []
     if (rows.length) { const { data: ins, error } = await supabase.from('atividades_producao').insert(rows).select('id'); if (error) { showToast('Erro: ' + error.message, true); return } novos = (ins ?? []).map((r: { id: string }) => r.id) }

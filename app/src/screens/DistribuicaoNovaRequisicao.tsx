@@ -4,6 +4,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { num } from '../lib/format'
+import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 import './fiscal.css'
 import './distribuicao.css'
 
@@ -23,6 +25,7 @@ export function DistribuicaoNovaRequisicao() {
   const [filialId, setFilialId] = useState('')
   const [busca, setBusca] = useState('')
   const [qty, setQty] = useState<Record<string, string>>({})
+  const [probQ, setProbQ] = useState<Record<string, string | null>>({})   // qtd ambígua/inválida (números estritos) → bloqueia o envio
   const [obs, setObs] = useState('')
   const [busy, setBusy] = useState(false)
   const { toast, setToast, showToast } = useToastTipo(3500)
@@ -40,6 +43,8 @@ export function DistribuicaoNovaRequisicao() {
   const enviar = async () => {
     if (!filialId) { showToast('Escolha a filial solicitante.', 'err'); return }
     if (!cdLoja) { showToast('Nenhum CD configurado.', 'err'); return }
+    const ruim = Object.entries(probQ).find(([, m]) => m)
+    if (ruim) { showToast(`${insumos.find((x) => x.id === ruim[0])?.nome || 'Item'}: ${ruim[1]}`, 'err'); return }
     if (!selIds.length) { showToast('Informe a quantidade de ao menos um item.', 'err'); return }
     setBusy(true)
     try {
@@ -83,7 +88,7 @@ export function DistribuicaoNovaRequisicao() {
                   <td>{i.nome}</td>
                   <td className="c" style={{ color: '#94a3b8' }}>{defUn(i)}</td>
                   <td className="r mono" style={{ color: cd > 0 ? '#0f766e' : '#dc2626' }}>{cd > 0 ? fmtQ(cd) : '— sem estoque'}</td>
-                  <td className="r"><input value={qty[i.id] ?? ''} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} placeholder="0" style={{ width: 96, height: 28, border: '1px solid #cbd5e1', borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12, background: '#fff' }} /></td>
+                  <td className="r"><NumInput step="0.001" estrito={QTD_ESTRITA} eco={false} onProblema={(m) => setProbQ((p) => ({ ...p, [i.id]: m }))} value={qty[i.id] ?? ''} onChange={(e) => setQty((q) => ({ ...q, [i.id]: e.target.value }))} placeholder="0" style={{ width: 96, height: 28, border: '1px solid #cbd5e1', borderRadius: 5, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)', fontSize: 12, background: '#fff' }} /></td>
                 </tr>
               ) })}
               {!filtrados.length && <tr><td colSpan={5} className="empty">Nenhum item.</td></tr>}

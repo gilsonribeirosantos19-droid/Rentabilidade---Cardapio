@@ -8,6 +8,7 @@ import { usePerms } from '../lib/perms'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlZero as brl } from '../lib/format'
 import { isoD } from '../lib/date'
+import { NUM_ESTRITO, lerNumEstrito, parseQtdEstrito } from '../lib/qtd'
 import { useToastTipo } from '../lib/toast'
 import './cotacao.css'
 
@@ -26,7 +27,7 @@ type ItemPed = { pedido_id: string; insumo_id: string; quantidade?: number; unid
 
 const STATUS_LBL: Record<string, string> = { aberta: 'Aberta', respondida: 'Respondida', fechada: 'Fechada', cancelada: 'Cancelada' }
 const fmtData = (s?: string | null) => s ? new Date(s + (s.length === 10 ? 'T00:00:00' : '')).toLocaleDateString('pt-BR') : '—'
-const parseNum = (s: string) => { const n = Number((s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? null : n }
+const parseNum = (s: string) => { if (!(s || '').trim()) return null; const n = Number((s || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')); return isNaN(n) ? null : n }
 const fornNome = (f?: Forn) => f ? (f.nome_fantasia || f.nome || f.razao_social || '—') : '—'
 
 export function Cotacao() {
@@ -153,8 +154,9 @@ function NovaCotacao({ tenantId, fornecedores, insumos, onCancel, onCreated, onM
   }
 
   const addManual = () => {
-    const ins = insByNome[insPick]; const q = parseNum(qtd)
+    const ins = insByNome[insPick]; const lq = lerNumEstrito(qtd, 'Quantidade'); const q = NUM_ESTRITO ? lq.valor : parseNum(qtd)
     if (!ins) { onMsg('Escolha o insumo.', 'err'); return }
+    if (NUM_ESTRITO && lq.problema) { onMsg(lq.problema, 'err'); return }   // "4.800" ambíguo não vira 4800 calado
     if (!q || q <= 0) { onMsg('Informe a quantidade.', 'err'); return }
     if (itens.some((x) => x.insumo_id === ins.id)) { onMsg('Esse insumo já está na lista.', 'err'); return }
     setItens((l) => [...l, { insumo_id: ins.id, nome: ins.nome || '—', quantidade: q, unidade: ins.unidade_medida || 'un', detalhe_lojas: null }])
@@ -268,7 +270,10 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
   }, [precos])
 
   const salvarPreco = async (itemId: string, fornId: string, raw: string) => {
-    const v = parseNum(raw)
+    // números estritos (2ª entrega): preço ambíguo ("12.500") ou inválido NÃO grava — avisa e mantém o texto p/ corrigir
+    const lp = lerNumEstrito(raw, 'Preço')
+    if (NUM_ESTRITO && lp.problema) { onMsg(lp.problema, 'err'); return }
+    const v = NUM_ESTRITO ? lp.valor : parseNum(raw)
     const { error } = await supabase.from('cotacao_precos').upsert(
       { tenant_id: tenantId, cotacao_id: id, cotacao_item_id: itemId, fornecedor_id: fornId, preco_unitario: v },
       { onConflict: 'cotacao_item_id,fornecedor_id' })
@@ -277,7 +282,10 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
   }
 
   const comp = useMemo(() => {
-    const val = (itemId: string, fornId: string) => parseNum(px[itemId + '|' + fornId] ?? '')
+    // estrito só p/ texto digitado (ambíguo/inválido = sem preço); vazio segue o comportamento de sempre (parseNum)
+    // Sem preço (vazio) ou R$ 0 = "Não cotado" (decisão do dono 09/12): fica FORA da comparação daquele item —
+    // antes o vazio virava R$ 0 e "ganhava" como o mais barato.
+    const val = (itemId: string, fornId: string) => { const s = px[itemId + '|' + fornId] ?? ''; const v = NUM_ESTRITO && s.trim() ? parseQtdEstrito(s) : parseNum(s); return v != null && v > 0 ? v : null }
     const totals: Record<string, number> = {}; const complete: Record<string, boolean> = {}
     cotForns.forEach((cf) => { totals[cf.fornecedor_id] = 0; complete[cf.fornecedor_id] = true })
     let bestTotal = 0; const winner: Record<string, string | null> = {}; let semForn = 0
@@ -382,7 +390,7 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
                         return (
                           <td key={cf.id} className={'pc' + (win ? ' win' : '')}>
                             <div className="pin"><span>R$</span>
-                              <input className="mono" inputMode="decimal" value={px[k] ?? ''} placeholder="0,00" disabled={fechada || !canEdit}
+                              <input className="mono" inputMode="decimal" value={px[k] ?? ''} placeholder="Não cotado" title={comp.val(it.id, cf.fornecedor_id) == null ? 'Não cotado — fica fora da comparação deste item' : undefined} disabled={fechada || !canEdit}
                                 onChange={(e) => setPx((m) => ({ ...m, [k]: e.target.value }))}
                                 onBlur={(e) => salvarPreco(it.id, cf.fornecedor_id, e.target.value)} />
                             </div>

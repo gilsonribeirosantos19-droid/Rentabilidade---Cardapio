@@ -9,6 +9,7 @@ import { brl } from '../lib/format'
 import { fmtDH, isoD } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string }
 type Loja = { id: string; nome: string }
@@ -23,6 +24,7 @@ export function AjusteCustoMedio() {
   const [insumoId, setInsumoId] = useState('')
   const [data, setData] = useState(isoD(new Date()))
   const [novo, setNovo] = useState('')
+  const [probNovo, setProbNovo] = useState<string | null>(null)   // custo ambíguo/inválido (números estritos) → bloqueia o Salvar
   const [motivo, setMotivo] = useState('')
   const [busca, setBusca] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -54,6 +56,7 @@ export function AjusteCustoMedio() {
   const salvarMut = useMutation({
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione um insumo.')
+      if (probNovo) throw new Error(probNovo)
       if (!(novoNum > 0)) throw new Error('Informe o novo custo médio.')
       const selecionadas = [...sel]; if (!selecionadas.length) throw new Error('Selecione ao menos uma loja.')
       const agora = data + 'T12:00:00.000Z'
@@ -83,7 +86,7 @@ export function AjusteCustoMedio() {
         <div className="adj-grid">
           <div className="adj-fg"><label>Insumo *</label><SearchSelect value={insumoId ? (insMap[insumoId] || '') : ''} options={['Selecione um insumo...', ...insumos.map((i) => i.nome)]} placeholder="Selecione um insumo..." onChange={(nm) => trocarInsumo(nm === 'Selecione um insumo...' ? '' : (insByNome[nm] || ''))} /></div>
           <div className="adj-fg"><label>Data do Ajuste *</label><input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
-          <div className="adj-fg"><label>Novo Custo Médio (R$/KG) *</label><NumInput min="0.01" step="0.01" placeholder="0,00" value={novo} onChange={(e) => setNovo(e.target.value)} /></div>
+          <div className="adj-fg"><label>Novo Custo Médio (R$/KG) *</label><NumInput min="0.01" step="0.01" placeholder="0,00" estrito={NUM_ESTRITO} rotulo="Novo custo médio" onProblema={setProbNovo} value={novo} onChange={(e) => setNovo(e.target.value)} /></div>
           <div className="adj-fg"><label>Motivo / observação</label><input placeholder="Ex.: correção de nota, contagem…" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
         </div>
 

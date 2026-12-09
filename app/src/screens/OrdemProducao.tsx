@@ -9,6 +9,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { brl, num } from '../lib/format'
 import './config.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 // Produção › Lançar › Ordem de Produção (apontamento).
 // Item COM ficha técnica (Shari, molhos). Escolhe a ficha + quantidade →
@@ -34,6 +35,7 @@ export function OrdemProducao({ lojaFixa }: { lojaFixa?: string } = {}) {
   const loja = lojaFixa ?? lojaSel
   const [fichaId, setFichaId] = useState('')
   const [qtd, setQtd] = useState('')
+  const [probQtd, setProbQtd] = useState<string | null>(null)   // qtd ambígua/inválida (números estritos) → bloqueia o Salvar
   const { toast, setToast, showToast } = useToastErr(2600, 6000)
 
   const { data: fichas = [] } = useQuery({ queryKey: ['prod-fichas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('fichas_tecnicas').select('id,nome,insumo_vinculado_id,rendimento_receita_g, itens_ficha(insumo_id,produto_id,quantidade_g)').eq('tenant_id', tenantId).not('insumo_vinculado_id', 'is', null).order('nome'); return (data ?? []) as Ficha[] } })
@@ -81,6 +83,7 @@ export function OrdemProducao({ lojaFixa }: { lojaFixa?: string } = {}) {
   const salvarMut = useMutation({
     mutationFn: async () => {
       if (!fichaSel) throw new Error('Selecione o item a produzir (com ficha técnica).')
+      if (probQtd) throw new Error(probQtd)
       if (alvo <= 0) throw new Error('Informe a quantidade a produzir.')
       const { data: ord, error } = await supabase.from('ordens_producao').insert({ tenant_id: tenantId, loja_id: loja || null, data: new Date(data).toISOString(), ficha_id: fichaSel.id, insumo_produzido_id: fichaSel.insumo_vinculado_id, quantidade: alvo, custo_total: custoTotal, status: 'aberta' }).select('id').single()
       if (error) throw error
@@ -109,7 +112,7 @@ export function OrdemProducao({ lojaFixa }: { lojaFixa?: string } = {}) {
           {!lojaFixa && <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Loja</label><select value={lojaSel} onChange={(e) => setLojaSel(e.target.value)}><option value="">—</option>{lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></div>}
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Item a produzir * <span className="muted" style={{ fontWeight: 400 }}>(só itens com ficha)</span></label><SearchSelect value={fichaSel?.nome || ''} options={fichaOpts} placeholder="Selecione…" onChange={(nm) => setFichaId(fichaByNome.get(nm) || '')} /></div>
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>UM</label><input value={produzido?.unidade_medida?.toUpperCase() || ''} readOnly style={{ background: '#f1f5f9' }} /></div>
-          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Quantidade a produzir *</label><NumInput value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
+          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Quantidade a produzir *</label><NumInput estrito={NUM_ESTRITO} rotulo="Quantidade a produzir" unidade={produzido?.unidade_medida || undefined} onProblema={setProbQtd} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
         </div>
       </div>
 

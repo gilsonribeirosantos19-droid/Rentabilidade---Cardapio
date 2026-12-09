@@ -6,6 +6,7 @@ import { useToastTipo } from '../lib/toast'
 import { isoD, fmtDia } from '../lib/date'
 import { mesesEquivalentes } from '../lib/periodo'
 import { downloadCsv } from '../lib/csv'
+import { lerNumEstrito } from '../lib/qtd'
 
 // Orçamento (Fase 3 do DRE): teto MENSAL por conta → orçado × realizado, com semáforo.
 // Realizado = compras do PERÍODO (entradas_estoque) agrupadas pela conta do insumo.
@@ -18,7 +19,9 @@ type Orc = { conta_gerencial_id: string; valor_mensal?: number | null }
 type Loja = { id: string; nome: string }
 
 const brl = (n: number) => 'R$ ' + Math.round(n).toLocaleString('pt-BR')
-const parseNum = (s: string) => { const n = parseFloat((s || '').replace(/\./g, '').replace(',', '.')); return isFinite(n) ? n : 0 }
+// Mesma leitura numérica do sistema todo (lib/qtd): '12.50' = 12,5 · '35.301,00' = 35301 · '1.000' = ambíguo (não grava).
+// Antes apagava TODOS os pontos: '12.50' virava 1250.
+const parseNum = (s: string) => lerNumEstrito(s, 'Orçamento').valor ?? 0
 const fmtTeto = (n: number) => n ? n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''  // 35301 → "35.301,00"
 const GRUPO_LBL: Record<string, string> = { custo: 'Custo', despesa: 'Despesa', investimento: 'Investimento' }
 const statusOf = (p: number) => p > 1.05 ? 'bad' : p >= 0.95 ? 'warn' : 'good'
@@ -87,7 +90,10 @@ export function DreOrcamento() {
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['dre-orcamentos'] }) }, onError: (e: Error) => showToast(e.message, 'err'),
   })
-  const onBlur = (contaId: string) => { const v = parseNum(vals[contaId] || ''); const antes = orcs.find((o) => o.conta_gerencial_id === contaId)?.valor_mensal || 0; if (v !== Number(antes)) salvar.mutate({ contaId, valor: v }); setVals((m) => ({ ...m, [contaId]: fmtTeto(v) })) }  // reformata ao sair
+  const onBlur = (contaId: string) => {
+    const lido = lerNumEstrito(vals[contaId] || '', 'Orçamento')
+    if (lido.problema) { showToast(lido.problema, 'err'); return }   // ambíguo/inválido: não grava, mantém o texto p/ corrigir
+    const v = lido.valor ?? 0; const antes = orcs.find((o) => o.conta_gerencial_id === contaId)?.valor_mensal || 0; if (v !== Number(antes)) salvar.mutate({ contaId, valor: v }); setVals((m) => ({ ...m, [contaId]: fmtTeto(v) })) }  // reformata ao sair
 
   const orcadoDe = (cid: string) => consolidado ? (tetoByConta.get(cid) || 0) : parseNum(vals[cid] || '')
   const totOrc = folhas.reduce((a, c) => a + orcadoDe(c.id), 0)   // soma dos tetos mensais

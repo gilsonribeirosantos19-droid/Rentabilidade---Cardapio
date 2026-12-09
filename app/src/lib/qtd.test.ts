@@ -2,7 +2,7 @@
 // O caso que motivou: "4.800" digitado querendo 4,8 kg virou 4.800 kg de Cream Cheese no Djalma.
 
 import { describe, it, expect } from 'vitest'
-import { analisarQtd, fmtQtdUn, msgAmbiguo, leitorQtd, QTD_ESTRITA, parseQtdEstrito, fmtQtdSemMilhar, msgQtdProblema } from './qtd'
+import { analisarQtd, fmtQtdUn, msgAmbiguo, leitorQtd, QTD_ESTRITA, parseQtdEstrito, fmtQtdSemMilhar, msgQtdProblema, NUM_ESTRITO, msgNumProblema, fmtNumSemMilhar, lerNumEstrito } from './qtd'
 
 describe('analisarQtd — formato ambíguo nunca é interpretado em silêncio', () => {
   it('um ponto + 3 dígitos, sem vírgula = AMBÍGUO (os dois sentidos possíveis)', () => {
@@ -94,5 +94,67 @@ describe('separação: número estrito para todos', () => {
     expect(fmtQtdSemMilhar(4800)).toBe('4800')
     expect(parseQtdEstrito(fmtQtdSemMilhar(4800))).toBe(4800)
     expect(parseQtdEstrito(fmtQtdSemMilhar(1550.5))).toBe(1550.5)
+  })
+})
+
+// 09/12 — 2ª entrega: preços, custos, fichas, porcionamento e conversões também são estritos.
+describe('2ª entrega: números estritos além da quantidade', () => {
+  it('NUM_ESTRITO está ligada para todos', () => {
+    expect(NUM_ESTRITO).toBe(true)
+  })
+  it('mensagem diz O QUE é o número (preço/custo não vira "Quantidade")', () => {
+    expect(msgNumProblema('4.800', null, 'Preço')).toBe('Preço ambíguo: "4.800" pode ser 4.800 ou 4,8. Digite 4800 (sem ponto) ou 4,8 (com vírgula).')
+    expect(msgNumProblema('1.550', null, 'Custo')).toMatch(/^Custo ambíguo: /)
+    expect(msgNumProblema('0.500', 'kg', 'Peso bruto')).toMatch(/^Peso bruto ambíguo: .*500 kg ou 0,5 kg/)
+    expect(msgNumProblema('8.100', null, 'Taxa iFood (%)')).toMatch(/^Taxa iFood \(%\) ambígua: /)
+    expect(msgNumProblema('1.55,5', null, 'Preço')).toMatch(/^Preço: "1.55,5" não é um número válido/)
+    expect(msgNumProblema('49,90', null, 'Preço')).toBeNull()
+    expect(msgNumProblema('', null, 'Preço')).toBeNull()
+  })
+  it('sem rótulo continua igual ao texto de quantidade (compatível)', () => {
+    expect(msgNumProblema('4.800', 'kg')).toBe(msgQtdProblema('4.800', 'kg'))
+    expect(msgQtdProblema('4.800', 'kg')).toMatch(/^Quantidade ambígua: /)
+  })
+  it('lerNumEstrito: valor ou problema explicado; vazio não é zero', () => {
+    expect(lerNumEstrito('12,345678', 'Custo')).toEqual({ valor: 12.345678, problema: null })
+    expect(lerNumEstrito('1.550,5', 'Preço')).toEqual({ valor: 1550.5, problema: null })
+    expect(lerNumEstrito('', 'Preço')).toEqual({ valor: null, problema: null })
+    expect(lerNumEstrito('12.500', 'Preço').valor).toBeNull()
+    expect(lerNumEstrito('12.500', 'Preço').problema).toMatch(/^Preço ambíguo/)
+    expect(lerNumEstrito('abc', 'Tempo', 'min').problema).toMatch(/não é um número válido \(min\)/)
+  })
+  it('ao focar, o campo respeita a precisão (custo com 6 casas não é truncado) e não usa milhar', () => {
+    expect(fmtNumSemMilhar(12.345678, 6)).toBe('12,345678')
+    expect(parseQtdEstrito(fmtNumSemMilhar(12.345678, 6))).toBe(12.345678)
+    expect(fmtNumSemMilhar(1234.5678, 6)).toBe('1234,5678')
+    expect(fmtNumSemMilhar(49.9, 2, 2)).toBe('49,90')
+    expect(fmtNumSemMilhar(1500, 2, 2)).toBe('1500,00')
+    expect(parseQtdEstrito(fmtNumSemMilhar(1500, 2, 2))).toBe(1500)
+    expect(fmtNumSemMilhar(12.345678)).toBe('12,346')   // padrão = 3 casas (igual fmtQtdSemMilhar)
+    expect(fmtQtdSemMilhar(12.345678)).toBe('12,346')
+    expect(fmtNumSemMilhar(null)).toBe('')
+  })
+})
+
+describe('regra única em todos os módulos (aprovada 09/12): DRE/orçamento usa a mesma leitura', () => {
+  it('"12.50" = 12,5 (antes a DRE apagava os pontos e gravava 1250)', () => {
+    expect(lerNumEstrito('12.50', 'Orçamento')).toEqual({ valor: 12.5, problema: null })
+  })
+  it('"1.00" = 1 em qualquer módulo', () => {
+    expect(lerNumEstrito('1.00', 'Orçamento').valor).toBe(1)
+    expect(analisarQtd('1.00')).toEqual({ status: 'ok', valor: 1 })
+  })
+  it('formato que a própria DRE exibe ("35.301,00") volta igual', () => {
+    expect(lerNumEstrito('35.301,00', 'Orçamento').valor).toBe(35301)
+    expect(lerNumEstrito('1.234.567,89', 'Orçamento').valor).toBe(1234567.89)
+  })
+  it('ambíguo continua bloqueado ("1.000" não grava, explica)', () => {
+    const r = lerNumEstrito('1.000', 'Orçamento')
+    expect(r.valor).toBeNull()
+    expect(r.problema).toMatch(/^Orçamento ambíguo/)
+  })
+  it('vazio é vazio (nem 0, nem erro) — a tela decide se é obrigatório', () => {
+    expect(lerNumEstrito('', 'Rendimento (%)')).toEqual({ valor: null, problema: null })
+    expect(lerNumEstrito('0', 'Rendimento (%)')).toEqual({ valor: 0, problema: null })
   })
 })
