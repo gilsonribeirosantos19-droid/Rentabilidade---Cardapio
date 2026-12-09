@@ -8,6 +8,7 @@ import { brlCur as brl } from '../lib/format'
 import { NumInput } from '../components/NumInput'
 import { parseQtdBR } from '../lib/format'
 import { enviarFotoFicha } from '../lib/fichaOperacional'
+import { NUM_ESTRITO, lerNumEstrito } from '../lib/qtd'
 
 type Ins = { id: string; nome?: string; categoria?: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }
 type Prod = { id: string; nome?: string; grupo?: string; categoria?: string; preco_venda?: number | null }
@@ -78,6 +79,9 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
   const salvaId = useRef<string | undefined>(ficha?.id)
   useEffect(() => { if (!fotoArq) { setFotoPrev(null); return } const u = URL.createObjectURL(fotoArq); setFotoPrev(u); return () => URL.revokeObjectURL(u) }, [fotoArq])
   const [erro, setErro] = useState('')
+  // 2ª entrega (números estritos): problema de cada número digitado (preço/rendimento) → bloqueia o Salvar
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
+  const prob = (k: string) => (m: string | null) => setProbs((p) => ({ ...p, [k]: m }))
   const [itens, setItens] = useState<ItemRow[]>(() =>
     (ficha?.itens_ficha || []).filter((it) => it.insumo_id || it.produto_id).map((it) => {
       if (it.produto_id) return { produto_id: it.produto_id, qtd: String(Number(it.quantidade_g) || 0) }   // meia porção: qtd = multiplicador (ex.: 0,5)
@@ -175,6 +179,10 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
   const save = useMutation({
     mutationFn: async () => {
       if (!nome.trim()) throw new Error('Selecione o produto ou insumo da ficha.')
+      const ruim = (ehProc ? [] : [probs.preco, probs.precoDel]).concat(vincId ? [probs.rend] : []).find(Boolean)
+      if (ruim) throw new Error(ruim)
+      const pesoProb = lerNumEstrito(pesoTxt, 'Peso aproximado', 'g').problema
+      if (NUM_ESTRITO && pesoProb) throw new Error(pesoProb)
       const payload = {
         nome: nome.trim(), categoria: categoria || null, rendimento_porcoes: por,
         preco_venda: ehProc ? null : preco === '' ? null : Number(preco),
@@ -250,10 +258,10 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
           </div>
           <div className="fm-row">
             <div className="fm-g"><label className="fm-l">Rendimento (porções) *</label><input className="fm-i" type="number" min="1" value={porcoes} onChange={(e) => setPorcoes(e.target.value)} /></div>
-            <div className="fm-g"><label className="fm-l">Preço de venda — salão (R$)</label><NumInput className="fm-i" step="0.01" value={preco} disabled={ehProc} onChange={(e) => setPreco(e.target.value)} placeholder={precoProduto ? `Vem do produto: ${brl(precoProduto)}` : 'Ex: 49,90'} />{!preco && precoProduto ? <small className="fm-hint">Vazio = usa o preço do produto ({brl(precoProduto)}). Preencha só p/ um preço diferente.</small> : null}</div>
+            <div className="fm-g"><label className="fm-l">Preço de venda — salão (R$)</label><NumInput className="fm-i" step="0.01" estrito={NUM_ESTRITO} rotulo="Preço de venda (salão)" onProblema={prob('preco')} value={preco} disabled={ehProc} onChange={(e) => setPreco(e.target.value)} placeholder={precoProduto ? `Vem do produto: ${brl(precoProduto)}` : 'Ex: 49,90'} />{!preco && precoProduto ? <small className="fm-hint">Vazio = usa o preço do produto ({brl(precoProduto)}). Preencha só p/ um preço diferente.</small> : null}</div>
           </div>
           <div className="fm-row">
-            <div className="fm-g"><label className="fm-l">Preço de delivery (R$)</label><NumInput className="fm-i" step="0.01" value={precoDel} disabled={ehProc} onChange={(e) => setPrecoDel(e.target.value)} placeholder="Ex: 59,90 (maior, p/ cobrir o iFood)" /><small className="fm-hint">Deixe vazio se for igual ao salão</small></div>
+            <div className="fm-g"><label className="fm-l">Preço de delivery (R$)</label><NumInput className="fm-i" step="0.01" estrito={NUM_ESTRITO} rotulo="Preço de delivery" onProblema={prob('precoDel')} value={precoDel} disabled={ehProc} onChange={(e) => setPrecoDel(e.target.value)} placeholder="Ex: 59,90 (maior, p/ cobrir o iFood)" /><small className="fm-hint">Deixe vazio se for igual ao salão</small></div>
             <div className="fm-g"><label className="fm-l">Status</label><select className="fm-i" value={status} onChange={(e) => setStatus(e.target.value)}><option value="ativa">Ativa</option><option value="rascunho">Rascunho</option><option value="arquivada">Arquivada</option></select></div>
           </div>
 
@@ -263,7 +271,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
             <div className="fm-g"><label className="fm-l">Insumo que receberá o custo</label><SearchSelect value={vincName} options={insNames} placeholder="— Não vincular —" onChange={(nm) => setVincId(insByName.get(nm) || '')} /></div>
             <div className="fm-g"><label className="fm-l">Rendimento da receita *</label>
               <div style={{ display: 'flex', gap: 8 }}>
-                <NumInput className="fm-i" step="any" value={rendVal} disabled={!vincId} onChange={(e) => setRendVal(e.target.value)} placeholder="Ex: 800" style={{ flex: 1 }} />
+                <NumInput className="fm-i" step="any" estrito={NUM_ESTRITO} rotulo="Rendimento da receita" unidade={rendUnid} onProblema={prob('rend')} wrapStyle={{ flex: 1 }} value={rendVal} disabled={!vincId} onChange={(e) => setRendVal(e.target.value)} placeholder="Ex: 800" style={{ flex: 1 }} />
                 <select className="fm-i" value={rendUnid} disabled={!vincId} onChange={(e) => setRendUnid(e.target.value)} style={{ width: 80 }}><option value="kg">kg</option><option value="g">g</option><option value="L">litro</option><option value="ml">ml</option></select>
               </div>
               {vincId && pesoEntrada.maiorKg > 0 && (
@@ -288,7 +296,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
           <div className="ing-add">
             <div className="ing-add-s"><SearchSelect value={addLabel} options={[...addPickMap.keys()]} placeholder="Buscar insumo ou produto (p/ meia porção)" onChange={(lb) => setAddSel(addPickMap.get(lb) || null)} /></div>
             <div className="ing-add-f"><label>UM</label><div className="ing-um">{addSel ? (addSel.kind === 'produto' ? 'porção' : umOf(insMap[addSel.id])) : '—'}</div></div>
-            <div className="ing-add-f"><label>Quantidade</label><NumInput className="ing-qtd" step="any" value={addQtd} onChange={(e) => setAddQtd(e.target.value)} placeholder={addSel?.kind === 'produto' ? 'Ex.: 0,5' : 'Ex.: 0,100'} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionar() } }} /></div>
+            <div className="ing-add-f"><label>Quantidade</label><NumInput className="ing-qtd" step="any" estrito={NUM_ESTRITO} eco={false} rotulo="Quantidade do ingrediente" value={addQtd} onChange={(e) => setAddQtd(e.target.value)} placeholder={addSel?.kind === 'produto' ? 'Ex.: 0,5' : 'Ex.: 0,100'} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); adicionar() } }} /></div>
             <button className="ing-add-btn" onClick={adicionar} disabled={!addSel || !(Number(addQtd) > 0)}>Adicionar</button>
           </div>
           <div className="ing-tbl">

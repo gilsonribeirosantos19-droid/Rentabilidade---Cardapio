@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlZero as brl } from '../lib/format'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 type Fornecedor = { id: string; codigo?: string; razao_social?: string; nome_fantasia?: string; nome?: string; cnpj?: string; contato?: string; whatsapp?: string; cidade?: string }
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; categoria?: string }
@@ -42,6 +43,8 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
   const [buscaForn, setBuscaForn] = useState('')
   const [filtroItens, setFiltroItens] = useState('')
   const [form, setForm] = useState<VForm | null>(null)
+  // 2ª entrega (números estritos): fator da embalagem / preço ambíguo ou inválido bloqueia o Salvar
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
   const { toast, setToast, showToast } = useToastTipo(2600)
 
   const { data: insumos = [] } = useQuery({
@@ -81,6 +84,8 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
 
   const saveMut = useMutation({
     mutationFn: async (f: VForm) => {
+      const ruim = Object.values(probs).find(Boolean)
+      if (ruim) throw new Error(ruim)
       if (!f.insumo_id) throw new Error('Selecione o item interno.')
       if (!selForn) throw new Error('Nenhum fornecedor selecionado.')
       const codigo = (f.codigo_fornecedor || '').trim()
@@ -153,7 +158,7 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
   const selUnd = form?.insumo_id ? (insMap[form.insumo_id]?.unidade_medida || 'un. estoque') : 'un. estoque'
   const showConv = !!(form?.embalagem_descricao && form?.qtd_por_embalagem)
 
-  const abrir = (v?: Vinculo) => setForm(v ? { ...v } : { embalagem_padrao: false })
+  const abrir = (v?: Vinculo) => { setProbs({}); setForm(v ? { ...v } : { embalagem_padrao: false }) }
   const setF = (k: keyof VForm, val: any) => setForm((f) => f ? { ...f, [k]: val } : f)
   const onEmbChange = (val: string) => setForm((f) => { if (!f) return f; const c = calcQtdEmb(val); return { ...f, embalagem_descricao: val, qtd_por_embalagem: c != null ? c : f.qtd_por_embalagem } })
 
@@ -196,7 +201,7 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
               <div className="form-group"><label className="form-label">Embalagem fornecedor</label>
                 <SearchSelect value={form.embalagem_descricao || ''} options={embOpcoes} placeholder="Selecione a embalagem..." onChange={(v) => onEmbChange(v)} />
               </div>
-              <div className="form-group"><label className="form-label">Qt. na Embalagem (un. estoque)</label><NumInput className="form-input" style={{ fontFamily: 'var(--font-num)' }} step="0.001" min="0" placeholder="Auto" value={form.qtd_por_embalagem ?? ''} onChange={(e) => setF('qtd_por_embalagem', e.target.value)} /></div>
+              <div className="form-group"><label className="form-label">Qt. na Embalagem (un. estoque)</label><NumInput className="form-input" style={{ fontFamily: 'var(--font-num)' }} step="0.001" min="0" placeholder="Auto" estrito={NUM_ESTRITO} rotulo="Qt. na embalagem" unidade={selUnd} onProblema={(m) => setProbs((p) => ({ ...p, fator: m }))} value={form.qtd_por_embalagem ?? ''} onChange={(e) => setF('qtd_por_embalagem', e.target.value)} /></div>
             </div>
             <label className="vin-chk"><input type="checkbox" checked={!!form.embalagem_padrao} onChange={(e) => setF('embalagem_padrao', e.target.checked)} /> Embalagem padrão deste fornecedor</label>
             {showConv && <div className="conv-preview"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="17 1 21 5 17 9" /><path d="M3 11V9a4 4 0 0 1 4-4h14" /><polyline points="7 23 3 19 7 15" /><path d="M21 13v2a4 4 0 0 1-4 4H3" /></svg><span>1 {form.embalagem_descricao} = {num(Number(form.qtd_por_embalagem))} {selUnd}</span></div>}
@@ -204,7 +209,7 @@ export function VinculosPane({ fornecedores }: { fornecedores: Fornecedor[] }) {
           <div className="form-section" style={{ marginBottom: 0 }}>
             <div className="form-section-title">Preço</div>
             <div className="form-grid">
-              <div className="form-group"><label className="form-label">Último preço de compra (R$)</label><NumInput className="form-input" step="0.01" min="0" placeholder="0,00" value={form.preco_unitario ?? ''} onChange={(e) => setF('preco_unitario', e.target.value)} /></div>
+              <div className="form-group"><label className="form-label">Último preço de compra (R$)</label><NumInput className="form-input" step="0.01" min="0" placeholder="0,00" estrito={NUM_ESTRITO} rotulo="Último preço de compra" onProblema={(m) => setProbs((p) => ({ ...p, preco: m }))} value={form.preco_unitario ?? ''} onChange={(e) => setF('preco_unitario', e.target.value)} /></div>
               <div className="form-group"><label className="form-label">Data da última entrada</label><input className="form-input" type="date" value={form.ultima_entrada || ''} onChange={(e) => setF('ultima_entrada', e.target.value)} /></div>
             </div>
           </div>

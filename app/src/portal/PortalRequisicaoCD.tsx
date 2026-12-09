@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { num } from '../lib/format'
+import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 import { hojeStr } from '../lib/date'
 
 // Portal › Requisição ao CD — o gerente da filial pede itens ao Centro de Distribuição.
@@ -37,6 +39,7 @@ export function PortalRequisicaoCD() {
 
   const [busca, setBusca] = useState(''); const [filGrupo, setFilGrupo] = useState('')
   const [qty, setQty] = useState<Record<string, string>>({})
+  const [probQ, setProbQ] = useState<Record<string, string | null>>({})   // qtd ambígua/inválida (números estritos) → bloqueia o envio
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [colapso, setColapso] = useState<Set<string>>(new Set())
   const [sheet, setSheet] = useState(false)
@@ -86,6 +89,7 @@ export function PortalRequisicaoCD() {
       if (!lojaId) throw new Error('Loja não associada ao seu perfil.')
       if (!cdLoja) throw new Error('Nenhum Centro de Distribuição configurado. Fale com o administrador.')
       if (!selIds.length) throw new Error('Selecione ao menos um item.')
+      for (const id of selIds) if (probQ[id]) throw new Error(`${insMap[id]?.nome || 'Item'}: ${probQ[id]}`)
       for (const id of selIds) if (num(qty[id]) <= 0) throw new Error('Informe a quantidade de todos os itens.')
       const { data: req, error } = await supabase.from('requisicoes').insert({ tenant_id: tenantId, loja_id: lojaId, cd_loja_id: cdLoja.id, status: 'enviada', origem: 'portal', modo, observacao: obs.trim() || null, solicitante_id: usuario?.id || null }).select('id').single()
       if (error) throw error
@@ -195,7 +199,7 @@ export function PortalRequisicaoCD() {
                       <td>{ins?.nome || id}</td>
                       <td style={{ color: '#64748b' }}>{fmtV(meuSaldoMap[id])}</td>
                       <td style={{ color: '#64748b' }}>{fmtV(cdSaldoMap[id])}</td>
-                      <td className="r"><input type="text" inputMode="decimal" value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
+                      <td className="r"><NumInput step="0.001" estrito={QTD_ESTRITA} eco={false} onProblema={(m) => setProbQ((p) => ({ ...p, [id]: m }))} value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
                     </tr>
                   ) })}
                 </tbody>

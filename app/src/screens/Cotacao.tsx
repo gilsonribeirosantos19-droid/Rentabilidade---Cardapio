@@ -8,6 +8,7 @@ import { usePerms } from '../lib/perms'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlZero as brl } from '../lib/format'
 import { isoD } from '../lib/date'
+import { NUM_ESTRITO, lerNumEstrito, parseQtdEstrito } from '../lib/qtd'
 import { useToastTipo } from '../lib/toast'
 import './cotacao.css'
 
@@ -153,8 +154,9 @@ function NovaCotacao({ tenantId, fornecedores, insumos, onCancel, onCreated, onM
   }
 
   const addManual = () => {
-    const ins = insByNome[insPick]; const q = parseNum(qtd)
+    const ins = insByNome[insPick]; const lq = lerNumEstrito(qtd, 'Quantidade'); const q = NUM_ESTRITO ? lq.valor : parseNum(qtd)
     if (!ins) { onMsg('Escolha o insumo.', 'err'); return }
+    if (NUM_ESTRITO && lq.problema) { onMsg(lq.problema, 'err'); return }   // "4.800" ambíguo não vira 4800 calado
     if (!q || q <= 0) { onMsg('Informe a quantidade.', 'err'); return }
     if (itens.some((x) => x.insumo_id === ins.id)) { onMsg('Esse insumo já está na lista.', 'err'); return }
     setItens((l) => [...l, { insumo_id: ins.id, nome: ins.nome || '—', quantidade: q, unidade: ins.unidade_medida || 'un', detalhe_lojas: null }])
@@ -268,7 +270,10 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
   }, [precos])
 
   const salvarPreco = async (itemId: string, fornId: string, raw: string) => {
-    const v = parseNum(raw)
+    // números estritos (2ª entrega): preço ambíguo ("12.500") ou inválido NÃO grava — avisa e mantém o texto p/ corrigir
+    const lp = lerNumEstrito(raw, 'Preço')
+    if (NUM_ESTRITO && lp.problema) { onMsg(lp.problema, 'err'); return }
+    const v = NUM_ESTRITO ? lp.valor : parseNum(raw)
     const { error } = await supabase.from('cotacao_precos').upsert(
       { tenant_id: tenantId, cotacao_id: id, cotacao_item_id: itemId, fornecedor_id: fornId, preco_unitario: v },
       { onConflict: 'cotacao_item_id,fornecedor_id' })
@@ -277,7 +282,8 @@ function Detalhe({ id, tenantId, fornecedores, insumos, canEdit = true, onBack, 
   }
 
   const comp = useMemo(() => {
-    const val = (itemId: string, fornId: string) => parseNum(px[itemId + '|' + fornId] ?? '')
+    // estrito só p/ texto digitado (ambíguo/inválido = sem preço); vazio segue o comportamento de sempre (parseNum)
+    const val = (itemId: string, fornId: string) => { const s = px[itemId + '|' + fornId] ?? ''; return NUM_ESTRITO && s.trim() ? parseQtdEstrito(s) : parseNum(s) }
     const totals: Record<string, number> = {}; const complete: Record<string, boolean> = {}
     cotForns.forEach((cf) => { totals[cf.fornecedor_id] = 0; complete[cf.fornecedor_id] = true })
     let bestTotal = 0; const winner: Record<string, string | null> = {}; let semForn = 0

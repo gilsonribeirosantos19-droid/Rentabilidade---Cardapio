@@ -9,6 +9,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { num } from '../lib/format'
 import './config.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 // Produção › Lançar › Ordem de Porcionamento (apontamento).
 // Vai para o Portal do Gerente quando ele for migrado. Aponta a pesagem:
@@ -37,6 +38,9 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
   const [qtd, setQtd] = useState('1')
   const [peso, setPeso] = useState('')
   const [linhas, setLinhas] = useState<LinhaD[]>([])
+  // 2ª entrega (números estritos): qtd/peso ambíguo ("1.550") ou inválido bloqueia o Salvar
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
+  const prob = (k: string) => (m: string | null) => setProbs((p) => ({ ...p, [k]: m }))
   const { toast, setToast, showToast } = useToastErr(2600, 6000)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['op-insumos', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('insumos').select('id,nome,codigo_interno,unidade_medida').eq('tenant_id', tenantId); return (data ?? []) as Insumo[] } })
@@ -54,6 +58,7 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
     setItemPorcId(id)
     const ders = derivados.filter((d) => d.item_porcionamento_id === id)
     setLinhas(ders.map((d) => ({ insumoId: d.insumo_id, qtd: '1', peso: '' })))
+    setProbs((p) => ({ qtd: p.qtd, peso: p.peso }))   // derivados novos: descarta problemas das linhas antigas
   }
   const setLinha = (i: number, patch: Partial<LinhaD>) => setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)))
 
@@ -66,6 +71,8 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
   const salvarMut = useMutation({
     mutationFn: async () => {
       if (!itemSel) throw new Error('Selecione o item a ser porcionado.')
+      const ruim = Object.values(probs).find(Boolean)
+      if (ruim) throw new Error(ruim)
       if (pesoEnt <= 0) throw new Error('Informe o peso de entrada.')
       if (!concOk) throw new Error('Os derivados somam mais que a entrada — confira os pesos.')
       const { data: ord, error } = await supabase.from('ordens_porcionamento').insert({
@@ -82,7 +89,7 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
     onError: (e: Error) => { console.error('[OrdemPorcionamento]', e); showToast('Erro: ' + e.message, true) },
   })
 
-  const novaOrdem = () => { setItemPorcId(''); setQtd('1'); setPeso(''); setLinhas([]); setData(nowLocal()) }
+  const novaOrdem = () => { setProbs({}); setItemPorcId(''); setQtd('1'); setPeso(''); setLinhas([]); setData(nowLocal()) }
 
   return (
     <div className="cfg-screen">
@@ -100,8 +107,8 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
           {!lojaFixa && <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Loja</label><select value={lojaSel} onChange={(e) => setLojaSel(e.target.value)}><option value="">—</option>{lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></div>}
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Item a ser porcionado *</label><SearchSelect value={insSel?.nome || ''} options={porcOpts} placeholder="Selecione…" onChange={selecionarItem} /></div>
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>UM</label><input value={insSel?.unidade_medida?.toUpperCase() || ''} readOnly style={{ background: '#f1f5f9' }} /></div>
-          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Quantidade</label><NumInput value={qtd} onChange={(e) => setQtd(e.target.value)} style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
-          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Peso (kg) *</label><NumInput value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="0,000" style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
+          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Quantidade</label><NumInput estrito={NUM_ESTRITO} eco={false} rotulo="Quantidade" onProblema={prob('qtd')} value={qtd} onChange={(e) => setQtd(e.target.value)} style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
+          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Peso (kg) *</label><NumInput estrito={NUM_ESTRITO} rotulo="Peso de entrada" unidade="kg" onProblema={prob('peso')} value={peso} onChange={(e) => setPeso(e.target.value)} placeholder="0,000" style={{ textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Peso médio</label><input value={qtdEnt ? q3(pesoEnt / qtdEnt) : ''} readOnly style={{ background: '#f1f5f9', textAlign: 'right', fontFamily: 'var(--font-num)' }} /></div>
         </div>
       </div>
@@ -120,8 +127,8 @@ export function OrdemPorcionamento({ lojaFixa }: { lojaFixa?: string } = {}) {
                     <tr key={i}>
                       <td>{insMap[l.insumoId]?.nome || '—'}</td>
                       <td className="c muted">{insMap[l.insumoId]?.unidade_medida?.toUpperCase() || '—'}</td>
-                      <td className="r"><input value={l.qtd} onChange={(e) => setLinha(i, { qtd: e.target.value })} style={inp} /></td>
-                      <td className="r"><input value={l.peso} onChange={(e) => setLinha(i, { peso: e.target.value })} placeholder="0,000" style={{ ...inp, background: '#fffdf8' }} /></td>
+                      <td className="r"><NumInput estrito={NUM_ESTRITO} eco={false} rotulo={`Quantidade (${insMap[l.insumoId]?.nome || 'derivado'})`} onProblema={prob('q' + i)} value={l.qtd} onChange={(e) => setLinha(i, { qtd: e.target.value })} style={inp} /></td>
+                      <td className="r"><NumInput estrito={NUM_ESTRITO} eco={false} rotulo={`Peso (${insMap[l.insumoId]?.nome || 'derivado'})`} unidade="kg" onProblema={prob('p' + i)} value={l.peso} onChange={(e) => setLinha(i, { peso: e.target.value })} placeholder="0,000" style={{ ...inp, background: '#fffdf8' }} /></td>
                       <td className="r mono muted">{pm ? q3(pm) : '—'}</td>
                     </tr>
                   )

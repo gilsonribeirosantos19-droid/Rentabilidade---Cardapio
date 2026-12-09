@@ -9,6 +9,7 @@ import { usePerms } from '../lib/perms'
 import { SearchSelect } from '../components/SearchSelect'
 import './config.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 // Produção › Item de Porcionamento — define, para um insumo (matéria-prima),
 // quais derivados ele gera (também insumos), com % rendimento de cada.
@@ -29,6 +30,9 @@ export function ItemPorcionamento() {
   const canEdit = podeEditar('pcp/itens-porc')   // Somente Leitura = não grava
   const qc = useQueryClient()
   const [form, setForm] = useState<Form | null>(null)
+  // 2ª entrega (números estritos): % ambíguo/inválido bloqueia o Salvar com a explicação
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
+  const prob = (k: string) => (m: string | null) => setProbs((p) => ({ ...p, [k]: m }))
   const { toast, setToast, showToast } = useToastErr(2600, 6000)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['ip-insumos', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('insumos').select('id,nome,codigo_interno,unidade_medida,tipo_item').eq('tenant_id', tenantId).eq('ativo', true).order('nome'); return (data ?? []) as Insumo[] } })
@@ -43,8 +47,8 @@ export function ItemPorcionamento() {
   const setorNome = useMemo(() => Object.fromEntries(setores.map((s) => [s.id, s.nome])) as Record<string, string>, [setores])
   const derivsOf = (itemId: string) => derivados.filter((d) => d.item_porcionamento_id === itemId)
 
-  const novo = () => setForm({ insumoId: '', setorId: '', perda: '0', ativo: true, derivados: [{ insumoId: '', rend: '' }] })
-  const editar = (it: Item) => setForm({ id: it.id, insumoId: it.insumo_id, setorId: it.setor_id ?? '', perda: String(it.perda_pct ?? 0), ativo: it.ativo !== false, derivados: derivsOf(it.id).map((d) => ({ insumoId: d.insumo_id, rend: String(d.rendimento_pct ?? 0) })) })
+  const novo = () => { setProbs({}); setForm({ insumoId: '', setorId: '', perda: '0', ativo: true, derivados: [{ insumoId: '', rend: '' }] }) }
+  const editar = (it: Item) => { setProbs({}); setForm({ id: it.id, insumoId: it.insumo_id, setorId: it.setor_id ?? '', perda: String(it.perda_pct ?? 0), ativo: it.ativo !== false, derivados: derivsOf(it.id).map((d) => ({ insumoId: d.insumo_id, rend: String(d.rendimento_pct ?? 0) })) }) }
 
   const setD = (i: number, patch: Partial<FormD>) => setForm((f) => f ? { ...f, derivados: f.derivados.map((d, j) => j === i ? { ...d, ...patch } : d) } : f)
   const addD = () => setForm((f) => f ? { ...f, derivados: [...f.derivados, { insumoId: '', rend: '' }] } : f)
@@ -55,6 +59,8 @@ export function ItemPorcionamento() {
       if (!fm.insumoId) throw new Error('Selecione o item original (matéria-prima).')
       const ders = fm.derivados.filter((d) => d.insumoId)
       if (ders.length === 0) throw new Error('Adicione pelo menos um item derivado.')
+      const ruim = Object.values(probs).find(Boolean)
+      if (ruim) throw new Error(ruim)
       const body = { insumo_id: fm.insumoId, setor_id: fm.setorId || null, perda_pct: parseFloat(fm.perda.replace(',', '.')) || 0, ativo: fm.ativo }
       let itemId = fm.id
       if (itemId) { const { error } = await supabase.from('itens_porcionamento').update(body).eq('id', itemId); if (error) throw error }
@@ -122,7 +128,7 @@ export function ItemPorcionamento() {
                   <SearchSelect value={insMap[form.insumoId]?.nome || ''} options={insNomes} meta={insMeta} placeholder="Selecione o insumo…" onChange={(nm) => setForm({ ...form, insumoId: insByNome.get(nm) || '' })} />
                 </div>
                 <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Setor de Produção</label><select value={form.setorId} onChange={(e) => setForm({ ...form, setorId: e.target.value })}><option value="">—</option>{setores.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>
-                <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Perda esperada (%)</label><NumInput value={form.perda} onChange={(e) => setForm({ ...form, perda: e.target.value })} /></div>
+                <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Perda esperada (%)</label><NumInput estrito={NUM_ESTRITO} eco={false} rotulo="Perda esperada (%)" onProblema={prob('perda')} value={form.perda} onChange={(e) => setForm({ ...form, perda: e.target.value })} /></div>
                 <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Situação</label><select value={form.ativo ? '1' : '0'} onChange={(e) => setForm({ ...form, ativo: e.target.value === '1' })}><option value="1">Ativo</option><option value="0">Inativo</option></select></div>
               </div>
 
@@ -134,7 +140,7 @@ export function ItemPorcionamento() {
                       <tr key={i}>
                         <td><SearchSelect value={insMap[d.insumoId]?.nome || ''} options={insNomes} meta={insMeta} placeholder="Selecione o derivado…" onChange={(nm) => setD(i, { insumoId: insByNome.get(nm) || '' })} /></td>
                         <td className="c muted">{insMap[d.insumoId]?.unidade_medida || '—'}</td>
-                        <td className="r"><NumInput value={d.rend} onChange={(e) => setD(i, { rend: e.target.value })} style={{ width: 90, height: 28, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)' }} /></td>
+                        <td className="r"><NumInput estrito={NUM_ESTRITO} eco={false} rotulo="Rendimento do derivado (%)" onProblema={prob('r' + i)} value={d.rend} onChange={(e) => setD(i, { rend: e.target.value })} style={{ width: 90, height: 28, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 8px', fontFamily: 'var(--font-num)' }} /></td>
                         <td className="c">{canEdit && <button className="act del" onClick={() => rmD(i)} title="Remover"><X {...ICO} /></button>}</td>
                       </tr>
                     ))}
