@@ -6,20 +6,20 @@
 -- tenant de testes. Considera TODAS as empresas (o SQL Editor enxerga tudo).
 -- ════════════════════════════════════════════════════════════════════════════════════════════
 with fluxos(ordem, fluxo, uso, frequencia, rotina) as (values
-  -- uso: 'PRODUÇÃO' = a operação usa no dia a dia · 'DISPONÍVEL' = existe no sistema mas a operação não usa
+  -- uso: 'PRODUÇÃO' = a operação usa no dia a dia · 'DISPONÍVEL' = existe no sistema mas a operação não usa (CD/transferência: uso FUTURO — dono 09/12)
   --      (comprovar provocando na empresa de testes) · 'A CONFIRMAR' = dono ainda vai dizer se usa
   ( 1, 'Saída manual (consumo/perda/vencimento)',      'PRODUÇÃO',    'diária',     'registrar_saida_estoque'),
   ( 2, 'Entrada manual + NF-e lançada pelo Monitor (ERP)', 'PRODUÇÃO', 'diária',     'registrar_entrada_estoque'),
   ( 3, 'Recebimento de NF-e pelo Portal',              'DISPONÍVEL',  '—',          'processar_recebimento_nfe'),
-  ( 4, 'Edição de saída',                              'A CONFIRMAR', 'semanal',    'editar_saida_estoque'),
+  ( 4, 'Edição de saída',                              'PRODUÇÃO'   , 'semanal',    'editar_saida_estoque'),
   ( 5, 'Baixa por etiqueta',                           'FORA',        '—',          '(etiqueta = só validade, não mexe em estoque)'),
-  ( 6, 'Requisição do CD (atender)',                   'A CONFIRMAR', 'semanal',    'atender_requisicao'),
-  ( 7, 'Transferência entre lojas',                    'A CONFIRMAR', 'semanal',    'transferir_estoque'),
+  ( 6, 'Requisição do CD (atender)',                   'DISPONÍVEL' , 'semanal',    'atender_requisicao'),
+  ( 7, 'Transferência entre lojas',                    'DISPONÍVEL' , 'semanal',    'transferir_estoque'),
   ( 8, 'Encerramento de inventário',                   'PRODUÇÃO',    'mensal',     'encerrar_inventario'),
-  ( 9, 'Ajuste de estoque',                            'A CONFIRMAR', 'rara',       'ajustar_estoque_loja'),
+  ( 9, 'Ajuste de estoque',                            'PRODUÇÃO'   , 'rara',       'ajustar_estoque_loja'),
   (10, 'Estorno de NF-e',                              'PRODUÇÃO',    'rara',       'estornar_nfe'),
   (11, 'Recálculo de custo (aplicar)',                 'PRODUÇÃO',    'rara',       'aplicar_recalc_custo_medio'),
-  (12, 'Perdas do Portal',                             'A CONFIRMAR', 'diária',     '(hoje NÃO movimenta estoque — entra na E2)'),
+  (12, 'Perdas do Portal',                             'PRODUÇÃO'   , 'diária',     '(hoje NÃO movimenta estoque — entra na E2)'),
   (13, 'Tarefas automáticas (cron)',                   'PRODUÇÃO',    'automática', '(nenhuma deve gravar saldo — conferir canal cron = 0)')
 ),
 obs as (
