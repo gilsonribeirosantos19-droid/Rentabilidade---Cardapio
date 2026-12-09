@@ -8,6 +8,7 @@ import { ChartBox } from '../components/ChartBox'
 import { brl } from '../lib/format'
 import './pdv.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 type Fat = { id: string; data: string; canal?: string; valor?: number; observacao?: string | null }
 
@@ -27,6 +28,7 @@ export function PdvFaturamento() {
   const [ate, setAte] = useState(hojeLocal())
   const [agrup, setAgrup] = useState<'dia' | 'semana' | 'canal'>('dia')
   const [modal, setModal] = useState<Form | null>(null)
+  const [probValor, setProbValor] = useState<string | null>(null)   // valor ambíguo/inválido (números estritos) → bloqueia o Salvar
   const { toast, setToast, showToast } = useToastTipo(3200)
 
   const { data: fats = [] } = useQuery({
@@ -97,6 +99,7 @@ export function PdvFaturamento() {
 
   const saveMut = useMutation({
     mutationFn: async (f: Form) => {
+      if (probValor) throw new Error(probValor)
       const valor = parseFloat(f.valor)
       if (!f.data || !f.canal || isNaN(valor) || valor <= 0) throw new Error('Preencha data, canal e valor.')
       const payload = { tenant_id: tenantId, data: f.data, canal: f.canal, valor, observacao: f.obs.trim() || null }
@@ -125,7 +128,7 @@ export function PdvFaturamento() {
           <span style={{ color: '#94a3b8' }}>–</span>
           <input type="date" className="field" value={ate} onChange={(e) => setAte(e.target.value)} />
         </div>
-        <button className="btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => setModal(novoForm())}>+ Lançar faturamento</button>
+        <button className="btn-ghost" style={{ marginLeft: 'auto' }} onClick={() => { setProbValor(null); setModal(novoForm()) }}>+ Lançar faturamento</button>
       </div>
 
       <div className="kpi-row">
@@ -221,7 +224,7 @@ export function PdvFaturamento() {
                 <option value="salão">Salão</option><option value="delivery">Delivery próprio</option><option value="ifood">iFood</option><option value="rappi">Rappi</option><option value="outros">Outros</option>
               </select>
             </div>
-            <div className="fg"><label>Valor (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" value={modal.valor} onChange={(e) => setF('valor', e.target.value)} /></div>
+            <div className="fg"><label>Valor (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" estrito={NUM_ESTRITO} rotulo="Valor" onProblema={setProbValor} value={modal.valor} onChange={(e) => setF('valor', e.target.value)} /></div>
             <div className="fg"><label>Observação</label><input type="text" placeholder="Opcional" value={modal.obs} onChange={(e) => setF('obs', e.target.value)} /></div>
             <div className="modal-foot">
               <button className="btn-sec" onClick={() => setModal(null)}>Cancelar</button>

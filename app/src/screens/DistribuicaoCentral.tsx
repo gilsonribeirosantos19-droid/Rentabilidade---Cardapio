@@ -7,6 +7,8 @@ import './fiscal.css'
 import './distribuicao.css'
 import { Romaneio } from './Romaneio'
 import { brl, num } from '../lib/format'
+import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 
 // Distribuição › Central de Distribuição — o CD (matriz) atende as requisições das
 // filiais: separa, gera romaneio e confirma o envio (dispara transferir_estoque CD→filial).
@@ -34,6 +36,7 @@ export function DistribuicaoCentral() {
   const [busca, setBusca] = useState('')
   const [sel, setSel] = useState<Req | null>(null)
   const [atend, setAtend] = useState<Record<string, string>>({})
+  const [probA, setProbA] = useState<Record<string, string | null>>({})   // qtd atendida ambígua/inválida (números estritos) → bloqueia o envio
   const [rom, setRom] = useState(false)
   const [busy, setBusy] = useState(false)
   const { toast, setToast, showToast } = useToastTipo(3500)
@@ -94,6 +97,8 @@ export function DistribuicaoCentral() {
 
   const confirmarEnvio = async () => {
     if (!sel || !sel.cd_loja_id) { showToast('Requisição sem CD de origem definido.', 'err'); return }
+    const ruim = itens.find((it) => probA[it.id])
+    if (ruim) { showToast(`${insMap[ruim.insumo_id]?.nome || 'Item'}: ${probA[ruim.id]}`, 'err'); return }
     if (!confirm(`Confirmar o envio da ${reqNo(sel.numero)}? Isso dá baixa no CD e entrada na filial (transferência).`)) return
     setBusy(true)
     try {
@@ -187,7 +192,7 @@ export function DistribuicaoCentral() {
                       <td className="c" style={{ color: '#94a3b8' }}>{it.unidade || ins?.unidade_medida || '—'}</td>
                       <td className="r mono">{fmtQ(it.qtd_pedida)}</td>
                       <td className="r mono" style={{ color: disp <= 0 ? '#dc2626' : '#0f766e' }}>{fmtQ(disp)}</td>
-                      <td className="r"><input value={atend[it.id] ?? ''} onChange={(e) => setAtend((a) => ({ ...a, [it.id]: e.target.value }))} style={{ width: 84, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 7px', fontFamily: 'var(--font-num)', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
+                      <td className="r"><NumInput step="0.001" estrito={QTD_ESTRITA} eco={false} onProblema={(m) => setProbA((p) => ({ ...p, [it.id]: m }))} value={atend[it.id] ?? ''} onChange={(e) => setAtend((a) => ({ ...a, [it.id]: e.target.value }))} style={{ width: 84, height: 28, border: '1px solid ' + (falta ? '#fca5a5' : '#cbd5e1'), borderRadius: 5, textAlign: 'right', padding: '0 7px', fontFamily: 'var(--font-num)', fontSize: 12, background: falta ? '#fef2f2' : '#fff' }} /></td>
                     </tr>
                   ) })}
                 {!itens.length && <tr><td colSpan={5} className="empty">Sem itens.</td></tr>}

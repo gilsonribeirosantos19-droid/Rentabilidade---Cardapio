@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import './config.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 // Configurações › Parâmetros — regras de negócio (tabela `parametros`: modulo, chave, valor=string).
 // Parâmetros "Em breve" salvam mas não têm efeito ainda → ficam desabilitados com selo.
@@ -149,11 +150,19 @@ export function ConfigParametros() {
     setVal(next)
   }, [params])
 
+  // números estritos (2ª entrega): parâmetro ambíguo/inválido por campo → bloqueia o Salvar do módulo
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
   const setField = (mod: string, chave: string, v: string) => setVal((p) => ({ ...p, [`${mod}.${chave}`]: v }))
   const toggleOpen = (k: string) => setOpen((p) => { const s = new Set(p); s.has(k) ? s.delete(k) : s.add(k); return s })
 
   const salvarMut = useMutation({
     mutationFn: async (mod: Modulo) => {
+      for (const f of mod.fields) {
+        if (f.type !== 'input') continue
+        const k = `${mod.key}.${f.chave}`
+        if (probs[k]) throw new Error(probs[k] as string)
+        if (String(val[k] ?? f.def).trim() === '') throw new Error(`Preencha "${f.label}".`)   // vazio não vira parâmetro em branco
+      }
       const rows = mod.fields.map((f) => ({ tenant_id: tenantId, modulo: mod.key, chave: f.chave, valor: String(val[`${mod.key}.${f.chave}`] ?? f.def) }))
       const { error } = await supabase.from('parametros').upsert(rows, { onConflict: 'tenant_id,modulo,chave' })
       if (error) throw error
@@ -201,7 +210,7 @@ export function ConfigParametros() {
                             </select>
                           )}
                           {f.type === 'input' && (
-                            <NumInput className="p-input" min={f.min} max={f.max} step={f.step} disabled={dis} value={val[key] ?? f.def} onChange={(e) => setField(m.key, f.chave, e.target.value)} />
+                            <NumInput className="p-input" min={f.min} max={f.max} step={f.step} disabled={dis} estrito={NUM_ESTRITO} eco={false} rotulo={f.label} onProblema={(msg) => setProbs((p) => ({ ...p, [key]: msg }))} value={val[key] ?? f.def} onChange={(e) => setField(m.key, f.chave, e.target.value)} />
                           )}
                           {f.hint && <div className="p-hint">{f.hint}</div>}
                         </div>

@@ -6,6 +6,8 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { num } from '../lib/format'
+import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 import { hojeStr } from '../lib/date'
 
 // Portal › Solicitação de Compra — o gerente seleciona insumos por grupo,
@@ -43,7 +45,6 @@ const optsDe = (i: Insumo | undefined, cur?: string): { value: string; label: st
 }
 const brl = (v: number) => 'R$ ' + v.toFixed(2).replace('.', ',')
 // arruma o texto digitado pra 3 casas ao sair do campo (1 -> 1,000); vazio/zero fica como está
-const fmtQtd = (v?: string) => { const n = num(v); return v && n > 0 ? n.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : (v || '') }
 const hoje7 = () => new Date(Date.now() + 7 * 86400000).toLocaleDateString('en-CA')
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const ymd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
@@ -60,6 +61,7 @@ export function PortalSolicitacao() {
 
   const [busca, setBusca] = useState(''); const [filGrupo, setFilGrupo] = useState('')
   const [qty, setQty] = useState<Record<string, string>>({})
+  const [probQ, setProbQ] = useState<Record<string, string | null>>({})   // qtd ambígua/inválida (números estritos) → bloqueia o envio
   const [un, setUn] = useState<Record<string, string>>({})
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [colapso, setColapso] = useState<Set<string>>(new Set())
@@ -117,6 +119,7 @@ export function PortalSolicitacao() {
 
   const toggle = (id: string, on: boolean) => {
     setSel((s) => { const n = new Set(s); on ? n.add(id) : n.delete(id); return n })
+    setProbQ((p) => (p[id] ? { ...p, [id]: null } : p))   // campo remonta limpo: descarta problema antigo
     if (on) { setQty((q) => (q[id] ? q : { ...q, [id]: '1' })); setUn((u) => (u[id] ? u : { ...u, [id]: defUn(insMap[id]) })) }
   }
   // NÃO mexer na seleção ao editar a quantidade — senão limpar o campo remove a linha.
@@ -131,6 +134,7 @@ export function PortalSolicitacao() {
   const enviarMut = useMutation({
     mutationFn: async () => {
       if (!lojaId) throw new Error('Loja não associada ao seu perfil.')
+      for (const id of selIds) if (probQ[id]) throw new Error(`${insMap[id]?.nome || 'Item'}: ${probQ[id]}`)
       for (const id of selIds) if (num(qty[id]) <= 0) throw new Error('Informe a quantidade de todos os itens.')
       if (!selIds.length) throw new Error('Selecione ao menos um item.')
       const { data: ped, error } = await supabase.from('pedidos_compra').insert({ tenant_id: tenantId, loja_id: lojaId, fornecedor_id: null, status: 'solicitado', data_pedido: hojeStr(), data_entrega_prevista: entrega || null, observacao: obs.trim() || null, solicitante_id: usuario?.id || null }).select('id').single()
@@ -225,7 +229,7 @@ export function PortalSolicitacao() {
                       <td style={{ color: '#64748b' }}>{fmtV(saldoMap[id])}</td>
                       <td className="col-hide-mob" style={{ color: '#64748b' }}>—</td>
                       <td style={{ color: '#64748b' }}>—</td>
-                      <td className="r"><input type="text" inputMode="decimal" value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} onBlur={(e) => onQty(id, fmtQtd(e.target.value))} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
+                      <td className="r"><NumInput step="0.001" estrito={QTD_ESTRITA} eco={false} onProblema={(m) => setProbQ((p) => ({ ...p, [id]: m }))} value={qty[id] ?? ''} onChange={(e) => onQty(id, e.target.value)} style={{ width: 96, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5, color: '#0f172a', background: '#fff' }} /></td>
                       <td><select value={un[id] || u} onChange={(e) => setUn((uu) => ({ ...uu, [id]: e.target.value }))} style={{ height: 24, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 12 }}>{optsDe(ins, un[id] || u).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select></td>
                     </tr>
                   ) })}
@@ -303,6 +307,7 @@ function VerEditarSolic({ pedido, insMap, loja, onClose, onSaved }: { pedido: Pe
   const [obs, setObs] = useState(pedido.observacao || '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [probQ, setProbQ] = useState<Record<string, string | null>>({})   // qtd ambígua/inválida → bloqueia (vazio por engano apagaria o item)
   useEffect(() => {
     let alive = true
     ;(async () => {
@@ -330,6 +335,8 @@ function VerEditarSolic({ pedido, insMap, loja, onClose, onSaved }: { pedido: Pe
 
   const salvar = async () => {
     setErr('')
+    const ruim = itens.find((x) => probQ[x.id])
+    if (ruim) { setErr(`${insMap[ruim.insumo_id]?.nome || 'Item'}: ${probQ[ruim.id]}`); return }
     const val = itens.filter((x) => num(x.qtd) > 0)
     if (!val.length) { setErr('Deixe ao menos 1 item com quantidade maior que zero.'); return }
     setBusy(true)
@@ -363,7 +370,7 @@ function VerEditarSolic({ pedido, insMap, loja, onClose, onSaved }: { pedido: Pe
                     ? <select value={it.un} onChange={(e) => setItens((a) => a.map((x) => x.id === it.id ? { ...x, un: e.target.value } : x))} style={{ height: 26, border: '1px solid #cbd5e1', borderRadius: 6, fontSize: 12 }}>{optsDe(insMap[it.insumo_id], it.un).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
                     : unidLabel(it.un)}</td>
                   <td className="r">{editavel
-                    ? <input type="text" inputMode="decimal" value={it.qtd} onChange={(e) => setItens((a) => a.map((x) => x.id === it.id ? { ...x, qtd: e.target.value } : x))} onBlur={(e) => setItens((a) => a.map((x) => x.id === it.id ? { ...x, qtd: fmtQtd(e.target.value) } : x))} style={{ width: 90, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5 }} />
+                    ? <NumInput step="0.001" estrito={QTD_ESTRITA} eco={false} onProblema={(m) => setProbQ((p) => ({ ...p, [it.id]: m }))} value={it.qtd} onChange={(e) => setItens((a) => a.map((x) => x.id === it.id ? { ...x, qtd: e.target.value } : x))} style={{ width: 90, height: 30, border: '1px solid #cbd5e1', borderRadius: 6, textAlign: 'right', padding: '0 10px', fontFamily: 'var(--font-num)', fontSize: 13.5 }} />
                     : <span className="mono">{num(it.qtd).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}</span>}</td>
                   <td className="r">{p != null && p > 0 ? <span className="mono">{brl(p)} <span style={{ color: '#94a3b8', fontSize: 11 }}>/{shortUn(insMap[it.insumo_id]?.unidade_medida)}</span></span> : <span style={{ color: '#94a3b8' }}>—</span>}</td>
                   {editavel && <td className="r"><button className="p-btn" title="Remover item" onClick={() => setItens((a) => a.filter((x) => x.id !== it.id))}>🗑</button></td>}

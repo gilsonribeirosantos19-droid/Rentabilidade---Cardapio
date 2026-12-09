@@ -9,6 +9,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 
 type Insumo = { id: string; nome?: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; rendimento_pct?: number; ativo?: boolean }
 type Teste = { id: string; insumo_id: string; peso_bruto?: number; peso_liquido?: number; rendimento_pct?: number; observacao?: string | null; criado_em?: string }
@@ -30,6 +31,8 @@ export function Rendimentos() {
   const [pag, setPag] = useState(1)
   const [porPag, setPorPag] = useState(10)
   const [modal, setModal] = useState<{ id: string | null; form: Form } | null>(null)
+  // 2ª entrega (números estritos): peso ambíguo/inválido bloqueia o Salvar com a explicação
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
   const { toast, setToast, showToast } = useToastTipo(3200)
 
   const { data, isLoading } = useQuery({
@@ -71,6 +74,8 @@ export function Rendimentos() {
   const saveMut = useMutation({
     mutationFn: async ({ id, form }: { id: string | null; form: Form }) => {
       const insumoId = form.insumo_id
+      const ruim = Object.values(probs).find(Boolean)
+      if (ruim) throw new Error(ruim)
       const bruto = parseFloat(form.peso_bruto) || 0
       const liquido = parseFloat(form.peso_liquido) || 0
       if (!insumoId) throw new Error('Selecione um insumo.')
@@ -154,7 +159,7 @@ export function Rendimentos() {
         <div className="ds-actions">
           <span style={{ fontSize: 12, color: '#94a3b8', fontWeight: 600 }}>{filtrado.length} registro{filtrado.length !== 1 ? 's' : ''}</span>
           <button className="btn-ghost" onClick={exportarCSV}>Exportar CSV</button>
-          <button className="btn-primary" onClick={() => setModal({ id: null, form: novoForm() })}>+ Novo Teste</button>
+          <button className="btn-primary" onClick={() => { setProbs({}); setModal({ id: null, form: novoForm() }) }}>+ Novo Teste</button>
         </div>
       </div>
 
@@ -192,7 +197,7 @@ export function Rendimentos() {
                         <td className="r mono">{custoPerda != null ? fmtBRL(custoPerda) : 'R$ 0,00'}</td>
                         <td>
                           <div className="rd-act">
-                            <button onClick={() => setModal({ id: t.id, form: { insumo_id: t.insumo_id, peso_bruto: String(bruto), peso_liquido: String(liquido), observacao: t.observacao || '' } })}>Editar</button>
+                            <button onClick={() => { setProbs({}); setModal({ id: t.id, form: { insumo_id: t.insumo_id, peso_bruto: String(bruto), peso_liquido: String(liquido), observacao: t.observacao || '' } }) }}>Editar</button>
                             <button className="del" onClick={() => excluir(t.id, t.insumo_id)}>Excluir</button>
                           </div>
                         </td>
@@ -235,11 +240,11 @@ export function Rendimentos() {
             <div className="row2">
               <div className="fg">
                 <label>Peso Bruto (kg) *</label>
-                <NumInput min="0" step="0.001" placeholder="Ex: 5,000" value={modal.form.peso_bruto} onChange={(e) => setModal((m) => m && ({ ...m, form: { ...m.form, peso_bruto: e.target.value } }))} />
+                <NumInput min="0" step="0.001" placeholder="Ex: 5,000" estrito={NUM_ESTRITO} rotulo="Peso bruto" unidade="kg" onProblema={(m) => setProbs((p) => ({ ...p, bruto: m }))} value={modal.form.peso_bruto} onChange={(e) => setModal((m) => m && ({ ...m, form: { ...m.form, peso_bruto: e.target.value } }))} />
               </div>
               <div className="fg">
                 <label>Peso Líquido (kg) *</label>
-                <NumInput min="0" step="0.001" placeholder="Ex: 4,250" value={modal.form.peso_liquido} onChange={(e) => setModal((m) => m && ({ ...m, form: { ...m.form, peso_liquido: e.target.value } }))} />
+                <NumInput min="0" step="0.001" placeholder="Ex: 4,250" estrito={NUM_ESTRITO} rotulo="Peso líquido" unidade="kg" onProblema={(m) => setProbs((p) => ({ ...p, liquido: m }))} value={modal.form.peso_liquido} onChange={(e) => setModal((m) => m && ({ ...m, form: { ...m.form, peso_liquido: e.target.value } }))} />
               </div>
             </div>
             {pv && (

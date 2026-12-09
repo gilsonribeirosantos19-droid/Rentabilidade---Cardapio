@@ -14,6 +14,7 @@ import { calcFator } from '../lib/embalagem'
 import { fatorCustoNota, custoUnitarioReal } from '../lib/nfeCusto'
 import './fiscal.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
 
 // Período: rótulos do dropdown com busca ↔ valor interno
 const PER_OPTS = ['Todos', 'Mês Atual', 'Mês Anterior', 'Período']
@@ -73,6 +74,7 @@ export function MonitorNfe() {
   const [periodo, setPeriodo] = useState('todos'); const [de, setDe] = useState(''); const [ate, setAte] = useState('')
   const [chkPend, setChkPend] = useState(true), [chkProc, setChkProc] = useState(true), [chkErro, setChkErro] = useState(true), [chkCanc, setChkCanc] = useState(false), [chkReceber, setChkReceber] = useState(true)
   const [receb, setReceb] = useState<Record<string, { q: string; m: string }>>({})   // conferência em edição (por item)
+  const [recebProb, setRecebProb] = useState<Record<string, string | null>>({})   // qtd recebida ambígua/inválida (por item) → bloqueia a confirmação
   const [confBusy, setConfBusy] = useState(false)
   const [tab, setTab] = useState<'nfe' | 'itens' | 'apr' | 'erros'>('nfe')
   const [sel, setSel] = useState<string | null>(null)
@@ -274,6 +276,8 @@ export function MonitorNfe() {
   const confirmarRecebimento = async (semConf: boolean) => {
     if (!selNfe) return
     if (!(selNfe.loja_id || lojaId)) { showToast('NF-e sem loja — selecione uma loja no topo.', 'err'); return }
+    const ruim = semConf ? null : itens.map((it) => recebProb[it.id]).find(Boolean)
+    if (ruim) { showToast(ruim, 'err'); return }
     const agora = new Date().toISOString()
     setConfBusy(true)
     try {
@@ -464,7 +468,7 @@ export function MonitorNfe() {
                           const val = rq !== undefined && rq !== '' ? Number(rq) : notaQ
                           const dif = +(val - notaQ).toFixed(3)
                           return <>
-                            <td className="r"><NumInput className="field" style={{ width: 84, textAlign: 'right', fontFamily: 'var(--font-num)' }} step="0.001" min="0" value={rq !== undefined ? rq : String(notaQ)} onChange={(e) => setRecebQ(it.id, e.target.value)} /></td>
+                            <td className="r"><NumInput className="field" style={{ width: 84, textAlign: 'right', fontFamily: 'var(--font-num)' }} step="0.001" min="0" estrito={QTD_ESTRITA} eco={false} rotulo={`Quantidade recebida (${it.descricao_nfe || 'item'})`} unidade={it.unidade_nfe || undefined} onProblema={(m) => setRecebProb((p) => ({ ...p, [it.id]: m }))} value={rq !== undefined ? rq : String(notaQ)} onChange={(e) => setRecebQ(it.id, e.target.value)} /></td>
                             <td className="r mono" style={{ color: dif !== 0 ? '#dc2626' : '#94a3b8', fontWeight: 600 }}>{dif > 0 ? '+' : ''}{fmtQ(dif)}</td>
                             <td>{dif !== 0 ? <select className="field" value={receb[it.id]?.m || ''} onChange={(e) => setRecebM(it.id, e.target.value)}><option value="">Motivo…</option><option>Avaria / quebra</option><option>Falta na entrega</option><option>Sobra</option><option>Validade curta</option><option>Divergência de preço</option><option>Outro</option></select> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                           </>
@@ -563,6 +567,7 @@ function CorrigirItem({ item, nfe, insumos, vinculos, forn, lojas, tenantId, onC
   const [insId, setInsId] = useState('')
   const [embDesc, setEmbDesc] = useState('')
   const [qtEmb, setQtEmb] = useState('1')
+  const [probEmb, setProbEmb] = useState<string | null>(null)   // fator ambíguo/inválido (2ª entrega)
   const [codForn, setCodForn] = useState(item.codigo_item_fornecedor || '')
   const [descr, setDescr] = useState(item.descricao_nfe || '')
   const [embPadrao, setEmbPadrao] = useState(false)
@@ -594,6 +599,7 @@ function CorrigirItem({ item, nfe, insumos, vinculos, forn, lojas, tenantId, onC
   const salvar = async () => {
     if (!forn) return onToast('Fornecedor não cadastrado. Cadastre-o em Cadastros › Fornecedores antes de corrigir.', 'err')
     if (!insId) return onToast('Selecione o item interno.', 'err')
+    if (probEmb) return onToast(probEmb, 'err')
     if (f <= 0) return onToast('Informe a Qt. na embalagem.', 'err')
     setSaving(true)
     try {
@@ -676,14 +682,14 @@ function CorrigirItem({ item, nfe, insumos, vinculos, forn, lojas, tenantId, onC
               <div className="cor-fg"><label>Item interno (estoque) *</label><SearchSelect value={insSel?.nome || ''} options={[...new Set(insumos.map((i) => i.nome))]} meta={insMeta} placeholder="Pesquisar por nome ou código..." onChange={(nm) => setInsId(insByName.get(nm) || '')} /></div>
               <div className="cor-fg"><label>Un. controle *</label><input readOnly value={insSel?.unidade_medida || ''} placeholder="—" /></div>
               <div className="cor-fg"><label>Emb. (fornecedor) *</label><SearchSelect value={embDesc} options={embOpts} placeholder="Selecione..." onChange={onEmb} /></div>
-              <div className="cor-fg"><label>Qt. na emb. *</label><NumInput className="mono" step="0.001" min="0" value={qtEmb} onChange={(e) => setQtEmb(e.target.value)} /></div>
+              <div className="cor-fg"><label>Qt. na emb. *</label><NumInput className="mono" step="0.001" min="0" estrito={NUM_ESTRITO} rotulo="Qt. na embalagem" onProblema={setProbEmb} value={qtEmb} onChange={(e) => setQtEmb(e.target.value)} /></div>
             </div>
             <div className="cor-r2">
               <div className="cor-fg"><label>Código no fornecedor</label><input className="mono" value={codForn} onChange={(e) => setCodForn(e.target.value)} placeholder="(da NF-e)" /></div>
               <div className="cor-fg"><label>Descrição do item (NF-e)</label><input value={descr} onChange={(e) => setDescr(e.target.value)} /></div>
               <div className="cor-fg"><label>Valor unitário (NF-e)</label><input className="mono" readOnly value={brl(item.valor_unitario)} /></div>
               <label className="cor-chk"><input type="checkbox" checked={embPadrao} onChange={(e) => setEmbPadrao(e.target.checked)} /> Embalagem padrão deste fornecedor</label>
-              <div className="cor-fg"><label>&nbsp;</label><div style={{ display: 'flex', gap: 8 }}>{editId && <button className="cor-back" style={{ height: 31 }} onClick={reset}>Cancelar</button>}<button className="cor-add" disabled={saving || !forn || !camposOk} title={!forn ? 'Cadastre o fornecedor antes de corrigir' : !camposOk ? 'Preencha Item interno, Embalagem e Qt. na embalagem' : undefined} onClick={salvar}>{saving ? 'Salvando…' : (editId ? 'Salvar vínculo' : '+ Incluir vínculo')}</button></div></div>
+              <div className="cor-fg"><label>&nbsp;</label><div style={{ display: 'flex', gap: 8 }}>{editId && <button className="cor-back" style={{ height: 31 }} onClick={reset}>Cancelar</button>}<button className="cor-add" disabled={saving || !forn || !camposOk} title={!forn ? 'Cadastre o fornecedor antes de corrigir' : probEmb ? probEmb : !camposOk ? 'Preencha Item interno, Embalagem e Qt. na embalagem' : undefined} onClick={salvar}>{saving ? 'Salvando…' : (editId ? 'Salvar vínculo' : '+ Incluir vínculo')}</button></div></div>
             </div>
             {f > 0 && insSel && <div className="cor-conv">{fmtQ(q)} {item.unidade_nfe || ''} × {fmtQ(f)} = {fmtQ(q * f)} {insSel.unidade_medida || ''} no estoque · Custo/un: {brl((item.valor_unitario || 0) / f)}</div>}
           </div>

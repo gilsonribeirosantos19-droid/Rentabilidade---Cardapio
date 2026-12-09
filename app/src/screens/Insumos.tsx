@@ -10,6 +10,7 @@ import { useLoja } from '../lib/loja'
 import { brlCur as brl } from '../lib/format'
 import './insumos.css'
 import { NumInput } from '../components/NumInput'
+import { NUM_ESTRITO } from '../lib/qtd'
 import { matchBusca, acharDuplicado } from '../lib/nome'
 
 // Title Case pt-BR enquanto digita: 1ª letra de cada palavra maiúscula (igual à normalização do banco)
@@ -71,6 +72,7 @@ export function Insumos() {
   const [tab, setTab] = useState<'cadastro' | 'produtos' | 'custos'>('produtos')
   const [cadSub, setCadSub] = useState<'basico' | 'emb'>('basico')   // sub-abas do cadastro (evita form muito longo)
   const [cadForm, setCadForm] = useState<Form>(novoForm())
+  const [probEmb, setProbEmb] = useState<string | null>(null)   // qtd. de embalagem ambígua/inválida (números estritos) → bloqueia o Salvar
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
   const [pconta, setPConta] = useState<{ ins: Insumo; x: number; y: number } | null>(null); const [pbusca, setPBusca] = useState('')
   const [dup, setDup] = useState<Insumo | null>(null); const [dupNome, setDupNome] = useState('')
@@ -189,6 +191,7 @@ export function Insumos() {
       if (!nome) throw new Error('Informe a descrição.')
       if (!f.tipo_item) throw new Error('Selecione o tipo do item.')
       if (!f.unidade_medida) throw new Error('Selecione a unidade.')
+      if (probEmb) throw new Error(probEmb)
       const und = f.unidade_medida || null
       // só grava embalagens se a gerente configurou (senão fica [] = usa a lista genérica no Portal)
       const embs = (f.embalagens || []).filter((e) => (e.nome || '').trim())
@@ -341,7 +344,7 @@ export function Insumos() {
             {cadSub === 'emb' && (
               <div className="form-section">
                 <div className="form-section-title">Embalagens de compra</div>
-                <EmbalagensEditor unidadeBase={cadForm.unidade_medida} value={cadForm.embalagens} onChange={(v) => setCadForm((f) => ({ ...f, embalagens: v }))} />
+                <EmbalagensEditor unidadeBase={cadForm.unidade_medida} value={cadForm.embalagens} onProblema={setProbEmb} onChange={(v) => setCadForm((f) => ({ ...f, embalagens: v }))} />
               </div>
             )}
 
@@ -586,7 +589,11 @@ function FSel({ value, onChange, ph, options }: { value: string; onChange: (v: s
 }
 
 // Editor das embalagens de compra do item (modelo Everest): a gerente pede numa delas; a conversão fica no monitor.
-function EmbalagensEditor({ unidadeBase, value, onChange }: { unidadeBase?: string; value?: Embalagem[]; onChange: (v: Embalagem[]) => void }) {
+function EmbalagensEditor({ unidadeBase, value, onChange, onProblema }: { unidadeBase?: string; value?: Embalagem[]; onChange: (v: Embalagem[]) => void; onProblema?: (msg: string | null) => void }) {
+  // números estritos (2ª entrega): problema por linha → a tela recebe o 1º (bloqueia o Salvar)
+  const [probs, setProbs] = useState<Record<number, string | null>>({})
+  useEffect(() => { onProblema?.(Object.values(probs).find(Boolean) ?? null) }, [probs])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => onProblema?.(null), [])   // eslint-disable-line react-hooks/exhaustive-deps
   const base = (unidadeBase || 'un').toLowerCase().trim()
   // linha BASE = a UNIDADE DE ESTOQUE do item (como o estoque é controlado): flag base OU un === unidade de estoque
   const isBase = (r: Embalagem) => !!r.base || (r.un || '').toLowerCase().trim() === base
@@ -623,7 +630,7 @@ function EmbalagensEditor({ unidadeBase, value, onChange }: { unidadeBase?: stri
                     </select>
                   )}
               </td>
-              <td className="c"><NumInput className="emb-in num" value={r.qtd ?? ''} onChange={(e) => set(i, { qtd: parseFloat((e.target.value || '').replace(',', '.')) || undefined })} /></td>
+              <td className="c"><NumInput className="emb-in num" estrito={NUM_ESTRITO} eco={false} rotulo={`Qtd. da embalagem${r.nome ? ` "${r.nome}"` : ''}`} unidade={base} onProblema={(m) => setProbs((p) => ({ ...p, [i]: m }))} value={r.qtd ?? ''} onChange={(e) => set(i, { qtd: parseFloat((e.target.value || '').replace(',', '.')) || undefined })} /></td>
               <td className="c"><input type="checkbox" checked={!!r.ver} onChange={(e) => set(i, { ver: e.target.checked })} /></td>
               <td className="c">{isBase(r) ? <input type="checkbox" checked onChange={() => {}} title="O padrão é sempre a unidade de estoque (fixo)" style={{ cursor: 'default' }} /> : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
               <td className="c">{isBase(r) ? '' : <button type="button" className="emb-del" title="Remover" onClick={() => del(i)}><X {...ICO} /></button>}</td>
