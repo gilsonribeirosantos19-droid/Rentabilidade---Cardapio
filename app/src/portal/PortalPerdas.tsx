@@ -7,6 +7,7 @@ import { usePortalLoja } from './portalLoja'
 import { brl, num } from '../lib/format'
 import { hojeStr } from '../lib/date'
 import { NumInput } from '../components/NumInput'
+import { useValidacaoEstoque } from '../lib/validacaoEstoque'
 
 // Portal › Perdas — registra perdas reais (insumo ou produto) + dashboard
 // (histórico recente, resumo do período, donut por motivo). Fiel ao loja.html.
@@ -30,6 +31,7 @@ const ehContagem = (um?: string) => UN_CONTAGEM.includes((um || '').toLowerCase(
 
 export function PortalPerdas() {
   const { tenantId, usuario } = useAuth()
+  const { cfg: valid } = useValidacaoEstoque(tenantId)   // ligada no tenant → campo de quantidade estrito ("4.800" ambíguo não vale)
   const { lojaAtual: lojaId } = usePortalLoja()
   const qc = useQueryClient()
 
@@ -165,7 +167,7 @@ export function PortalPerdas() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12, marginBottom: 12 }}>
             <div><label style={lbl}>Unidade</label><input className="p-field" style={{ width: '100%', background: '#f1f5f9' }} readOnly value={unidade} /></div>
-            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" /></div>
+            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid.ativo} unidade={tipo === 'insumo' ? (insMap[itemId]?.unidade_medida || insMap[itemId]?.unidade_compra || '') : 'un'} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" /></div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>

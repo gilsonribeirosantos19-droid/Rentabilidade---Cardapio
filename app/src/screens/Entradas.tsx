@@ -12,6 +12,9 @@ import { brlDash as brl } from '../lib/format'
 import { fmtDH, isoD } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
+import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
+import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
+import { fmtQtdUn } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
@@ -50,6 +53,9 @@ export function Entradas() {
   const [dup, setDup] = useState<EntForm | null>(null)
   const [detalhe, setDetalhe] = useState<Entrada | null>(null)
   const { toast, setToast, showToast } = useToastTipo(2800)
+  // Validação emergencial (Fase 1): ligada por tenant. Na entrada = número estrito + conferência do que será gravado.
+  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId)
+  const conf = useConferenciaEstoque(usuario?.id)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['ent-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,unidade_medida,unidade_compra').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   const { data: saldos = [] } = useQuery({ queryKey: ['ent-saldos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Saldo>((f, t) => supabase.from('saldo_estoque').select('*').eq('tenant_id', tenantId).order('insumo_id').order('id').range(f, t)) })
@@ -99,6 +105,13 @@ export function Entradas() {
       if (obrigarLote && !f.lote.trim()) throw new Error('Informe o lote — obrigatório nos Parâmetros (Configurações › Parâmetros › Estoque).')
       const qtdEst = +(qtd_ * fator).toFixed(4)
       const custoUnit = +(custo / fator).toFixed(6)
+      if (!validPronto) throw new Error('Carregando configurações… tente de novo em instantes.')
+      if (valid.ativo) {
+        const ins = insMap[f.insumo_id]; const unB = (ins?.unidade_medida || 'un').toLowerCase()
+        const ok = await conf.pedir([{ chave: f.insumo_id, nome: ins?.nome || 'Insumo', unidade: unB, quantidade: qtdEst,
+          detalhe: `${fmtQtdUn(qtd_)} embalagem(ns) × ${fmtQtdUn(fator)} ${unB} · ${brl(custoUnit)}/${unB} · total ${brl(custo * qtd_)}` }])
+        if (!ok) throw new Error('__cancel__')
+      }
       const fornNome = f.fornecedor_id ? (fornecedores.find((x) => x.id === f.fornecedor_id)?.nome || null) : null
       const dataStr = f.data || hojeStr()
       // ATÔMICO (M2/M3): entrada + saldo (custo médio ponderado) numa transação com trava de linha
@@ -115,7 +128,7 @@ export function Entradas() {
       if (e1) throw e1
     },
     onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|said|entrad|insumo-forn/i.test(k) } }); setModal(false); setDup(null); showToast('Entrada registrada!', 'ok') },
-    onError: (e: Error) => showToast(e.message, 'err'),
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast(traduzirErroValidacao(e.message), 'err') },
   })
 
   const delMut = useMutation({
@@ -212,14 +225,15 @@ export function Entradas() {
         <select className="field" style={{ height: 30, fontSize: 11 }} value={porPag} onChange={(e) => { setPorPag(Number(e.target.value)); setPag(1) }}><option value={20}>20 por página</option><option value={50}>50 por página</option><option value={100}>100 por página</option></select>
       </div>
 
-      {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={(f) => saveMut.mutate(f)} />}
+      {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={(f) => saveMut.mutate(f)} estrito={valid.ativo} />}
+      {conf.modal}
       {detalhe && <DetailModal title="Entrada" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
     </div>
   )
 }
 
-function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, saving, onClose, onSave }: { tenantId: string; insumos: Insumo[]; fornecedores: Forn[]; getSaldo: (id: string) => Saldo; inicial: EntForm | null; saving: boolean; onClose: () => void; onSave: (f: EntForm) => void }) {
+function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, saving, onClose, onSave, estrito }: { tenantId: string; insumos: Insumo[]; fornecedores: Forn[]; getSaldo: (id: string) => Saldo; inicial: EntForm | null; saving: boolean; onClose: () => void; onSave: (f: EntForm) => void; estrito?: boolean }) {
   const [f, setF] = useState<EntForm>(inicial || { insumo_id: '', fornecedor_id: '', data: hojeStr(), qtd: '', unidade: '', fator: '1', custo: '', lote: '', validade: '', obs: '' })
   const set = (k: keyof EntForm, v: string) => setF((p) => ({ ...p, [k]: v }))
   const insSel = insumos.find((i) => i.id === f.insumo_id)
@@ -254,11 +268,11 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
           <div className="fg" style={{ margin: 0 }}><label>Data *</label><input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} /></div>
         </div>
         <div className="row3" style={{ marginBottom: showConv ? 0 : 22 }}>
-          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" value={f.qtd} onChange={(e) => set('qtd', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" estrito={estrito} unidade="emb." value={f.qtd} onChange={(e) => set('qtd', e.target.value)} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Quantidade na embalagem *</label>
             <SearchSelect value={f.unidade} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." />
           </div>
-          <div className="fg" style={{ margin: 0 }}><label>Preço por embalagem (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" value={f.custo} onChange={(e) => set('custo', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Preço por embalagem (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" estrito={estrito} value={f.custo} onChange={(e) => set('custo', e.target.value)} /></div>
         </div>
         {showConv && <div className="conv-box" style={{ marginTop: 16, marginBottom: 4 }}>{qtd(q)} × {fator.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} = <b>{qtd(q * fator)} {unBase}</b> no estoque · <b>{brl0(custo / fator)}/{unBase}</b> · Total: <b>{brl0(custo * q)}</b></div>}
         <div className="row3" style={{ marginTop: 22, marginBottom: 22 }}>

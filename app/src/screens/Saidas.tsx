@@ -11,6 +11,8 @@ import { brlDash as brl } from '../lib/format'
 import { fmtDH, isoD as iso } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
+import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
+import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
 type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string }
@@ -36,7 +38,7 @@ const TIPO_BADGE: Record<string, { label: string; color: string; bg: string }> =
 }
 
 export function Saidas() {
-  const { tenantId } = useAuth()
+  const { tenantId, usuario } = useAuth()
   const { podeEditar } = usePerms()
   const canEdit = podeEditar('estoque/saidas')   // Somente Leitura = não registra saída
   const { lojaId, lojas } = useLoja()
@@ -61,6 +63,9 @@ export function Saidas() {
   // Parâmetro Estoque › "Permitir estoque negativo": se 'nao', bloqueia saída que supera o saldo (default = permite, como no HTML)
   const { data: params = [] } = useQuery({ queryKey: ['sai-params', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('chave,valor').eq('tenant_id', tenantId).eq('modulo', 'estoque'); return (data ?? []) as { chave: string; valor: string }[] } })
   const permiteNeg = useMemo(() => (params.find((p) => p.chave === 'permitir_negativo')?.valor) !== 'nao', [params])
+  // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
+  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId)
+  const conf = useConferenciaEstoque(usuario?.id)
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
   const getSaldo = (insId: string): Saldo => saldos.find((s) => s.insumo_id === insId && (!lojaId || s.loja_id === lojaId)) || { insumo_id: insId, quantidade: 0, custo_medio: 0 }
@@ -93,16 +98,23 @@ export function Saidas() {
       if (!f.insumo_id) throw new Error('Selecione um insumo.')
       const q = parseFloat(f.quantidade) || 0
       if (q <= 0) throw new Error('Informe a quantidade.')
+      if (!validPronto) throw new Error('Carregando a configuração de estoque… tente de novo em instantes.')
       const s = getSaldo(f.insumo_id)
       if (q > (s.quantidade || 0)) {
         if (!permiteNeg) throw new Error(`Saldo insuficiente: a saída de ${qtd(q)} supera o saldo (${qtd(s.quantidade || 0)}). Estoque negativo está bloqueado nos Parâmetros (Configurações › Parâmetros › Estoque).`)
-        if (!confirm(`Quantidade (${qtd(q)}) supera o saldo (${qtd(s.quantidade || 0)}). Continuar?`)) throw new Error('__cancel__')
+        if (!valid.ativo && !confirm(`Quantidade (${qtd(q)}) supera o saldo (${qtd(s.quantidade || 0)}). Continuar?`)) throw new Error('__cancel__')
       }
       let destinoId: string | null = null
       if (f.tipo === 'transferencia') {
         destinoId = f.destino || null
         if (!destinoId) throw new Error('Selecione a loja de destino.')
         if (destinoId === lojaId) throw new Error('A loja de destino deve ser diferente da origem.')
+      }
+      if (valid.ativo) {
+        // Conferência: quantidade normalizada + unidade; acima do saldo → justificativa; ≥10× → aprovação.
+        const ins = insMap[f.insumo_id]
+        const ok = await conf.pedir([{ chave: f.insumo_id, nome: ins?.nome || 'Insumo', unidade: ins?.unidade_medida || ins?.unidade_compra || 'un', quantidade: q, loja_id: lojaId, insumo_id: f.insumo_id, tipo: f.tipo }])
+        if (!ok) throw new Error('__cancel__')
       }
       const dataStr = f.data || hojeStr()
       if (f.tipo === 'transferencia' && destinoId) {
@@ -127,7 +139,7 @@ export function Saidas() {
       setModal(false)
       showToast(tipo === 'transferencia' ? 'Transferência registrada (saída + entrada no destino)!' : 'Saída registrada!', 'ok')
     },
-    onError: (e: Error) => { if (e.message !== '__cancel__') showToast(e.message, 'err') },
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast(traduzirErroValidacao(e.message), 'err') },
   })
 
   const detRows = (s: Saida): [string, string][] => { const ins = insMap[s.insumo_id]; const u = ins?.unidade_medida || ins?.unidade_compra || 'un'; return [['Insumo', ins?.nome || '—'], ['Quantidade', `${qtd(s.quantidade)} ${u}`], ['Tipo', s.tipo || '—'], ['Motivo', s.motivo || '—'], ['Responsável', s.responsavel || '—'], ['Data', fmtDH(s.criado_em)]] }
@@ -204,14 +216,15 @@ export function Saidas() {
         </select>
       </div>
 
-      {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
+      {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={valid.ativo} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
+      {conf.modal}
       {detalhe && <DetailModal title="Saída" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
     </div>
   )
 }
 
-function SaidaModal({ insumos, lojas, getSaldo, saving, onClose, onSave }: { insumos: Insumo[]; lojas: { id: string; nome: string }[]; getSaldo: (id: string) => Saldo; saving: boolean; onClose: () => void; onSave: (f: SaiForm) => void }) {
+function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave }: { insumos: Insumo[]; lojas: { id: string; nome: string }[]; getSaldo: (id: string) => Saldo; saving: boolean; estrito?: boolean; onClose: () => void; onSave: (f: SaiForm) => void }) {
   const [f, setF] = useState<SaiForm>({ insumo_id: '', quantidade: '', tipo: 'consumo', responsavel: '', data: hojeStr(), motivo: '', destino: '' })
   const set = (k: keyof SaiForm, v: string) => setF((p) => ({ ...p, [k]: v }))
   const insOptions = insumos.map((i) => i.nome)
@@ -226,7 +239,7 @@ function SaidaModal({ insumos, lojas, getSaldo, saving, onClose, onSave }: { ins
         <div className="fg"><label>Insumo *</label><SearchSelect value={insSel?.nome || ''} onChange={(nm) => set('insumo_id', insByName.get(nm) || '')} options={insOptions} placeholder="Selecione..." /></div>
         {s && <div className="saldo-info">Saldo disponível: {qtd(s.quantidade || 0)} · Custo médio: {brl(s.custo_medio)}</div>}
         <div className="row2" style={{ marginBottom: 14 }}>
-          <div className="fg" style={{ margin: 0 }}><label>Quantidade *</label><NumInput min="0" step="0.001" placeholder="0,000" value={f.quantidade} onChange={(e) => set('quantidade', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Quantidade *</label><NumInput min="0" step="0.001" placeholder="0,000" estrito={estrito} unidade={insSel?.unidade_medida || insSel?.unidade_compra || undefined} value={f.quantidade} onChange={(e) => set('quantidade', e.target.value)} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Tipo *</label>
             <select value={f.tipo} onChange={(e) => set('tipo', e.target.value)}><option value="consumo">Consumo (produção)</option><option value="perda">Perda</option><option value="vencimento">Vencimento</option><option value="transferencia">Transferência</option><option value="descarte">Descarte</option></select>
           </div>
