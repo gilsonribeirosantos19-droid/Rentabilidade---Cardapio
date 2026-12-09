@@ -14,7 +14,7 @@ import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
-import { fmtQtdUn } from '../lib/qtd'
+import { fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
@@ -269,7 +269,7 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
           <div className="fg" style={{ margin: 0 }}><label>Data *</label><input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} /></div>
         </div>
         <div className="row3" style={{ marginBottom: showConv ? 0 : 22 }}>
-          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" estrito={estrito} unidade="emb." value={f.qtd} onChange={(e) => set('qtd', e.target.value)} onProblema={(m) => { setProbQ(m); if (!m) setAviso('') }} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" estrito={QTD_ESTRITA} unidade="emb." value={f.qtd} onChange={(e) => set('qtd', e.target.value)} onProblema={(m) => { setProbQ(m); if (!m) setAviso('') }} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Quantidade na embalagem *</label>
             <SearchSelect value={f.unidade} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." />
           </div>
@@ -285,7 +285,7 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
         <div className="modal-foot">
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
-          <button className="btn-pri" disabled={saving} onClick={() => (estrito && (probQ || probC) ? setAviso((probQ || probC)!) : onSave(f))}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>
+          <button className="btn-pri" disabled={saving} onClick={() => ((QTD_ESTRITA && probQ) || (estrito && probC) ? setAviso((probQ || probC)!) : onSave(f))}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>
         </div>
       </div>
     </div>

@@ -8,6 +8,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { fmtDH, isoD } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
 type Loja = { id: string; nome: string }
@@ -28,6 +29,8 @@ export function AjusteEstoque() {
   const [busca, setBusca] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [nova, setNova] = useState<Record<string, string>>({})
+  // quantidade ambígua/inválida por loja ("4.800"): o campo devolve '' → antes a loja era IGNORADA em silêncio
+  const [probs, setProbs] = useState<Record<string, string | null>>({})
   const [logDe, setLogDe] = useState(isoD(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
   const [logAte, setLogAte] = useState(isoD(new Date()))
   const { toast, setToast, showToast } = useToastTipo(3200)
@@ -64,6 +67,8 @@ export function AjusteEstoque() {
   const salvarMut = useMutation({
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione um insumo.')
+      const ruim = [...sel].map((lId) => probs[lId]).find(Boolean)
+      if (ruim) throw new Error(ruim)
       const itens: { lId: string; nova: number; dif: number; custo: number }[] = []
       for (const lId of sel) {
         const nv = nova[lId]; if (nv === undefined || nv === '' || isNaN(parseFloat(nv)) || parseFloat(nv) < 0) continue
@@ -130,7 +135,7 @@ export function AjusteEstoque() {
                       <tr key={l.id} className={on ? 'sel' : ''}>
                         <td className="c-sel"><input type="checkbox" checked={on} onChange={(e) => toggleLoja(l.id, e.target.checked)} /></td>
                         <td>{l.nome}</td><td>{un}</td><td className="c-num">{fmtQ(atual)}</td>
-                        <td className="c-num"><NumInput className="gnova" step="0.001" value={nv ?? ''} disabled={!on} onChange={(e) => setNova((prev) => ({ ...prev, [l.id]: e.target.value }))} /></td>
+                        <td className="c-num"><NumInput className="gnova" step="0.001" value={nv ?? ''} disabled={!on} estrito={QTD_ESTRITA} unidade={un} onChange={(e) => setNova((prev) => ({ ...prev, [l.id]: e.target.value }))} onProblema={(m) => setProbs((p) => ({ ...p, [l.id]: m ? `${l.nome}: ${m}` : null }))} /></td>
                         <td className="c-num">{dif}</td><td>{sit}</td>
                       </tr>
                     )

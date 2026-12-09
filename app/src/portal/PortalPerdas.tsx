@@ -7,7 +7,7 @@ import { usePortalLoja } from './portalLoja'
 import { brl, num } from '../lib/format'
 import { hojeStr } from '../lib/date'
 import { NumInput } from '../components/NumInput'
-import { useValidacaoEstoque } from '../lib/validacaoEstoque'
+import { QTD_ESTRITA } from '../lib/qtd'
 
 // Portal › Perdas — registra perdas reais (insumo ou produto) + dashboard
 // (histórico recente, resumo do período, donut por motivo). Fiel ao loja.html.
@@ -32,7 +32,7 @@ const ehContagem = (um?: string) => UN_CONTAGEM.includes((um || '').toLowerCase(
 export function PortalPerdas() {
   const { tenantId, usuario } = useAuth()
   const { lojaAtual: lojaId } = usePortalLoja()
-  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)   // ligada → campo de quantidade estrito ("4.800" ambíguo não vale)
+  // quantidade estrita ("4.800" ambíguo não vale) em TODAS as lojas — correção de erro do sistema (09/12)
   const qc = useQueryClient()
 
   const [tipo, setTipo] = useState<'insumo' | 'produto'>('insumo')
@@ -114,7 +114,7 @@ export function PortalPerdas() {
     mutationFn: async () => {
       if (!lojaId) throw new Error('Sua conta não está ligada a uma loja.')
       if (!itemId) throw new Error('Selecione o item.')
-      if (valid.ativo && probQ) throw new Error(probQ)
+      if (QTD_ESTRITA && probQ) throw new Error(probQ)
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
       if (!motivoId) throw new Error('Selecione o motivo.')
       const { data: p, error } = await supabase.from('perdas').insert({ tenant_id: tenantId, loja_id: lojaId, motivo_id: motivoId, data_perda: data || hojeStr(), observacao: obs.trim() || null, solicitante_id: usuario?.id || null }).select('id').single()
@@ -169,7 +169,7 @@ export function PortalPerdas() {
 
           <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12, marginBottom: 12 }}>
             <div><label style={lbl}>Unidade</label><input className="p-field" style={{ width: '100%', background: '#f1f5f9' }} readOnly value={unidade} /></div>
-            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid.ativo} unidade={tipo === 'insumo' ? (insMap[itemId]?.unidade_medida || insMap[itemId]?.unidade_compra || '') : 'un'} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" /></div>
+            <div><label style={lbl}>Quantidade *</label><NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={QTD_ESTRITA} unidade={tipo === 'insumo' ? (insMap[itemId]?.unidade_medida || insMap[itemId]?.unidade_compra || '') : 'un'} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" /></div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>

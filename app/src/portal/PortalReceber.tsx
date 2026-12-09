@@ -6,6 +6,7 @@ import { fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { NumInput } from '../components/NumInput'
+import { QTD_ESTRITA } from '../lib/qtd'
 
 // Portal › Receber Mercadoria — o gerente confere as NF-e que chegaram (status "A receber" =
 // status 'pronta' + ainda sem recebimento) e confirma. O lançamento no estoque roda na RPC
@@ -63,6 +64,7 @@ export function PortalReceber() {
   const [sel, setSel] = useState<Nfe | null>(null)
   const [itens, setItens] = useState<Item[]>([])
   const [receb, setReceb] = useState<Record<string, { q: string; m: string }>>({})
+  const [probs, setProbs] = useState<Record<string, string | null>>({})   // quantidade ambígua/inválida por item
   const [loadingItens, setLoadingItens] = useState(false)
   // filtros da lista
   const [fForn, setFForn] = useState(''); const [fNum, setFNum] = useState(''); const [fDe, setFDe] = useState(''); const [fAte, setFAte] = useState('')
@@ -73,7 +75,7 @@ export function PortalReceber() {
     setItens((data ?? []) as Item[])
     setLoadingItens(false)
   }
-  const voltar = () => { setSel(null); setItens([]); setReceb({}) }
+  const voltar = () => { setSel(null); setItens([]); setReceb({}); setProbs({}) }
 
   const setQ = (id: string, q: string) => setReceb((p) => ({ ...p, [id]: { q, m: p[id]?.m || '' } }))
   const setM = (id: string, m: string) => setReceb((p) => ({ ...p, [id]: { q: p[id]?.q ?? '', m } }))
@@ -112,6 +114,9 @@ export function PortalReceber() {
     mutationFn: async (semConf: boolean) => {
       if (!sel) return
       if (!efLoja) throw new Error('Selecione uma loja.')
+      // quantidade ambígua/inválida: o campo devolve '' e a linha cairia na quantidade da NOTA sem aviso
+      const ruim = !semConf && itens.map((it) => probs[it.id]).find(Boolean)
+      if (ruim) throw new Error(ruim)
       const p_recebido: Record<string, { q: number; m: string }> = {}
       if (!semConf) for (const it of itens) { const l = linha(it); p_recebido[it.id] = { q: l.val, m: l.dif !== 0 ? (receb[it.id]?.m || '') : '' } }
       const { data, error } = await supabase.rpc('processar_recebimento_nfe', { p_nfe_id: sel.id, p_recebido, p_sem_conf: semConf, p_usuario: usuario?.nome || null })
@@ -216,6 +221,7 @@ export function PortalReceber() {
                       <td className="r mono" style={{ whiteSpace: 'nowrap' }}>{fmtQ(l.nota)} {unc}</td>
                       <td className="r" style={{ whiteSpace: 'nowrap' }}>
                         <NumInput inputMode="decimal" step="0.001" min="0" style={{ width: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, fontSize: 13, color: '#0f2744', padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fff', outline: 'none' }}
+                          estrito={QTD_ESTRITA} unidade={unc} onProblema={(m) => setProbs((p) => ({ ...p, [it.id]: m ? `${l.nome}: ${m}` : null }))}
                           value={l.rq !== undefined ? l.rq : String(l.nota)} onChange={(e) => setQ(it.id, e.target.value)} /> <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>{unc}</span>
                       </td>
                       <td className="r mono" style={{ fontWeight: 700, color: '#14315f', whiteSpace: 'nowrap' }}>{fmtQ(l.est)} {l.une}</td>

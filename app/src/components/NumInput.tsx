@@ -1,6 +1,6 @@
 import { useState, type InputHTMLAttributes } from 'react'
 import { parseQtdBR } from '../lib/format'
-import { analisarQtd, fmtQtdUn, msgAmbiguo, msgQtdProblema } from '../lib/qtd'
+import { analisarQtd, fmtQtdUn, msgAmbiguo, msgQtdProblema, fmtQtdSemMilhar } from '../lib/qtd'
 
 // Campo numérico no PADRÃO BRASILEIRO (substitui <input type="number">, que usa ponto americano:
 // "1.550" virava 1,55). Aqui: vírgula = decimal, ponto = milhar → "1.550" = 1550 · "1,55" = 1,55.
@@ -44,7 +44,8 @@ export function NumInput({ value, onChange, step, style, onFocus, onBlur, estrit
       value={shown}
       title={rest.title ?? 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco'}
       style={invalido ? { ...style, borderColor: '#e11d48', color: '#e11d48' } : ambiguo ? { ...style, borderColor: '#d97706', background: '#fffbeb' } : style}
-      onFocus={(e) => { if (!ambiguo && !invalido) setTxt(fmt); onFocus?.(e) }}
+      // estrito: ao editar mostra SEM ponto de milhar (4800 → "4800"), senão mexer num dígito de "4.800" viraria ambíguo
+      onFocus={(e) => { if (!ambiguo && !invalido) setTxt(estrito && n != null && Number.isFinite(n) ? fmtQtdSemMilhar(n) : fmt); onFocus?.(e) }}
       onChange={(e) => {
         const t = e.target.value
         setTxt(t)

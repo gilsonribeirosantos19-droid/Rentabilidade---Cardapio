@@ -28,9 +28,23 @@ export function usePerms() {
   const byKey = new Map(rows.map((r) => [r.modulo, r]))
   const configurado = rows.length > 0   // "só grupos configurados": sem matriz = sem restrição
 
+  // Exceções de Estoque (decisão 09/12): só aparece se a validação estiver LIGADA no tenant e o papel
+  // for aprovador (mesma regra do banco: lower(role || perfil) ∈ papeis_aprovadores). Vale até para admin.
+  const papel = String((usuario?.role || '').trim() || usuario?.perfil || '').toLowerCase()
+  const { data: excAcesso = false } = useQuery({
+    queryKey: ['exc-acesso', usuario?.tenant_id, papel], enabled: !!usuario?.tenant_id, staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('estoque_validacao_config').select('*').eq('tenant_id', usuario!.tenant_id!).maybeSingle()
+      if (error || !data) return false
+      const d = data as { ativo?: boolean; papeis_aprovadores?: string[] | null }
+      return !!d.ativo && (d.papeis_aprovadores ?? ['admin', 'supervisor']).map((p) => p.toLowerCase()).includes(papel)
+    },
+  })
+
   // pode VER a tela? admin ou grupo não-configurado → sempre. Senão, "visualizar" daquela tela.
   // Tela que NÃO está na matriz salva (ex.: recém-criada) → não bloqueia.
   const podeVer = (navKey: string): boolean => {
+    if (navKey === 'estoque/excecoes' && !excAcesso) return false
     if (isAdmin || !configurado || ALWAYS_KEYS.has(navKey)) return true
     const r = byKey.get(navKey)
     if (!r) return true

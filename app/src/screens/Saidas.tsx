@@ -12,6 +12,7 @@ import { fmtDH, isoD as iso } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
+import { QTD_ESTRITA } from '../lib/qtd'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
@@ -216,7 +217,7 @@ export function Saidas() {
         </select>
       </div>
 
-      {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={valid.ativo} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
+      {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={QTD_ESTRITA} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
       {conf.modal}
       {detalhe && <DetailModal title="Saída" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}

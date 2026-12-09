@@ -5,8 +5,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
-import { useValidacaoEstoque } from '../lib/validacaoEstoque'
-import { leitorQtd, msgAmbiguo, analisarQtd } from '../lib/qtd'
+import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
 
 // Portal › Inventário — consulta inventários da loja e preenche a contagem.
 // Fiel ao loja.html: salvar só GRAVA a contagem (o estoque só ajusta ao FECHAR o inventário).
@@ -67,9 +66,8 @@ export function PortalInventario() {
 
   // salvamento automático: cada número digitado vai pro rascunho do aparelho e pro banco ~1 s depois
   const insumoDe = useRef<Record<string, string>>({})
-  // Validação emergencial (Fase 1): ligada no tenant → "4.800" (ambíguo) não é aceito na contagem.
-  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)
-  const estrito = valid.ativo
+  // Contagem: leitura estrita ("4.800" ambíguo não é aceito) vale em TODAS as lojas (decisão 09/12).
+  const estrito = QTD_ESTRITA
   const leitor = useRef(leitorQtd(estrito)); leitor.current = leitorQtd(estrito)
   const parseQ = (v?: string | null) => leitor.current.parse(v)
   const fmtQ = (n?: number | null) => leitor.current.fmt(n)
@@ -113,7 +111,8 @@ export function PortalInventario() {
       if (!inv) return
       if (!lojaId) throw new Error('Sua conta não está ligada a uma loja.')
       if (estrito && linhas.some((l) => lancado(l) && parseQ(l.qtd) == null)) throw new Error('Há contagens ambíguas ou inválidas (em vermelho). Ex.: digite 4800 ou 4,8 — nunca "4.800".')
-      const rows = linhas.map((l) => ({ id: l.id, inventario_id: inv.id, qtd_contada: lancado(l) ? num(l.qtd) : null, tenant_id: tenantId }))
+      // parseQ (padrão BR): num() lia "1.550,5" como 1,55
+      const rows = linhas.map((l) => ({ id: l.id, inventario_id: inv.id, qtd_contada: lancado(l) ? parseQ(l.qtd) : null, tenant_id: tenantId }))
       const { error } = await supabase.from('inventario_itens').upsert(rows, { onConflict: 'id' }); if (error) throw error
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pinv-list'] }); setInv(null); showToast('Contagem salva! O estoque só será ajustado quando o inventário for fechado.') },
@@ -126,7 +125,7 @@ export function PortalInventario() {
       if (!inv) return
       if (!lojaId) throw new Error('Sua conta não está ligada a uma loja.')
       if (estrito && linhas.some((l) => lancado(l) && parseQ(l.qtd) == null)) throw new Error('Há contagens ambíguas ou inválidas (em vermelho). Ex.: digite 4800 ou 4,8 — nunca "4.800".')
-      const rows = linhas.map((l) => ({ id: l.id, inventario_id: inv.id, qtd_contada: lancado(l) ? num(l.qtd) : null, tenant_id: tenantId }))
+      const rows = linhas.map((l) => ({ id: l.id, inventario_id: inv.id, qtd_contada: lancado(l) ? parseQ(l.qtd) : null, tenant_id: tenantId }))
       const { error: e1 } = await supabase.from('inventario_itens').upsert(rows, { onConflict: 'id' }); if (e1) throw e1
       const { error: e2 } = await supabase.from('inventarios').update({ contagem_concluida: true, concluida_em: new Date().toISOString(), concluida_por: usuario?.nome || null }).eq('id', inv.id); if (e2) throw e2
     },
@@ -207,7 +206,7 @@ export function PortalInventario() {
                 <tbody>
                   {!linhas.length ? <tr><td colSpan={7} className="p-empty">Nenhum item neste inventário. Contate o administrador.</td></tr>
                     : !filtradas.length ? <tr><td colSpan={7} className="p-empty">Nenhum item para este filtro.</td></tr>
-                      : filtradas.map((l) => { const c = num(l.qtd); const invalido = !!String(l.qtd || '').trim() && parseQ(l.qtd) == null; return (
+                      : filtradas.map((l) => { const c = parseQ(l.qtd) ?? 0; const invalido = !!String(l.qtd || '').trim() && parseQ(l.qtd) == null; return (
                         <tr key={l.id}>
                           <td className="mono" style={{ fontSize: 11 }}>{l.codigo}</td>
                           <td>{l.nome}</td>

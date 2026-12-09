@@ -12,7 +12,7 @@ import { hojeStr, fmtDH as fmtDataHora } from '../lib/date'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao, type CfgValidacao, type ItemConferencia } from '../lib/validacaoEstoque'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
-import { analisarQtd, msgAmbiguo, fmtQtdUn } from '../lib/qtd'
+import { analisarQtd, msgAmbiguo, fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
 
 // Portal › Estoque — 3 sub-abas: Relatório (posição atual + estoque inicial da
 // última contagem), Movimentação (lança entrada/saída) e Histórico. Fiel ao loja.html.
@@ -279,7 +279,8 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
   const registrar = useMutation({
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione o insumo.')
-      if ((valid as CfgValidacao)?.ativo && (probQ || probC)) throw new Error((probQ || probC)!)
+      if (QTD_ESTRITA && probQ) throw new Error(probQ)                                  // quantidade: todas as lojas
+      if ((valid as CfgValidacao)?.ativo && probC) throw new Error(probC)              // preço: 2ª entrega
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
       if ((valid as CfgValidacao)?.ativo) {
         // Conferência: o que vai ser gravado (com unidade); saída acima do saldo/≥10× pede justificativa/aprovação.
@@ -345,7 +346,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
           <SearchSelect value={insSel?.nome || ''} placeholder="Buscar insumo…" options={[...new Set(listaInsumos.map((i) => i.nome || '').filter(Boolean))]} onChange={(nome) => { const found = listaInsumos.find((i) => (i.nome || '') === nome); onInsumo(found?.id || '') }} />
         </div>
         <div style={{ marginBottom: 12 }}><label style={lbl}>{tipo === 'entrada' ? 'Quantas embalagens *' : 'Quantidade *'}</label>
-          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid?.ativo} unidade={tipo === 'entrada' ? 'emb.' : unSel} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" />
+          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={QTD_ESTRITA} unidade={tipo === 'entrada' ? 'emb.' : unSel} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" />
         </div>
 
         {tipo === 'entrada' && (
@@ -408,9 +409,10 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
 // Você digita a saída dos itens que saíram e um clique grava tudo: saidas_estoque + abate o saldo.
 function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, onSaved, valid }: any) {
   const conf = useConferenciaEstoque(usuario?.id, { cego: true })
-  const estrito = !!(valid as CfgValidacao)?.ativo
-  // Regra ligada: lê no padrão BR estrito ("1.550,5" = 1550,5; "4.800" ambíguo = 0 e barrado).
-  // Desligada: leitura antiga (num), sem mudança de comportamento.
+  // Número: padrão BR estrito em TODAS as lojas ("1.550,5" = 1550,5; "4.800" ambíguo é barrado) — decisão 09/12.
+  // Regra operacional (conferência/justificativa/aprovação): só onde a validação está ligada.
+  const estrito = QTD_ESTRITA
+  const regra = !!(valid as CfgValidacao)?.ativo
   const qOf = (v?: string) => (estrito ? (analisarQtd(v).valor ?? 0) : num(v || ''))
   const digitado = (v?: string) => { if (!estrito) return num(v || '') > 0; const r = analisarQtd(v); return r.status === 'ambiguo' || r.status === 'invalido' || (r.status === 'ok' && r.valor > 0) }
   const [data, setData] = useState(hojeStr())
@@ -441,6 +443,8 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
         // Número ambíguo ("4.800": 4.800 ou 4,8?) não é gravado — pede para digitar sem ponto.
         const amb = comSaida.filter((i) => analisarQtd(saida[i.id]).status !== 'ok')
         if (amb.length) throw new Error(`${amb.length} item(ns) com quantidade ambígua ou inválida (marcados em laranja). Ex.: digite 4800 ou 4,8 — nunca "4.800".`)
+      }
+      if (regra) {
         const conf_itens: ItemConferencia[] = comSaida.map((i) => ({ chave: i.id, nome: i.nome || 'Insumo', unidade: un(i), quantidade: qOf(saida[i.id]), loja_id: lojaId, insumo_id: i.id, tipo: 'consumo' }))
         if (!(await conf.pedir(conf_itens))) throw new Error('__cancel__')
       }
@@ -512,7 +516,8 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
 // ══════════════════════ HISTÓRICO ══════════════════════
 function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, lojaId, showToast, valid, usuario }: any) {
   const conf = useConferenciaEstoque(usuario?.id, { cego: true, titulo: 'Conferir correção da saída' })
-  const estrito = !!(valid as CfgValidacao)?.ativo
+  const estrito = QTD_ESTRITA                       // número estrito + vazio não apaga: todas as lojas (09/12)
+  const regra = !!(valid as CfgValidacao)?.ativo    // conferência/aprovação: só onde a validação está ligada
   const qc = useQueryClient()
   const [de, setDe] = useState(primeiroDiaMes())
   const [ate, setAte] = useState(hojeStr())
@@ -533,7 +538,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
       if (estrito && !String(corrQtd).trim()) throw new Error('Informe a quantidade correta (0 = apagar o lançamento).')   // vazio NÃO apaga por engano
       const newQty = num(corrQtd)
       if (newQty < 0) throw new Error('Quantidade inválida.')
-      if (estrito && newQty > (Number(corr.quantidade) || 0)) {
+      if (regra && newQty > (Number(corr.quantidade) || 0)) {
         // Aumentar uma saída passa pela mesma regra (o banco avalia só o aumento).
         const ins = insMap[corr.insumo_id]
         const item: ItemConferencia = { chave: corr.id, nome: ins?.nome || 'Insumo', unidade: un(ins), quantidade: newQty, loja_id: lojaId, insumo_id: corr.insumo_id, tipo: corr.tipo || 'consumo', saida_id: corr.id }
