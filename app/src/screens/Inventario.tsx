@@ -146,7 +146,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
 
   const isAtivo = inv?.status === 'ativo'
   // Validação emergencial (Fase 1): ligada no tenant → "4.800" (ambíguo) não é aceito na contagem.
-  const { cfg: valid } = useValidacaoEstoque(tenantId)
+  const { cfg: valid } = useValidacaoEstoque(tenantId, inv?.loja_id)
   const estrito = valid.ativo
   const leitor = useRef(leitorQtd(estrito)); leitor.current = leitorQtd(estrito)
   const parseQ = (v?: string | null) => leitor.current.parse(v)

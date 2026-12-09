@@ -11,16 +11,21 @@ import { supabase, SUPA_URL, SUPA_KEY } from './supabase'
 
 export type CfgValidacao = { ativo: boolean; fator_aprovacao: number }
 
-export function useValidacaoEstoque(tenantId?: string | null): { cfg: CfgValidacao; pronto: boolean } {
+// lojaId: a regra pode estar ligada só em algumas lojas (lojas_ativas; vazio = todas).
+// Sem loja definida (ex.: "Todas as lojas") conta como ligada — quem decide no fim é o banco.
+export function useValidacaoEstoque(tenantId?: string | null, lojaId?: string | null): { cfg: CfgValidacao; pronto: boolean } {
   const { data, isFetched } = useQuery({
     queryKey: ['est-validacao-cfg', tenantId], enabled: !!tenantId, staleTime: 60_000,
-    queryFn: async (): Promise<CfgValidacao> => {
-      const { data, error } = await supabase.from('estoque_validacao_config').select('ativo,fator_aprovacao').eq('tenant_id', tenantId!).maybeSingle()
-      if (error || !data) return { ativo: false, fator_aprovacao: 10 }   // sem tabela/sem linha = desligada
-      return { ativo: !!(data as CfgValidacao).ativo, fator_aprovacao: Number((data as CfgValidacao).fator_aprovacao) || 10 }
+    queryFn: async (): Promise<{ ativo: boolean; fator_aprovacao: number; lojas: string[] }> => {
+      // select('*'): funciona antes e depois da v2 (coluna lojas_ativas)
+      const { data, error } = await supabase.from('estoque_validacao_config').select('*').eq('tenant_id', tenantId!).maybeSingle()
+      if (error || !data) return { ativo: false, fator_aprovacao: 10, lojas: [] }   // sem tabela/sem linha = desligada
+      const d = data as { ativo?: boolean; fator_aprovacao?: number; lojas_ativas?: string[] | null }
+      return { ativo: !!d.ativo, fator_aprovacao: Number(d.fator_aprovacao) || 10, lojas: d.lojas_ativas ?? [] }
     },
   })
-  return { cfg: data ?? { ativo: false, fator_aprovacao: 10 }, pronto: !tenantId || isFetched }
+  const ativo = !!data?.ativo && (!data.lojas.length || !lojaId || data.lojas.includes(lojaId))
+  return { cfg: { ativo, fator_aprovacao: data?.fator_aprovacao ?? 10 }, pronto: !tenantId || isFetched }
 }
 
 // Uma linha a conferir. `tipo` null = só conferência de número (entrada, perda) — não vai ao banco avaliar.
@@ -44,6 +49,9 @@ export type Avaliacao = {
   acima_saldo?: boolean
   exige_aprovacao?: boolean
   exige_justificativa?: boolean
+  fonte_mediana?: 'loja' | 'rede' | 'sem_historico' | string
+  amostras?: number
+  janela_dias?: number
 }
 
 export async function avaliarSaidas(itens: ItemConferencia[]): Promise<Record<string, Avaliacao>> {

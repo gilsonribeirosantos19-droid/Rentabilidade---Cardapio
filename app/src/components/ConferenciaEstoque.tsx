@@ -47,7 +47,7 @@ function ModalConferencia({ itens, av, cego, titulo, operadorId, onFim }: {
   const situacao = (i: ItemConferencia) => {
     const a = av[i.chave]
     if (!a?.validado) return <span style={{ color: '#64748b' }}>Conferir quantidade</span>
-    if (a.exige_aprovacao) return <span style={{ color: '#b91c1c', fontWeight: 600 }}>{fmtX(a.razao)} o normal{a.mediana != null ? ` (${fmtQtdUn(Number(a.mediana), i.unidade)})` : ''} — precisa de aprovação{a.acima_saldo ? ' · acima do saldo' : ''}</span>
+    if (a.exige_aprovacao) return <span style={{ color: '#b91c1c', fontWeight: 600 }} title={refMediana(a)}>{fmtX(a.razao)} a mediana {a.fonte_mediana === 'rede' ? 'da rede' : 'da loja'}{a.mediana != null ? ` (${fmtQtdUn(Number(a.mediana), i.unidade)})` : ''} — precisa de aprovação{a.acima_saldo ? ' · acima do saldo' : ''}</span>
     if (a.acima_saldo) return <span style={{ color: '#b45309', fontWeight: 600 }}>Acima do saldo{!cego && a.saldo != null ? ` (${fmtQtdUn(Number(a.saldo), i.unidade)})` : ''} — justificar</span>
     return <span style={{ color: '#15803d' }}>OK</span>
   }
@@ -147,4 +147,12 @@ const S: Record<string, React.CSSProperties> = {
   link: { border: 0, background: 'none', color: '#2563eb', fontSize: 11.5, padding: '3px 0', cursor: 'pointer' },
   sec: { height: 34, padding: '0 14px', border: '1px solid #cbd5e1', background: '#fff', borderRadius: 8, fontSize: 13, cursor: 'pointer' },
   pri: { height: 34, padding: '0 16px', border: 0, background: '#2563eb', color: '#fff', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
+}
+
+// Referência usada no 10× (fica no title e documentada): mediana da LOJA; sem histórico suficiente, da REDE.
+function refMediana(a: Avaliacao): string {
+  const n = a.amostras ?? 0, d = a.janela_dias ?? 90
+  return a.fonte_mediana === 'rede'
+    ? `Mediana da rede: a loja não tem lançamentos suficientes deste item; usadas ${n} saídas de todas as lojas nos últimos ${d} dias.`
+    : `Mediana da loja: ${n} saídas deste item, mesmo tipo, nos últimos ${d} dias.`
 }

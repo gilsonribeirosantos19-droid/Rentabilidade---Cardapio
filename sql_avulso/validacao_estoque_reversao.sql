@@ -15,6 +15,7 @@
 -- ── NÍVEL 3 — REMOVER TUDO. Antes, EXPORTE as exceções e autorizações (são trilha de auditoria):
 --   select * from public.estoque_excecoes;      → exportar CSV
 --   select * from public.estoque_autorizacoes;  → exportar CSV
+--   select * from public.estoque_excecoes_historico; → exportar CSV (v2)
 -- begin;
 --   drop trigger  if exists trg_validar_saida_estoque on public.saidas_estoque;
 --   drop function if exists public.trg_validar_saida_estoque();
@@ -23,6 +24,11 @@
 --   drop function if exists public.aprovar_movimentos_estoque(jsonb, text, uuid);
 --   drop function if exists public._estoque_avaliar_saida(public.estoque_validacao_config, uuid, uuid, text, numeric, uuid, numeric);
 --   drop function if exists public._estoque_mediana_saida(uuid, uuid, uuid, text, int, int, uuid);
+--   drop table    if exists public.estoque_excecoes_historico;
+--   drop function if exists public.trg_bloqueia_alteracao_historico();
+--   drop function if exists public.revisar_excecao_estoque(uuid, text, text);
+--   drop function if exists public._estoque_loja_ativa(public.estoque_validacao_config, uuid);
+--   drop function if exists public._fmt_qtd_br(numeric, text);
 --   drop table    if exists public.estoque_excecoes;
 --   drop table    if exists public.estoque_autorizacoes;
 --   drop table    if exists public.estoque_validacao_config;

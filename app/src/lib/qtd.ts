@@ -57,3 +57,11 @@ export const fmtQtdSemMilhar = (n?: number | null) =>
 export function leitorQtd(estrito: boolean) {
   return estrito ? { parse: parseQtdEstrito, fmt: fmtQtdSemMilhar } : { parse: parseQtdBR, fmt: fmtQtdBR }
 }
+
+// Mensagem para a tela quando o número digitado não pode ser gravado (ambíguo ou inválido); null = ok/vazio.
+export function msgQtdProblema(texto?: string | null, un?: string | null): string | null {
+  const r = analisarQtd(texto)
+  if (r.status === 'ambiguo') return 'Quantidade ambígua: ' + msgAmbiguo(String(texto), un)
+  if (r.status === 'invalido') return `"${String(texto).trim()}" não é um número válido${un ? ` (${un})` : ''}. Use vírgula para decimais (ex.: 4,8) e ponto só para milhar (ex.: 1.550,5).`
+  return null
+}

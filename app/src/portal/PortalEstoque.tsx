@@ -41,7 +41,7 @@ export function PortalEstoque() {
   const [sub, setSub] = useState<SubTab>('relatorio')
   const { toast, setToast, showToast } = useToastErr(3000, 6000)
   // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
-  const { cfg: valid } = useValidacaoEstoque(tenantId)
+  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)
 
   // ---- dados compartilhados ----
   // select('*') p/ resiliência: colunas opcionais (participa_cmv/minimo/maximo) podem não existir
@@ -230,6 +230,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
   const [grupoFiltro, setGrupoFiltro] = useState('')
   const [insumoId, setInsumoId] = useState('')
   const [qtd, setQtd] = useState('')
+  const [probQ, setProbQ] = useState<string | null>(null); const [probC, setProbC] = useState<string | null>(null)   // modo estrito
   const [obs, setObs] = useState('')
   // entrada
   const [fornId, setFornId] = useState('')
@@ -278,6 +279,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
   const registrar = useMutation({
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione o insumo.')
+      if ((valid as CfgValidacao)?.ativo && (probQ || probC)) throw new Error((probQ || probC)!)
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
       if ((valid as CfgValidacao)?.ativo) {
         // Conferência: o que vai ser gravado (com unidade); saída acima do saldo/≥10× pede justificativa/aprovação.
@@ -343,7 +345,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
           <SearchSelect value={insSel?.nome || ''} placeholder="Buscar insumo…" options={[...new Set(listaInsumos.map((i) => i.nome || '').filter(Boolean))]} onChange={(nome) => { const found = listaInsumos.find((i) => (i.nome || '') === nome); onInsumo(found?.id || '') }} />
         </div>
         <div style={{ marginBottom: 12 }}><label style={lbl}>{tipo === 'entrada' ? 'Quantas embalagens *' : 'Quantidade *'}</label>
-          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid?.ativo} unidade={tipo === 'entrada' ? 'emb.' : unSel} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" />
+          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid?.ativo} unidade={tipo === 'entrada' ? 'emb.' : unSel} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" />
         </div>
 
         {tipo === 'entrada' && (
@@ -354,7 +356,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
               <div><label style={lbl}>Quantidade na embalagem</label><SearchSelect value={unidCompra} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." /></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} estrito={valid?.ativo} value={custo} onChange={(e) => setCusto(e.target.value)} /></div>
+              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} estrito={valid?.ativo} value={custo} onChange={(e) => setCusto(e.target.value)} onProblema={(m) => setProbC(m && 'Preço: ' + m)} /></div>
               <div><label style={lbl}>Valor total</label><div style={{ fontSize: 14, fontWeight: 700, height: 34, display: 'flex', alignItems: 'center', color: '#f97316' }}>{brl(valorTotal)}</div></div>
             </div>
             {num(qtd) > 0 && num(custo) > 0 && <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '7px 10px', marginBottom: 10 }}>{num(qtd)} × {num(fator) || 1} = <b>{(num(qtd) * (num(fator) || 1)).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {unSel}</b> no estoque · <b>{brl(num(custo) / (num(fator) || 1))}/{unSel}</b></div>}
@@ -522,10 +524,13 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
   const [aplicado, setAplicado] = useState<{ de: string; ate: string } | null>({ de: primeiroDiaMes(), ate: hojeStr() })
   const [nfeChave, setNfeChave] = useState<string | null>(null)   // NF-e aberta pelo clique no número (Observação)
   const [corr, setCorr] = useState<any | null>(null); const [corrQtd, setCorrQtd] = useState('')   // correção de saída
+  const [probCorr, setProbCorr] = useState<string | null>(null)   // modo estrito
   // Corrigir SAÍDA: devolve a qtd errada e aplica a certa (delta no saldo; custo médio não muda em saída).
   const corrigirMut = useMutation({
     mutationFn: async () => {
       if (!corr) return
+      if (estrito && probCorr) throw new Error(probCorr)
+      if (estrito && !String(corrQtd).trim()) throw new Error('Informe a quantidade correta (0 = apagar o lançamento).')   // vazio NÃO apaga por engano
       const newQty = num(corrQtd)
       if (newQty < 0) throw new Error('Quantidade inválida.')
       if (estrito && newQty > (Number(corr.quantidade) || 0)) {
@@ -614,7 +619,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
                       ? <button onClick={() => setNfeChave(m.chave_acesso!)} title="Ver a nota fiscal" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: '#2563eb', textDecoration: 'underline', cursor: 'pointer' }}>{m.observacao || m.motivo || 'Ver NF-e'}</button>
                       : (m.observacao || m.motivo || '—')}</td>
                     <td className="c">{m._lado === 'saida' && m.tipo === 'consumo'
-                      ? <button onClick={() => { setCorr(m); setCorrQtd(String(Number(m.quantidade) || '')) }} title="Editar esta saída" style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 9px', fontSize: 11.5, color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' }}>Editar</button>
+                      ? <button onClick={() => { setCorr(m); setCorrQtd(String(Number(m.quantidade) || '')); setProbCorr(null) }} title="Editar esta saída" style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 9px', fontSize: 11.5, color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' }}>Editar</button>
                       : null}</td>
                   </tr>
                 ) })}
@@ -632,7 +637,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
             </div>
             <div style={{ padding: '16px 18px' }}>
               <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 5 }}>Quantidade correta <span style={{ color: '#94a3b8', fontWeight: 400 }}>(0 = apagar o lançamento)</span></label>
-              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={estrito} unidade={un(insMap[corr.insumo_id])} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} autoFocus />
+              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={estrito} unidade={un(insMap[corr.insumo_id])} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} onProblema={setProbCorr} autoFocus />
               <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 8 }}>O saldo é ajustado pela diferença (devolve a errada, aplica a certa). Custo médio não muda em saída.</div>
             </div>
             <div style={{ padding: '12px 18px 16px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

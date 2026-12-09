@@ -54,7 +54,7 @@ export function Entradas() {
   const [detalhe, setDetalhe] = useState<Entrada | null>(null)
   const { toast, setToast, showToast } = useToastTipo(2800)
   // Validação emergencial (Fase 1): ligada por tenant. Na entrada = número estrito + conferência do que será gravado.
-  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId)
+  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId, lojaId)
   const conf = useConferenciaEstoque(usuario?.id)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['ent-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,unidade_medida,unidade_compra').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
@@ -236,6 +236,7 @@ export function Entradas() {
 function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, saving, onClose, onSave, estrito }: { tenantId: string; insumos: Insumo[]; fornecedores: Forn[]; getSaldo: (id: string) => Saldo; inicial: EntForm | null; saving: boolean; onClose: () => void; onSave: (f: EntForm) => void; estrito?: boolean }) {
   const [f, setF] = useState<EntForm>(inicial || { insumo_id: '', fornecedor_id: '', data: hojeStr(), qtd: '', unidade: '', fator: '1', custo: '', lote: '', validade: '', obs: '' })
   const set = (k: keyof EntForm, v: string) => setF((p) => ({ ...p, [k]: v }))
+  const [probQ, setProbQ] = useState<string | null>(null); const [probC, setProbC] = useState<string | null>(null); const [aviso, setAviso] = useState('')   // modo estrito
   const insSel = insumos.find((i) => i.id === f.insumo_id)
   const insByName = new Map(insumos.map((i) => [i.nome, i.id]))
   const s = f.insumo_id ? getSaldo(f.insumo_id) : null
@@ -268,11 +269,11 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
           <div className="fg" style={{ margin: 0 }}><label>Data *</label><input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} /></div>
         </div>
         <div className="row3" style={{ marginBottom: showConv ? 0 : 22 }}>
-          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" estrito={estrito} unidade="emb." value={f.qtd} onChange={(e) => set('qtd', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Quantas embalagens *</label><NumInput min="0" step="0.001" placeholder="1" estrito={estrito} unidade="emb." value={f.qtd} onChange={(e) => set('qtd', e.target.value)} onProblema={(m) => { setProbQ(m); if (!m) setAviso('') }} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Quantidade na embalagem *</label>
             <SearchSelect value={f.unidade} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." />
           </div>
-          <div className="fg" style={{ margin: 0 }}><label>Preço por embalagem (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" estrito={estrito} value={f.custo} onChange={(e) => set('custo', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Preço por embalagem (R$) *</label><NumInput min="0" step="0.01" placeholder="0,00" estrito={estrito} value={f.custo} onChange={(e) => set('custo', e.target.value)} onProblema={(m) => { setProbC(m && 'Preço: ' + m); if (!m) setAviso('') }} /></div>
         </div>
         {showConv && <div className="conv-box" style={{ marginTop: 16, marginBottom: 4 }}>{qtd(q)} × {fator.toLocaleString('pt-BR', { maximumFractionDigits: 3 })} = <b>{qtd(q * fator)} {unBase}</b> no estoque · <b>{brl0(custo / fator)}/{unBase}</b> · Total: <b>{brl0(custo * q)}</b></div>}
         <div className="row3" style={{ marginTop: 22, marginBottom: 22 }}>
@@ -280,10 +281,11 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
           <div className="fg" style={{ margin: 0 }}><label>Validade</label><input type="date" value={f.validade} onChange={(e) => set('validade', e.target.value)} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Observação</label><input type="text" placeholder="Opcional..." value={f.obs} onChange={(e) => set('obs', e.target.value)} /></div>
         </div>
+        {aviso && <div style={{ color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}>{aviso}</div>}
         <div className="modal-foot">
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
-          <button className="btn-pri" disabled={saving} onClick={() => onSave(f)}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>
+          <button className="btn-pri" disabled={saving} onClick={() => (estrito && (probQ || probC) ? setAviso((probQ || probC)!) : onSave(f))}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>
         </div>
       </div>
     </div>

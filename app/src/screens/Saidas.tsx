@@ -64,7 +64,7 @@ export function Saidas() {
   const { data: params = [] } = useQuery({ queryKey: ['sai-params', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('chave,valor').eq('tenant_id', tenantId).eq('modulo', 'estoque'); return (data ?? []) as { chave: string; valor: string }[] } })
   const permiteNeg = useMemo(() => (params.find((p) => p.chave === 'permitir_negativo')?.valor) !== 'nao', [params])
   // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
-  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId)
+  const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId, lojaId)
   const conf = useConferenciaEstoque(usuario?.id)
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
@@ -226,6 +226,7 @@ export function Saidas() {
 
 function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave }: { insumos: Insumo[]; lojas: { id: string; nome: string }[]; getSaldo: (id: string) => Saldo; saving: boolean; estrito?: boolean; onClose: () => void; onSave: (f: SaiForm) => void }) {
   const [f, setF] = useState<SaiForm>({ insumo_id: '', quantidade: '', tipo: 'consumo', responsavel: '', data: hojeStr(), motivo: '', destino: '' })
+  const [probQ, setProbQ] = useState<string | null>(null); const [aviso, setAviso] = useState('')   // número ambíguo/inválido (modo estrito)
   const set = (k: keyof SaiForm, v: string) => setF((p) => ({ ...p, [k]: v }))
   const insOptions = insumos.map((i) => i.nome)
   const insByName = new Map(insumos.map((i) => [i.nome, i.id]))
@@ -239,7 +240,7 @@ function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave
         <div className="fg"><label>Insumo *</label><SearchSelect value={insSel?.nome || ''} onChange={(nm) => set('insumo_id', insByName.get(nm) || '')} options={insOptions} placeholder="Selecione..." /></div>
         {s && <div className="saldo-info">Saldo disponível: {qtd(s.quantidade || 0)} · Custo médio: {brl(s.custo_medio)}</div>}
         <div className="row2" style={{ marginBottom: 14 }}>
-          <div className="fg" style={{ margin: 0 }}><label>Quantidade *</label><NumInput min="0" step="0.001" placeholder="0,000" estrito={estrito} unidade={insSel?.unidade_medida || insSel?.unidade_compra || undefined} value={f.quantidade} onChange={(e) => set('quantidade', e.target.value)} /></div>
+          <div className="fg" style={{ margin: 0 }}><label>Quantidade *</label><NumInput min="0" step="0.001" placeholder="0,000" estrito={estrito} unidade={insSel?.unidade_medida || insSel?.unidade_compra || undefined} value={f.quantidade} onChange={(e) => set('quantidade', e.target.value)} onProblema={(m) => { setProbQ(m); if (!m) setAviso('') }} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Tipo *</label>
             <select value={f.tipo} onChange={(e) => set('tipo', e.target.value)}><option value="consumo">Consumo (produção)</option><option value="perda">Perda</option><option value="vencimento">Vencimento</option><option value="transferencia">Transferência</option><option value="descarte">Descarte</option></select>
           </div>
@@ -255,10 +256,11 @@ function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave
           <div className="fg" style={{ margin: 0 }}><label>Data *</label><input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} /></div>
         </div>
         <div className="fg"><label>Motivo / Observação</label><textarea placeholder="Descreva o motivo da saída..." value={f.motivo} onChange={(e) => set('motivo', e.target.value)} /></div>
+        {aviso && <div style={{ color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}>{aviso}</div>}
         <div className="modal-foot">
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
-          <button className="btn-pri" disabled={saving} onClick={() => onSave(f)}>{saving ? 'Salvando…' : 'Registrar saída'}</button>
+          <button className="btn-pri" disabled={saving} onClick={() => (estrito && probQ ? setAviso(probQ) : onSave(f))}>{saving ? 'Salvando…' : 'Registrar saída'}</button>
         </div>
       </div>
     </div>

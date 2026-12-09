@@ -68,7 +68,7 @@ export function PortalInventario() {
   // salvamento automático: cada número digitado vai pro rascunho do aparelho e pro banco ~1 s depois
   const insumoDe = useRef<Record<string, string>>({})
   // Validação emergencial (Fase 1): ligada no tenant → "4.800" (ambíguo) não é aceito na contagem.
-  const { cfg: valid } = useValidacaoEstoque(tenantId)
+  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)
   const estrito = valid.ativo
   const leitor = useRef(leitorQtd(estrito)); leitor.current = leitorQtd(estrito)
   const parseQ = (v?: string | null) => leitor.current.parse(v)
