@@ -10,6 +10,9 @@ import { calcFator } from '../lib/embalagem'
 import { brl, num } from '../lib/format'
 import { hojeStr, fmtDH as fmtDataHora } from '../lib/date'
 import { NumInput } from '../components/NumInput'
+import { useValidacaoEstoque, traduzirErroValidacao, type CfgValidacao, type ItemConferencia } from '../lib/validacaoEstoque'
+import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
+import { analisarQtd, msgAmbiguo, fmtQtdUn } from '../lib/qtd'
 
 // Portal › Estoque — 3 sub-abas: Relatório (posição atual + estoque inicial da
 // última contagem), Movimentação (lança entrada/saída) e Histórico. Fiel ao loja.html.
@@ -37,6 +40,8 @@ export function PortalEstoque() {
   const qc = useQueryClient()
   const [sub, setSub] = useState<SubTab>('relatorio')
   const { toast, setToast, showToast } = useToastErr(3000, 6000)
+  // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
+  const { cfg: valid } = useValidacaoEstoque(tenantId, lojaId)
 
   // ---- dados compartilhados ----
   // select('*') p/ resiliência: colunas opcionais (participa_cmv/minimo/maximo) podem não existir
@@ -77,9 +82,9 @@ export function PortalEstoque() {
       </div>
 
       {sub === 'relatorio' && <Relatorio {...{ insumos, saldoMap, inicialMap, grupos, gruposItens, insMap, tenantId, lojaId, baselineData: baseline?.data ?? null }} />}
-      {sub === 'movimentacao' && <Movimentacao {...{ insumos, grupos, gruposItens, insMap, fornecedores, tenantId, lojaId, usuario, showToast, onSaved: () => { qc.invalidateQueries({ queryKey: ['pest-saldos'] }); qc.invalidateQueries({ queryKey: ['pest-mov'] }) } }} />}
-      {sub === 'saida_lote' && <SaidaLote {...{ insumos, saldoMap, tenantId, lojaId, usuario, showToast, onSaved: () => { qc.invalidateQueries({ queryKey: ['pest-saldos'] }); qc.invalidateQueries({ queryKey: ['pest-mov'] }) } }} />}
-      {sub === 'historico' && <Historico {...{ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, lojaId, showToast }} />}
+      {sub === 'movimentacao' && <Movimentacao {...{ insumos, grupos, gruposItens, insMap, fornecedores, tenantId, lojaId, usuario, showToast, valid, onSaved: () => { qc.invalidateQueries({ queryKey: ['pest-saldos'] }); qc.invalidateQueries({ queryKey: ['pest-mov'] }) } }} />}
+      {sub === 'saida_lote' && <SaidaLote {...{ insumos, saldoMap, tenantId, lojaId, usuario, showToast, valid, onSaved: () => { qc.invalidateQueries({ queryKey: ['pest-saldos'] }); qc.invalidateQueries({ queryKey: ['pest-mov'] }) } }} />}
+      {sub === 'historico' && <Historico {...{ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, lojaId, showToast, valid, usuario }} />}
 
       {toast && <div className={'p-toast' + (toast.err ? ' err' : '')}>{toast.msg}</div>}
     </div>
@@ -218,12 +223,14 @@ function Relatorio({ insumos, saldoMap, inicialMap, grupos, gruposItens, insMap,
 }
 
 // ══════════════════════ MOVIMENTAÇÃO ══════════════════════
-function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tenantId, lojaId, usuario, showToast, onSaved }: any) {
+function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tenantId, lojaId, usuario, showToast, onSaved, valid }: any) {
+  const conf = useConferenciaEstoque(usuario?.id, { cego: true })
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('entrada')
   const [data, setData] = useState(hojeStr())
   const [grupoFiltro, setGrupoFiltro] = useState('')
   const [insumoId, setInsumoId] = useState('')
   const [qtd, setQtd] = useState('')
+  const [probQ, setProbQ] = useState<string | null>(null); const [probC, setProbC] = useState<string | null>(null)   // modo estrito
   const [obs, setObs] = useState('')
   // entrada
   const [fornId, setFornId] = useState('')
@@ -272,7 +279,16 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
   const registrar = useMutation({
     mutationFn: async () => {
       if (!insumoId) throw new Error('Selecione o insumo.')
+      if ((valid as CfgValidacao)?.ativo && (probQ || probC)) throw new Error((probQ || probC)!)
       if (num(qtd) <= 0) throw new Error('Informe a quantidade.')
+      if ((valid as CfgValidacao)?.ativo) {
+        // Conferência: o que vai ser gravado (com unidade); saída acima do saldo/≥10× pede justificativa/aprovação.
+        const q = num(qtd), f = num(fator) || 1
+        const item: ItemConferencia = tipo === 'entrada'
+          ? { chave: insumoId, nome: insSel?.nome || 'Insumo', unidade: unSel, quantidade: parseFloat((q * f).toFixed(4)), detalhe: `${fmtQtdUn(q)} embalagem(ns) × ${fmtQtdUn(f)} ${unSel} · ${brl(num(custo) / f)}/${unSel}` }
+          : { chave: insumoId, nome: insSel?.nome || 'Insumo', unidade: unSel, quantidade: q, loja_id: lojaId, insumo_id: insumoId, tipo: 'consumo' }
+        if (!(await conf.pedir([item]))) throw new Error('__cancel__')
+      }
       const criadoEm = data + 'T12:00:00.000Z'
       const { data: sals } = await supabase.from('saldo_estoque').select('quantidade,custo_medio').eq('tenant_id', tenantId).eq('loja_id', lojaId).eq('insumo_id', insumoId)
       const qtdAtual = Number((sals ?? [])[0]?.quantidade) || 0
@@ -306,7 +322,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
       }
     },
     onSuccess: () => { showToast(`${tipo === 'entrada' ? 'Entrada' : 'Saída'} registrada!`); setInsumoId(''); setQtd(''); setObs(''); setFornId(''); setUnidCompra(''); setFator('1'); setCusto(''); setLote(''); setValidade(''); onSaved() },
-    onError: (e: Error) => showToast('Erro: ' + e.message, true),
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro: ' + traduzirErroValidacao(e.message), true) },
   })
 
   const lbl: React.CSSProperties = { fontSize: 11, color: '#64748b', fontWeight: 500, display: 'block', marginBottom: 4 }
@@ -329,7 +345,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
           <SearchSelect value={insSel?.nome || ''} placeholder="Buscar insumo…" options={[...new Set(listaInsumos.map((i) => i.nome || '').filter(Boolean))]} onChange={(nome) => { const found = listaInsumos.find((i) => (i.nome || '') === nome); onInsumo(found?.id || '') }} />
         </div>
         <div style={{ marginBottom: 12 }}><label style={lbl}>{tipo === 'entrada' ? 'Quantas embalagens *' : 'Quantidade *'}</label>
-          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={qtd} onChange={(e) => setQtd(e.target.value)} placeholder="0,000" />
+          <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={valid?.ativo} unidade={tipo === 'entrada' ? 'emb.' : unSel} value={qtd} onChange={(e) => setQtd(e.target.value)} onProblema={setProbQ} placeholder="0,000" />
         </div>
 
         {tipo === 'entrada' && (
@@ -340,7 +356,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
               <div><label style={lbl}>Quantidade na embalagem</label><SearchSelect value={unidCompra} onChange={onEmb} options={embOpts} placeholder="Escolha a embalagem..." /></div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
-              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} value={custo} onChange={(e) => setCusto(e.target.value)} /></div>
+              <div><label style={lbl}>Preço por embalagem (R$)</label><NumInput min="0" step="0.01" className="p-field" style={{ width: '100%', textAlign: 'right' }} estrito={valid?.ativo} value={custo} onChange={(e) => setCusto(e.target.value)} onProblema={(m) => setProbC(m && 'Preço: ' + m)} /></div>
               <div><label style={lbl}>Valor total</label><div style={{ fontSize: 14, fontWeight: 700, height: 34, display: 'flex', alignItems: 'center', color: '#f97316' }}>{brl(valorTotal)}</div></div>
             </div>
             {num(qtd) > 0 && num(custo) > 0 && <div style={{ fontSize: 12, color: '#166534', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '7px 10px', marginBottom: 10 }}>{num(qtd)} × {num(fator) || 1} = <b>{(num(qtd) * (num(fator) || 1)).toLocaleString('pt-BR', { maximumFractionDigits: 3 })} {unSel}</b> no estoque · <b>{brl(num(custo) / (num(fator) || 1))}/{unSel}</b></div>}
@@ -356,6 +372,7 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
           <button className="p-btn p-btn-pri" disabled={registrar.isPending} onClick={() => registrar.mutate()}>{registrar.isPending ? 'Salvando…' : 'Registrar'}</button>
         </div>
       </div>
+      {conf.modal}
 
       {/* lista do dia */}
       <div className="p-card">
@@ -389,7 +406,13 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
 // ══════════════════════ SAÍDA EM LOTE ══════════════════════
 // Baixa de vários insumos numa tela só (CEGA: não mostra saldo — igual à contagem do inventário).
 // Você digita a saída dos itens que saíram e um clique grava tudo: saidas_estoque + abate o saldo.
-function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, onSaved }: any) {
+function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, onSaved, valid }: any) {
+  const conf = useConferenciaEstoque(usuario?.id, { cego: true })
+  const estrito = !!(valid as CfgValidacao)?.ativo
+  // Regra ligada: lê no padrão BR estrito ("1.550,5" = 1550,5; "4.800" ambíguo = 0 e barrado).
+  // Desligada: leitura antiga (num), sem mudança de comportamento.
+  const qOf = (v?: string) => (estrito ? (analisarQtd(v).valor ?? 0) : num(v || ''))
+  const digitado = (v?: string) => { if (!estrito) return num(v || '') > 0; const r = analisarQtd(v); return r.status === 'ambiguo' || r.status === 'invalido' || (r.status === 'ok' && r.valor > 0) }
   const [data, setData] = useState(hojeStr())
   const [motivo, setMotivo] = useState('Consumo')
   const [grupoFiltro, setGrupoFiltro] = useState('')
@@ -403,17 +426,24 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
     if (grupoFiltro) l = l.filter((i) => (i.categoria || '') === grupoFiltro)
     const b = busca.toLowerCase().trim()
     if (b) l = l.filter((i) => (i.nome || '').toLowerCase().includes(b))
-    if (soSaldo) l = l.filter((i) => (Number(saldoMap[i.id]?.quantidade) || 0) > 0 || num(saida[i.id]) > 0)
+    if (soSaldo) l = l.filter((i) => (Number(saldoMap[i.id]?.quantidade) || 0) > 0 || digitado(saida[i.id]))
     return l.slice().sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'))
-  }, [insumos, grupoFiltro, busca, soSaldo, saldoMap, saida])
+  }, [insumos, grupoFiltro, busca, soSaldo, saldoMap, saida, estrito])  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const comSaida = useMemo(() => (insumos as Insumo[]).filter((i) => num(saida[i.id]) > 0), [insumos, saida])
-  const valTotal = comSaida.reduce((a, i) => a + num(saida[i.id]) * (Number(saldoMap[i.id]?.custo_medio) || 0), 0)
+  const comSaida = useMemo(() => (insumos as Insumo[]).filter((i) => digitado(saida[i.id])), [insumos, saida, estrito])  // eslint-disable-line react-hooks/exhaustive-deps
+  const valTotal = comSaida.reduce((a, i) => a + qOf(saida[i.id]) * (Number(saldoMap[i.id]?.custo_medio) || 0), 0)
 
   const registrar = useMutation({
     mutationFn: async () => {
-      const itens = comSaida.map((i) => ({ id: i.id, qtd: num(saida[i.id]) })).filter((x) => x.qtd > 0)
+      const itens = comSaida.map((i) => ({ id: i.id, qtd: qOf(saida[i.id]) })).filter((x) => x.qtd > 0)
       if (!itens.length) throw new Error('Digite a saída de ao menos um item.')
+      if (estrito) {
+        // Número ambíguo ("4.800": 4.800 ou 4,8?) não é gravado — pede para digitar sem ponto.
+        const amb = comSaida.filter((i) => analisarQtd(saida[i.id]).status !== 'ok')
+        if (amb.length) throw new Error(`${amb.length} item(ns) com quantidade ambígua ou inválida (marcados em laranja). Ex.: digite 4800 ou 4,8 — nunca "4.800".`)
+        const conf_itens: ItemConferencia[] = comSaida.map((i) => ({ chave: i.id, nome: i.nome || 'Insumo', unidade: un(i), quantidade: qOf(saida[i.id]), loja_id: lojaId, insumo_id: i.id, tipo: 'consumo' }))
+        if (!(await conf.pedir(conf_itens))) throw new Error('__cancel__')
+      }
       const criadoEm = data + 'T12:00:00.000Z'
       for (const it of itens) {
         // ATÔMICO (M2/M3): saída + débito do saldo numa transação com trava no banco.
@@ -428,7 +458,8 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
       return itens.length
     },
     onSuccess: (n) => { showToast(`${n} saída${n > 1 ? 's' : ''} registrada${n > 1 ? 's' : ''}!`); setSaida({}); onSaved() },
-    onError: (e: Error) => showToast('Erro: ' + e.message, true),
+    // Lote é gravado item a item: se um item for barrado no banco, os anteriores já ficaram gravados.
+    onError: (e: Error) => { if (e.message !== '__cancel__') { showToast('Erro: ' + traduzirErroValidacao(e.message), true); onSaved() } },
   })
 
   const setQ = (id: string, v: string) => setSaida((p) => ({ ...p, [id]: v }))
@@ -450,19 +481,23 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
           <tbody>
             {!lista.length ? <tr><td colSpan={8} className="p-empty">Nenhum item no filtro.</td></tr>
               : lista.map((i: Insumo) => (
-                <tr key={i.id} style={num(saida[i.id]) > 0 ? { background: '#fff7ed' } : undefined}>
+                <tr key={i.id} style={digitado(saida[i.id]) ? { background: '#fff7ed' } : undefined}>
                   <td className="col-hide-mob mono" style={{ fontSize: 12, color: '#64748b' }}>{fmtCod(i.codigo_interno)}</td>
                   <td>{i.nome}</td>
                   <td className="col-hide-mob" style={{ fontSize: 12, color: '#64748b', whiteSpace: 'nowrap' }}>{i.tipo_item || '—'}</td>
                   <td className="col-hide-mob" style={{ fontSize: 12, color: '#64748b' }}>{i.categoria || '—'}</td>
                   <td style={{ color: '#94a3b8', fontSize: 12 }}>{un(i)}</td>
-                  <td className="r"><input inputMode="decimal" className="p-field" style={{ width: 110, height: 30, textAlign: 'right', fontFamily: 'var(--font-num)' }} placeholder="0,000" value={saida[i.id] ?? ''} onChange={(e) => setQ(i.id, e.target.value)} /></td>
+                  <td className="r">{(() => { const st = estrito && saida[i.id] ? analisarQtd(saida[i.id]).status : 'ok'; const ruim = st === 'ambiguo' || st === 'invalido'; return (<>
+                    <input inputMode="decimal" className="p-field" style={{ width: 110, height: 30, textAlign: 'right', fontFamily: 'var(--font-num)', ...(ruim ? { borderColor: '#f59e0b', background: '#fffbeb' } : {}) }} placeholder="0,000" value={saida[i.id] ?? ''} onChange={(e) => setQ(i.id, e.target.value)} title={st === 'ambiguo' ? msgAmbiguo(saida[i.id], un(i)) : undefined} />
+                    {ruim && <div style={{ fontSize: 10.5, color: '#b45309', marginTop: 2 }}>{st === 'ambiguo' ? 'Ambíguo: digite sem ponto' : 'Número inválido'}</div>}
+                  </>) })()}</td>
                   <td className="col-hide-mob c"><input type="checkbox" checked={i.participa_cmv !== 'nao'} readOnly style={{ accentColor: '#f97316', pointerEvents: 'none', cursor: 'default' }} /></td>
                   <td className="col-hide-mob" aria-hidden="true"></td>
                 </tr>
               ))}
           </tbody>
         </table>
+        {conf.modal}
         {comSaida.length > 0 && (
           <div style={{ padding: '8px 12px', borderTop: '1px solid #f1f5f9', fontSize: 12.5, color: '#64748b', display: 'flex', gap: 18 }}>
             <span><b style={{ color: '#1e293b' }}>{comSaida.length}</b> {comSaida.length === 1 ? 'item' : 'itens'} com saída</span>
@@ -475,7 +510,9 @@ function SaidaLote({ insumos, saldoMap, tenantId, lojaId, usuario, showToast, on
 }
 
 // ══════════════════════ HISTÓRICO ══════════════════════
-function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, lojaId, showToast }: any) {
+function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, lojaId, showToast, valid, usuario }: any) {
+  const conf = useConferenciaEstoque(usuario?.id, { cego: true, titulo: 'Conferir correção da saída' })
+  const estrito = !!(valid as CfgValidacao)?.ativo
   const qc = useQueryClient()
   const [de, setDe] = useState(primeiroDiaMes())
   const [ate, setAte] = useState(hojeStr())
@@ -487,12 +524,21 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
   const [aplicado, setAplicado] = useState<{ de: string; ate: string } | null>({ de: primeiroDiaMes(), ate: hojeStr() })
   const [nfeChave, setNfeChave] = useState<string | null>(null)   // NF-e aberta pelo clique no número (Observação)
   const [corr, setCorr] = useState<any | null>(null); const [corrQtd, setCorrQtd] = useState('')   // correção de saída
+  const [probCorr, setProbCorr] = useState<string | null>(null)   // modo estrito
   // Corrigir SAÍDA: devolve a qtd errada e aplica a certa (delta no saldo; custo médio não muda em saída).
   const corrigirMut = useMutation({
     mutationFn: async () => {
       if (!corr) return
+      if (estrito && probCorr) throw new Error(probCorr)
+      if (estrito && !String(corrQtd).trim()) throw new Error('Informe a quantidade correta (0 = apagar o lançamento).')   // vazio NÃO apaga por engano
       const newQty = num(corrQtd)
       if (newQty < 0) throw new Error('Quantidade inválida.')
+      if (estrito && newQty > (Number(corr.quantidade) || 0)) {
+        // Aumentar uma saída passa pela mesma regra (o banco avalia só o aumento).
+        const ins = insMap[corr.insumo_id]
+        const item: ItemConferencia = { chave: corr.id, nome: ins?.nome || 'Insumo', unidade: un(ins), quantidade: newQty, loja_id: lojaId, insumo_id: corr.insumo_id, tipo: corr.tipo || 'consumo', saida_id: corr.id }
+        if (!(await conf.pedir([item]))) throw new Error('__cancel__')
+      }
       // ATÔMICO (M2/M3): edita a saída (ou apaga se 0) + reajusta o saldo pela diferença, numa
       // transação com trava no banco. A qtd antiga é lida do banco (não do cache). Piso 0.
       const { error } = await supabase.rpc('editar_saida_estoque', { p: {
@@ -501,7 +547,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
       if (error) throw error
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pest-hist'] }); qc.invalidateQueries({ queryKey: ['pest-saldos'] }); setCorr(null); setCorrQtd(''); showToast('Lançamento corrigido!') },
-    onError: (e: Error) => showToast('Erro: ' + e.message, true),
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro: ' + traduzirErroValidacao(e.message), true) },
   })
 
   const onPeriodo = (p: string) => {
@@ -573,13 +619,14 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
                       ? <button onClick={() => setNfeChave(m.chave_acesso!)} title="Ver a nota fiscal" style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: '#2563eb', textDecoration: 'underline', cursor: 'pointer' }}>{m.observacao || m.motivo || 'Ver NF-e'}</button>
                       : (m.observacao || m.motivo || '—')}</td>
                     <td className="c">{m._lado === 'saida' && m.tipo === 'consumo'
-                      ? <button onClick={() => { setCorr(m); setCorrQtd(String(Number(m.quantidade) || '')) }} title="Editar esta saída" style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 9px', fontSize: 11.5, color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' }}>Editar</button>
+                      ? <button onClick={() => { setCorr(m); setCorrQtd(String(Number(m.quantidade) || '')); setProbCorr(null) }} title="Editar esta saída" style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: 6, padding: '2px 9px', fontSize: 11.5, color: '#475569', cursor: 'pointer', whiteSpace: 'nowrap' }}>Editar</button>
                       : null}</td>
                   </tr>
                 ) })}
           </tbody>
         </table>
       </div>
+      {conf.modal}
       {nfeChave && <NfeModal chave={nfeChave} tenantId={tenantId} onClose={() => setNfeChave(null)} />}
       {corr && (
         <div onClick={() => setCorr(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 1000 }}>
@@ -590,7 +637,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
             </div>
             <div style={{ padding: '16px 18px' }}>
               <label style={{ fontSize: 11, color: '#64748b', fontWeight: 600, display: 'block', marginBottom: 5 }}>Quantidade correta <span style={{ color: '#94a3b8', fontWeight: 400 }}>(0 = apagar o lançamento)</span></label>
-              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} autoFocus />
+              <NumInput min="0" step="0.001" className="p-field" style={{ width: '100%', textAlign: 'right', fontFamily: 'var(--font-num)' }} estrito={estrito} unidade={un(insMap[corr.insumo_id])} value={corrQtd} onChange={(e) => setCorrQtd(e.target.value)} onProblema={setProbCorr} autoFocus />
               <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 8 }}>O saldo é ajustado pela diferença (devolve a errada, aplica a certa). Custo médio não muda em saída.</div>
             </div>
             <div style={{ padding: '12px 18px 16px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

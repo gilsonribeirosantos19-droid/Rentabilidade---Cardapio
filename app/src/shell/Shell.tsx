@@ -21,6 +21,7 @@ const Kardex = lz(() => import('../screens/Kardex'), 'Kardex')
 const Saidas = lz(() => import('../screens/Saidas'), 'Saidas')
 const Entradas = lz(() => import('../screens/Entradas'), 'Entradas')
 const Inventario = lz(() => import('../screens/Inventario'), 'Inventario')
+const ExcecoesEstoque = lz(() => import('../screens/ExcecoesEstoque'), 'ExcecoesEstoque')
 import { Inicio } from '../screens/Inicio'
 const EntradasProcessadas = lz(() => import('../screens/EntradasProcessadas'), 'EntradasProcessadas')
 const MonitorNfe = lz(() => import('../screens/MonitorNfe'), 'MonitorNfe')
@@ -106,6 +107,7 @@ function ScreenFor({ k, label, isAdmin }: { k: string; label: string; isAdmin: b
   if (k === 'estoque/saidas') return <Saidas />
   if (k === 'estoque/entradas') return <Entradas />
   if (k === 'estoque/inventario') return <Inventario />
+  if (k === 'estoque/excecoes') return <ExcecoesEstoque />
   if (k === 'fiscal/entradas') return <EntradasProcessadas />
   if (k === 'fiscal/monitor') return <MonitorNfe />
   if (k === 'fiscal/auditoria') return <AuditoriaConversao />
