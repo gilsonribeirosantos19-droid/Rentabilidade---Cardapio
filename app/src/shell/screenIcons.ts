@@ -19,7 +19,6 @@ const SCREEN_ICON: Record<string, LucideIcon> = {
   'estoque/saldo': Warehouse,
   'estoque/movimentacao': ArrowLeftRight,
   'estoque/kardex': ScrollText,
-  'estoque/excecoes': ShieldCheck,
   'estoque/rel-entradas': History,
   'estoque/rel-consumo': Utensils,
   'estoque/rel-custos': TrendingUp,

@@ -47,9 +47,6 @@ export const MODULES: Module[] = [
         { label: 'Inflação', key: 'estoque/inflacao' },
         { label: 'Resumo', key: 'estoque/resumo' },
       ] },
-      { group: 'Auditoria', items: [
-        { label: 'Exceções de Estoque', key: 'estoque/excecoes' },
-      ] },
       { group: 'Ajustes', items: [
         { label: 'Ajuste de Estoque', key: 'ajustes/estoque' },
         { label: 'Ajuste de Custo Médio', key: 'ajustes/custo' },
@@ -192,7 +189,6 @@ const TITLE_OVERRIDES: Record<string, string> = {
   'estoque/movimentacao': 'Movimentação de Estoque no Período',
   'estoque/saldo': 'Posição financeira por loja',
   'estoque/kardex': 'Extrato de movimentação por insumo',
-  'estoque/excecoes': 'Revisão das saídas fora do padrão',
   'fiscal/monitor': 'Notas fiscais recebidas',
   'fiscal/entradas': 'Histórico de NF-e confirmadas no estoque',
   'fiscal/auditoria': 'Fator de conversão nas entradas de NF-e',
@@ -219,7 +215,6 @@ const SCREEN_HEAD: Record<string, [string, string]> = {
   'estoque/saldo': ['Saldo de Estoque', 'Posição física e financeira por loja'],
   'estoque/movimentacao': ['Movimentação de Estoque', 'Consulta de entradas, consumos, perdas e saldos no período'],
   'estoque/kardex': ['Kardex', 'Extrato de movimentação por insumo'],
-  'estoque/excecoes': ['Exceções de Estoque', 'Revisão das saídas acima do saldo ou muito acima do normal'],
   'estoque/rel-entradas': ['Histórico de Entradas', 'Entradas de mercadorias registradas por período'],
   'estoque/rel-consumo': ['Consumo de Insumos', 'Consumo de insumos por período e loja'],
   'estoque/rel-custos': ['Histórico de Custos', 'Evolução do custo dos insumos ao longo do tempo'],
