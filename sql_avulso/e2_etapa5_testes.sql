@@ -49,7 +49,7 @@ create or replace function pg_temp.ent(p_t uuid, p_l uuid, p_i uuid, p_q numeric
 begin
   perform public.registrar_entrada_estoque(jsonb_build_object(
     'tenant_id', p_t, 'insumo_id', p_i, 'loja_id', p_l, 'quantidade', p_q, 'custo_unitario', p_c,
-    'tipo', 'compra', 'observacao', 'TESTE_E2_5', 'responsavel', 'TESTE_E2_5', 'criado_em', p_em));
+    'tipo', 'manual', 'observacao', 'TESTE_E2_5', 'responsavel', 'TESTE_E2_5', 'criado_em', p_em));
 end $f$;
 
 -- saída comum: registra a linha e desconta o saldo (histórico coerente) — como root
