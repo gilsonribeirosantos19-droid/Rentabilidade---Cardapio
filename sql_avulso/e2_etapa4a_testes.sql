@@ -34,14 +34,19 @@ $f$;
 
 -- insumo de teste (cópia de um existente) + saldo inicial
 create or replace function pg_temp.novo_insumo(p_t uuid, p_l uuid, p_nome text, p_q numeric, p_cm numeric) returns uuid language plpgsql as $f$
-declare v uuid;
+declare v uuid; v_j jsonb;
 begin
-  -- cópia de um insumo existente do tenant (herda todos os campos obrigatórios), com outro id/nome
+  -- cópia de um insumo existente do tenant COM categoria (herda todos os campos obrigatórios), com outro id/nome
   v := gen_random_uuid();
+  select to_jsonb(i) into v_j from public.insumos i
+   where i.tenant_id = p_t and i.categoria is not null order by i.created_at limit 1;
+  if v_j is null then
+    select to_jsonb(i) into v_j from public.insumos i where i.tenant_id = p_t order by i.created_at limit 1;
+    v_j := v_j || jsonb_build_object('categoria', (select categoria from public.insumos where categoria is not null limit 1));
+  end if;
   insert into public.insumos
   select * from jsonb_populate_record(null::public.insumos,
-    (select to_jsonb(i) from public.insumos i where i.tenant_id = p_t order by i.created_at limit 1)
-      || jsonb_build_object('id', v, 'nome', p_nome, 'codigo', null, 'ativo', true));
+    v_j || jsonb_build_object('id', v, 'nome', p_nome, 'codigo', null, 'ativo', true));
   insert into public.saldo_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_medio, atualizado_em)
   values (p_t, v, p_l, p_q, p_cm, now());
   return v;
