@@ -11,7 +11,17 @@ import './config.css'
 
 type Usuario = { id: string; nome?: string; email?: string; role?: string; grupo?: string | null; loja_id?: string | null; lojas_acesso?: string[] | null; sistemas_rede?: string[] | null; ativo?: boolean }
 type Loja = { id: string; nome: string }
-type Modal = { id?: string; nome: string; email: string; role: string; grupo: string; lojaId: string; lojasAcesso: string[]; senha: string; redes: string[]; redeLojaId: string }
+type Esp = Record<string, { on: boolean; lojas: string[] }>
+type Modal = { id?: string; nome: string; email: string; role: string; grupo: string; lojaId: string; lojasAcesso: string[]; senha: string; redes: string[]; redeLojaId: string; esp: Esp; espOrig: string }
+type PermEsp = { usuario_id: string; permissao: string; lojas?: string[] | null }
+
+// Permissões ESPECIAIS (uso excepcional, por loja): nunca automáticas para admin/gerente — concedidas
+// nominalmente aqui pela diretoria. O banco confere (só administrador concede; loja dentro do acesso do usuário).
+const ESP: [string, string, string][] = [
+  ['estornar_nfe_com_dependencias', 'Estornar NF-e com dependências', 'Estorno excepcional de nota cuja mercadoria pode já ter sido usada — com simulação e justificativa.'],
+  ['excluir_entrada_com_dependencias', 'Excluir entrada manual com dependências', 'Excluir entrada manual de insumo que já teve saída depois — com justificativa.'],
+]
+const espLista = (esp: Esp) => ESP.filter(([k]) => esp[k]?.on).map(([k]) => ({ permissao: k, lojas: esp[k].lojas.length ? [...esp[k].lojas].sort() : null }))
 
 // Login único (Nível 1): os outros sistemas da rede que podem receber o mesmo usuário
 const SIS: [string, string][] = [['avaliacoes', 'Avaliações'], ['checklist', 'Checklist'], ['manutencao', 'Manutenção']]
@@ -62,8 +72,27 @@ export function ConfigUsuarios() {
     queryFn: async () => { const { data } = await supabase.from('grupos_acesso').select('nome').eq('tenant_id', tenantId).order('nome'); return (data ?? []) as { nome: string }[] },
   })
 
-  const novo = () => setModal({ nome: '', email: '', role: 'gerente', grupo: '', lojaId: '', lojasAcesso: [], senha: '', redes: [], redeLojaId: '' })
-  const editar = (u: Usuario) => setModal({ id: u.id, nome: u.nome ?? '', email: u.email ?? '', role: u.role ?? 'gerente', grupo: u.grupo ?? '', lojaId: u.loja_id ?? '', lojasAcesso: u.lojas_acesso ?? [], senha: '', redes: u.sistemas_rede ?? [], redeLojaId: '' })
+  const { data: permEsp = [] } = useQuery({
+    queryKey: ['cfg-perm-esp', tenantId], enabled: !!tenantId,
+    queryFn: async () => { const { data } = await supabase.from('permissoes_especiais').select('usuario_id,permissao,lojas').eq('tenant_id', tenantId); return (data ?? []) as PermEsp[] },
+  })
+  const espDe = (uid?: string): Esp => Object.fromEntries(ESP.map(([k]) => { const p = permEsp.find((x) => x.usuario_id === uid && x.permissao === k); return [k, { on: !!p, lojas: (p?.lojas ?? []) as string[] }] }))
+  // lojas que o usuário acessa (as permissões especiais só podem valer dentro delas)
+  const lojasDoUsuario = (m: Modal): Loja[] => m.role === 'gerente' ? lojas.filter((l) => l.id === m.lojaId)
+    : m.role === 'supervisor' && m.lojasAcesso.length ? lojas.filter((l) => m.lojasAcesso.includes(l.id)) : lojas
+
+  const novo = () => { const esp = espDe(undefined); setModal({ nome: '', email: '', role: 'gerente', grupo: '', lojaId: '', lojasAcesso: [], senha: '', redes: [], redeLojaId: '', esp, espOrig: JSON.stringify(espLista(esp)) }) }
+  const editar = (u: Usuario) => { const esp = espDe(u.id); setModal({ id: u.id, nome: u.nome ?? '', email: u.email ?? '', role: u.role ?? 'gerente', grupo: u.grupo ?? '', lojaId: u.loja_id ?? '', lojasAcesso: u.lojas_acesso ?? [], senha: '', redes: u.sistemas_rede ?? [], redeLojaId: '', esp, espOrig: JSON.stringify(espLista(esp)) }) }
+
+  // grava as permissões especiais SÓ se mudaram (o banco confere admin + lojas e registra na auditoria)
+  const salvarEsp = async (m: Modal, uid: string) => {
+    const permitidas = new Set(lojasDoUsuario(m).map((l) => l.id))
+    const esp: Esp = Object.fromEntries(Object.entries(m.esp).map(([k, v]) => [k, { on: v.on, lojas: v.lojas.filter((id) => permitidas.has(id)) }]))
+    const lista = espLista(esp)
+    if (JSON.stringify(lista) === m.espOrig) return
+    const { error } = await supabase.rpc('salvar_permissoes_especiais', { p: { usuario_id: uid, permissoes: lista } })
+    if (error) throw new Error('Usuário salvo, mas as permissões especiais não: ' + error.message)
+  }
 
   const saveMut = useMutation({
     mutationFn: async (m: Modal) => {
@@ -106,6 +135,7 @@ export function ConfigUsuarios() {
         if (r.error) throw r.error
         if (m.senha) await invokeAdmin({ action: 'update_password', userId: m.id, password: m.senha })
         if (provEdit) redeMsg = await provisionar(m.senha, m.redeLojaId || m.lojaId)
+        await salvarEsp(m, m.id)
       } else {
         const auth = await invokeAdmin({ action: 'create', email, password: m.senha })
         const userId = auth?.id
@@ -121,11 +151,12 @@ export function ConfigUsuarios() {
         // Login único (Nível 1): cria o MESMO usuário nos outros sistemas marcados (via Edge provisionar-rede).
         // Aditivo: se algum sistema falhar, o usuário do AIKO já está criado — só reporta no toast.
         if (m.redes.length) redeMsg = await provisionar(m.senha, m.redeLojaId || m.lojaId)
+        await salvarEsp(m, userId)
       }
       return { redeMsg }
     },
     onSuccess: (data, m) => {
-      qc.invalidateQueries({ queryKey: ['cfg-usuarios'] }); setModal(null)
+      qc.invalidateQueries({ queryKey: ['cfg-usuarios'] }); qc.invalidateQueries({ queryKey: ['cfg-perm-esp'] }); setModal(null)
       const base = m.id ? 'Usuário atualizado.' : 'Usuário criado.'
       const rm = (data as { redeMsg?: string })?.redeMsg
       showToast(rm ? base + ' Rede → ' + rm : base, !!rm && rm.includes('⚠️'))
@@ -224,6 +255,36 @@ export function ConfigUsuarios() {
                   <option value="">Sem restrição (acesso completo do perfil)</option>
                   {gruposAcesso.map((g) => <option key={g.nome} value={g.nome}>{g.nome}</option>)}
                 </select>
+              </div>
+              <div className="cfg-fg" style={{ borderTop: '1px solid #eef2f7', paddingTop: 12, marginTop: 4 }}>
+                <label>Permissões especiais <span style={{ fontWeight: 400, color: '#64748b' }}>(uso excepcional — conceda só à diretoria e a responsáveis autorizados; tudo fica na auditoria)</span></label>
+                {ESP.map(([k, titulo, desc]) => {
+                  const v = modal.esp[k] || { on: false, lojas: [] }
+                  const disp = lojasDoUsuario(modal)
+                  const setV = (nv: { on: boolean; lojas: string[] }) => setModal({ ...modal, esp: { ...modal.esp, [k]: nv } })
+                  return (
+                    <div key={k} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginTop: 6, background: v.on ? '#fffbeb' : '#fff' }}>
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 600, cursor: 'pointer' }}>
+                        <input type="checkbox" checked={v.on} onChange={(e) => setV({ on: e.target.checked, lojas: v.lojas })} style={{ marginTop: 2 }} />
+                        <span>{titulo}<span style={{ display: 'block', fontWeight: 400, fontSize: 11.5, color: '#64748b' }}>{desc}</span></span>
+                      </label>
+                      {v.on && (
+                        <div style={{ marginTop: 6, paddingLeft: 24 }}>
+                          <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 4 }}>Vale em: {v.lojas.filter((id) => disp.some((l) => l.id === id)).length ? 'só nas lojas marcadas' : 'todas as lojas que ele acessa'}</div>
+                          <div className="usr-lojas">
+                            {disp.length === 0 ? <span style={{ fontSize: 12, color: '#94a3b8', padding: 8 }}>Defina a loja do usuário primeiro.</span>
+                              : disp.map((l) => (
+                                <label key={l.id}>
+                                  <input type="checkbox" checked={v.lojas.includes(l.id)} onChange={(e) => setV({ on: true, lojas: e.target.checked ? [...v.lojas, l.id] : v.lojas.filter((x) => x !== l.id) })} />
+                                  {l.nome}
+                                </label>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
               </div>
               <div className="cfg-fg"><label>{modal.id ? 'Nova senha (deixe em branco para manter)' : 'Senha inicial *'}</label><input type="password" value={modal.senha} onChange={(e) => setModal({ ...modal, senha: e.target.value })} placeholder={modal.id ? '••••••' : ''} autoComplete="new-password" /></div>
 

@@ -52,6 +52,8 @@ export function Entradas() {
   const [modal, setModal] = useState(false)
   const [dup, setDup] = useState<EntForm | null>(null)
   const [detalhe, setDetalhe] = useState<Entrada | null>(null)
+  // exclusão EXCEPCIONAL (entrada que já teve saída depois): só quem tem a permissão especial na loja
+  const [exc, setExc] = useState<{ e: Entrada; motivo: string } | null>(null)
   const { toast, setToast, showToast } = useToastTipo(2800)
   // Validação emergencial (Fase 1): ligada por tenant. Na entrada = número estrito + conferência do que será gravado.
   const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId, lojaId)
@@ -65,6 +67,12 @@ export function Entradas() {
   // Parâmetro Estoque › "Obrigar lote": se 'sim', exige lote na entrada manual
   const { data: params = [] } = useQuery({ queryKey: ['ent-params', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('chave,valor').eq('tenant_id', tenantId).eq('modulo', 'estoque'); return (data ?? []) as { chave: string; valor: string }[] } })
   const obrigarLote = useMemo(() => params.find((p) => p.chave === 'obrigar_lote')?.valor === 'sim', [params])
+  // permissão especial "excluir entrada com dependências" NESTA loja (configurada em Configurações › Usuários).
+  // Sem a permissão (ou se o banco ainda não tiver a rotina) a tela fica exatamente como antes.
+  const { data: podeExcecao = false } = useQuery({
+    queryKey: ['ent-perm-exc', tenantId, lojaId, usuario?.id], enabled: !!tenantId && !!lojaId,
+    queryFn: async () => { const { data, error } = await supabase.rpc('tem_permissao_especial', { p_permissao: 'excluir_entrada_com_dependencias', p_loja: lojaId }); return !error && !!data },
+  })
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
   const getSaldo = (insId: string): Saldo => saldos.find((s) => s.insumo_id === insId && (!lojaId || s.loja_id === lojaId)) || { insumo_id: insId, quantidade: 0, custo_medio: 0 }
@@ -126,17 +134,23 @@ export function Entradas() {
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(traduzirErroValidacao(e.message), 'err') },
   })
 
+  const temSaida = (e: Entrada) => { const loja = e.loja_id || lojaId; return saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja) }
   const delMut = useMutation({
-    mutationFn: async (e: Entrada) => {
+    mutationFn: async ({ e, motivo }: { e: Entrada; motivo?: string }) => {
       const loja = e.loja_id || lojaId
       if (!loja) throw new Error('Loja não definida.')
-      if (saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja)) throw new Error('Não é possível excluir: esse insumo já teve movimentação de saída nesta loja.')
-      if (!confirm(`Excluir esta entrada de ${insMap[e.insumo_id]?.nome || 'insumo'} (${qtd(e.quantidade)})?\nO saldo do insumo será recalculado.`)) throw new Error('__cancel__')
-      // E2 etapa 3: exclusão PELO MOTOR no banco — desconta só esta entrada (não reescreve o saldo pela
-      // conta do navegador). A linha apagada fica copiada na auditoria.
-      const { error } = await supabase.rpc('excluir_entrada_estoque', { p: { tenant_id: tenantId, entrada_id: e.id, chave: crypto.randomUUID() } }); if (error) throw error
+      if (temSaida(e) && !motivo) throw new Error('Não é possível excluir: esse insumo já teve movimentação de saída nesta loja.')
+      // exclusão comum: confirmação simples (igual antes). Exceção: a janela da justificativa já é a confirmação.
+      if (!motivo && !confirm(`Excluir esta entrada de ${insMap[e.insumo_id]?.nome || 'insumo'} (${qtd(e.quantidade)})?\nO saldo do insumo será recalculado.`)) throw new Error('__cancel__')
+      // E2: exclusão PELO MOTOR no banco — desconta só esta entrada (não reescreve o saldo pela conta do
+      // navegador). A linha apagada fica copiada na auditoria; a exceção registra motivo, responsável e impactos.
+      const { data, error } = await supabase.rpc('excluir_entrada_estoque', { p: { tenant_id: tenantId, entrada_id: e.id, chave: crypto.randomUUID(), ...(motivo ? { excecao_motivo: motivo } : {}) } }); if (error) throw error
+      return data as { nivel?: string } | null
     },
-    onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } }); showToast('Entrada excluída e saldo atualizado.', 'ok') },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } }); setExc(null)
+      showToast(r?.nivel === 'excecao' ? 'Entrada excluída como exceção autorizada. Custo médio marcado como provisório.' : 'Entrada excluída e saldo atualizado.', 'ok')
+    },
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(e.message, 'err') },
   })
 
@@ -181,11 +195,12 @@ export function Entradas() {
                 const ins = insMap[e.insumo_id]
                 const forn = e.fornecedor_nome || (e.fornecedor_id ? fornecedores.find((f) => f.id === e.fornecedor_id)?.nome : null) || '—'
                 const isNfe = e.tipo === 'nfe' || e.tipo === 'nfe_importada'
-                const loja = e.loja_id || lojaId
                 // Princípio do AIKO: lançamento gerado por processo (nota, ajuste/inventário, transferência) se corrige
                 // pelo processo de origem (ex.: estorno da NF-e) — nunca excluindo a entrada solta. O banco também recusa.
                 const automatica = isNfe || !!(e as { chave_acesso?: string | null }).chave_acesso || e.tipo === 'ajuste' || e.tipo === 'transferencia'
-                const podeExcluir = !!lojaId && !automatica && !saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja)
+                // com saída depois: só aparece para quem tem a permissão especial na loja (o banco decide se é exceção ou bloqueio)
+                const comSaida = temSaida(e)
+                const podeExcluir = !!lojaId && !automatica && (!comSaida || podeExcecao)
                 const badge = isNfe ? { t: 'NF-e importada', bg: '#dbeafe', c: '#1d4ed8' } : e.tipo === 'ajuste' ? { t: 'Ajuste', bg: '#f1f5f9', c: '#64748b' } : { t: 'Manual', bg: '#ffedd5', c: '#ea580c' }
                 return (
                   <tr key={e.id}>
@@ -201,7 +216,7 @@ export function Entradas() {
                     <td className="c"><div style={{ display: 'flex', justifyContent: 'center', gap: 4 }}>
                       <button className="icon-btn" title="Ver detalhes" onClick={() => setDetalhe(e)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></button>
                       {canEdit && <button className="icon-btn" title="Duplicar" onClick={() => duplicar(e)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></svg></button>}
-                      {canEdit && podeExcluir && <button className="icon-btn" title="Excluir entrada (insumo sem saída)" onClick={() => delMut.mutate(e)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg></button>}
+                      {canEdit && podeExcluir && <button className="icon-btn" title={comSaida ? 'Excluir entrada — exceção autorizada (insumo já teve saída)' : 'Excluir entrada (insumo sem saída)'} onClick={() => comSaida ? setExc({ e, motivo: '' }) : delMut.mutate({ e })}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg></button>}
                     </div></td>
                   </tr>
                 )
@@ -223,6 +238,29 @@ export function Entradas() {
       {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={(f) => saveMut.mutate(f)} estrito={valid.ativo} />}
       {conf.modal}
       {detalhe && <DetailModal title="Entrada" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
+      {exc && (
+        <div className="ov" onClick={() => !delMut.isPending && setExc(null)}>
+          <div className="modal" onClick={(ev) => ev.stopPropagation()} style={{ width: 'min(560px, 95vw)' }}>
+            <h2>Excluir entrada — exceção autorizada</h2>
+            <div style={{ fontSize: 13, color: '#334155', lineHeight: 1.5, marginBottom: 12 }}>
+              <b>{insMap[exc.e.insumo_id]?.nome || 'Insumo'}</b> · {qtd(exc.e.quantidade)} · {fmtDH(exc.e.criado_em)}
+            </div>
+            <div style={{ fontSize: 12.5, color: '#92400e', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, padding: '10px 12px', lineHeight: 1.5, marginBottom: 14 }}>
+              Este insumo já teve <b>saída registrada depois</b> desta entrada. A exclusão fica registrada com o documento original,
+              a justificativa, o responsável e o impacto no saldo e no custo. O custo médio resultante é <b>provisório</b>.
+              Se houver inventário, ajuste, transferência ou produção depois dela, o sistema bloqueia.
+            </div>
+            <div className="fg"><label>Justificativa * <span style={{ fontWeight: 400, color: '#64748b' }}>(mínimo 15 caracteres)</span></label>
+              <textarea autoFocus rows={3} value={exc.motivo} onChange={(ev) => setExc({ ...exc, motivo: ev.target.value })} style={{ width: '100%', resize: 'vertical', fontFamily: 'inherit', fontSize: 13, padding: 8, border: '1px solid #cbd5e1', borderRadius: 8 }} placeholder="Ex.: entrada lançada em duplicidade, conferida com o fornecedor" />
+              <div style={{ fontSize: 11, color: exc.motivo.trim().length >= 15 ? '#16a34a' : '#94a3b8', marginTop: 4 }}>{exc.motivo.trim().length}/15</div>
+            </div>
+            <div className="modal-foot" style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+              <button className="btn-sec" disabled={delMut.isPending} onClick={() => setExc(null)}>Cancelar</button>
+              <button className="btn-pri" style={{ background: '#dc2626' }} disabled={delMut.isPending || exc.motivo.trim().length < 15} onClick={() => delMut.mutate({ e: exc.e, motivo: exc.motivo.trim() })}>{delMut.isPending ? 'Excluindo…' : 'Confirmar exclusão'}</button>
+            </div>
+          </div>
+        </div>
+      )}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
     </div>
   )
