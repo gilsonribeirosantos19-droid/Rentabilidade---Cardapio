@@ -20,6 +20,7 @@ type PermEsp = { usuario_id: string; permissao: string; lojas?: string[] | null 
 const ESP: [string, string, string][] = [
   ['estornar_nfe_com_dependencias', 'Estornar NF-e com dependências', 'Estorno excepcional de nota cuja mercadoria pode já ter sido usada — com simulação e justificativa.'],
   ['excluir_entrada_com_dependencias', 'Excluir entrada manual com dependências', 'Excluir entrada manual de insumo que já teve saída depois — com justificativa.'],
+  ['reabrir_inventario', 'Reabrir inventário encerrado', 'Reabrir inventário para corrigir a contagem — com justificativa; o novo encerramento acerta só a diferença.'],
 ]
 const espLista = (esp: Esp) => ESP.filter(([k]) => esp[k]?.on).map(([k]) => ({ permissao: k, lojas: esp[k].lojas.length ? [...esp[k].lojas].sort() : null }))
 
