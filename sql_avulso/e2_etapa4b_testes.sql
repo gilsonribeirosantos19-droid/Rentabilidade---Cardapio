@@ -100,7 +100,7 @@ declare
   v_loja uuid; v_adm uuid; v_outro uuid; v_ins uuid; v_nfe uuid; v_e uuid;
   v_ok boolean; v_msg text; v_an jsonb; v_r jsonb; v_r2 jsonb; v_n int; v_n2 int; v_q numeric; v_cm numeric; v_st text;
   v_comp_hoje text := to_char(now() at time zone 'America/Sao_Paulo', 'YYYY-MM');
-  v_snap_antes jsonb; v_snap_depois jsonb;
+  v_snap_antes jsonb; v_snap_depois jsonb; v_ok10 boolean; v_msg10 text;
 begin
   select s.loja_id into v_loja from public.saldo_estoque s where s.tenant_id = T order by s.atualizado_em desc nulls last limit 1;
   select id into v_adm from public.usuarios where tenant_id = T and ativo and lower(coalesce(role, perfil)) = 'admin' limit 1;
@@ -332,13 +332,14 @@ begin
             and exists (select 1 from public.nfe_log where nfe_id = v_nfe and acao = 'estorno' and descricao like '%EXCEPCIONAL%');
     v_msg := format('saldo 12 → %s (esperado 7) · nota %s · registro da nota: %s · registro por entrada: %s · custo provisório: %s',
                     v_q, v_st, v_n, v_n2, v_r->>'custo_provisorio');
-    insert into pg_temp.resultado values ('S10 confirmação repetida responde "já feita"',
-      (v_r2->>'duplicada')::boolean and v_q = 7, format('2ª chamada: %s · saldo continua %s', v_r2->>'duplicada', v_q));
+    v_ok10 := (v_r2->>'duplicada')::boolean and v_q = 7;
+    v_msg10 := format('2ª chamada: %s · saldo continua %s', v_r2->>'duplicada', v_q);
     raise exception 'ROLLBACK_TESTE';
   exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
   end;
   perform pg_temp.root();
   insert into pg_temp.resultado values ('S09 exceção autorizada registra tudo', v_ok, v_msg);
+  insert into pg_temp.resultado values ('S10 confirmação repetida responde "já feita"', coalesce(v_ok10, false), coalesce(v_msg10, 'não chegou a rodar'));
 
   -- S11 · BLOQUEADO por inventário posterior — nem com a permissão especial
   v_ok := false; v_msg := '';
