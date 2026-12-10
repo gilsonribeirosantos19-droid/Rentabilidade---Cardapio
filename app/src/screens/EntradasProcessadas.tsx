@@ -300,7 +300,7 @@ function EstornoModal({ nfe, onClose, onDone }: { nfe: Nfe; onClose: () => void;
                               <td className="r mono" style={nw}>{q3(it.saldo_antes)} → <b style={{ color: it.saldo_depois < 0 ? '#dc2626' : undefined }}>{q3(it.saldo_depois)}</b></td>
                               <td className="r mono" style={nw}>{brl4(it.custo_antes)} → <b>{brl4(it.custo_depois)}</b>{exc && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 4, padding: '1px 5px' }}>PROVISÓRIO</span>}</td>
                               <td className="r mono">{it.saidas_depois || '—'}</td>
-                              <td style={{ fontSize: 12, whiteSpace: 'normal', minWidth: 150, color: it.nivel === 'bloqueado' ? '#991b1b' : it.nivel === 'excecao' ? '#92400e' : '#166534' }}>{it.motivos.length ? it.motivos.join('; ') : it.nivel === 'excecao' ? 'saída registrada depois' : 'ok'}</td>
+                              <td style={{ fontSize: 12, color: it.nivel === 'bloqueado' ? '#991b1b' : it.nivel === 'excecao' ? '#92400e' : '#166534' }}><div style={{ whiteSpace: 'normal', minWidth: 140, maxWidth: 200, lineHeight: 1.3 }}>{it.motivos.length ? it.motivos.join('; ') : it.nivel === 'excecao' ? 'saída registrada depois' : 'ok'}</div></td>
                             </tr>
                           ))}
                         </tbody>
