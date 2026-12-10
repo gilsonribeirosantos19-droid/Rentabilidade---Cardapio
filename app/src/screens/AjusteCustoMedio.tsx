@@ -59,13 +59,13 @@ export function AjusteCustoMedio() {
       if (probNovo) throw new Error(probNovo)
       if (!(novoNum > 0)) throw new Error('Informe o novo custo médio.')
       const selecionadas = [...sel]; if (!selecionadas.length) throw new Error('Selecione ao menos uma loja.')
-      const agora = data + 'T12:00:00.000Z'
-      for (const lId of selecionadas) {
-        const s = saldoDe(lId)
-        const { error: e1 } = await supabase.from('saldo_estoque').upsert({ tenant_id: tenantId, insumo_id: insumoId, loja_id: lId, quantidade: +Number(s.quantidade || 0).toFixed(4), custo_medio: +novoNum.toFixed(6), atualizado_em: agora }, { onConflict: 'tenant_id,insumo_id,loja_id' }); if (e1) throw e1
-        const obs = motivo.trim() ? ('Ajuste de custo médio — ' + motivo.trim()) : 'Ajuste de custo médio'
-        const { error: e2 } = await supabase.from('entradas_estoque').insert({ tenant_id: tenantId, insumo_id: insumoId, loja_id: lId, quantidade: 0, custo_unitario: +novoNum.toFixed(6), tipo: 'ajuste', observacao: obs, criado_em: agora }); if (e2) throw e2
-      }
+      // E2 etapa 3: ajuste PELO MOTOR no banco — muda SÓ o custo (antes regravava também a quantidade
+      // lida na tela; se houve movimento no meio, a quantidade voltava atrás). Tudo-ou-nada em todas as lojas.
+      const { error } = await supabase.rpc('ajustar_custo_medio', { p: {
+        tenant_id: tenantId, insumo_id: insumoId, lojas: selecionadas, custo_novo: +novoNum.toFixed(6),
+        motivo: motivo.trim() || null, criado_em: data + 'T12:00:00.000Z', chave: crypto.randomUUID(),
+      } })
+      if (error) throw error
       return selecionadas.length
     },
     onSuccess: (n) => { showToast(`Custo médio ajustado em ${n} loja(s)!`, 'ok'); limpar(); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /cm-|sald|mov|kardex|custo/i.test(k) } }) },

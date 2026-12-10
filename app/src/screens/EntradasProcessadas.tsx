@@ -113,16 +113,13 @@ export function EntradasProcessadas() {
   }
   const limpar = () => { setFForn(''); setFNum(''); setFLoja(''); aplicarPeriodo('mes_atual') }
 
-  const estornarMut = useMutation({
-    mutationFn: async (n: Nfe) => {
-      if (!confirm(`Estornar a NF-e ${n.numero}?\n\nIsto vai REMOVER as entradas dela do estoque, recalcular o custo médio dos itens e devolver a nota ao Monitor para reprocessar.`)) throw new Error('__cancel__')
-      if (!confirm('Tem certeza? Esta ação não pode ser desfeita.')) throw new Error('__cancel__')
-      const { error } = await supabase.rpc('estornar_nfe', { p_nfe_id: n.id }); if (error) throw error
-      return n.numero
-    },
-    onSuccess: (num) => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /ep-|sald|entrad/i.test(k) } }); showToast(`NF-e ${num} estornada! Voltou ao Monitor para reprocessar.`, 'ok') },
-    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro ao estornar: ' + e.message, 'err') },
-  })
+  // Estorno: abre a SIMULAÇÃO (o banco diz o nível: livre / exceção / bloqueado) e confirma por lá
+  const [estorno, setEstorno] = useState<Nfe | null>(null)
+  const aoEstornar = (num?: string, excecao?: boolean) => {
+    qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /ep-|sald|entrad/i.test(k) } })
+    setEstorno(null)
+    showToast(excecao ? `NF-e ${num} estornada como exceção autorizada (custo provisório). Voltou ao Monitor.` : `NF-e ${num} estornada! Voltou ao Monitor para reprocessar.`, 'ok')
+  }
 
   const exportCSV = (rows: Nfe[]) => {
     if (!rows.length) { showToast('Nenhum dado para exportar.', 'err'); return }
@@ -200,11 +197,152 @@ export function EntradasProcessadas() {
       {menu && <div className="fmenu-portal" style={{ top: menu.top, left: Math.max(8, menu.left) }} onClick={(e) => e.stopPropagation()}>
         <div className="fm-h">NF-e {menu.nfe.numero}</div>
         <button onClick={() => { exportCSV([menu.nfe]); setMenu(null) }}>↓ Exportar linha</button>
-        <button className="danger" onClick={() => { const n = menu.nfe; setMenu(null); estornarMut.mutate(n) }}>↺ Estornar nota</button>
+        <button className="danger" onClick={() => { const n = menu.nfe; setMenu(null); setEstorno(n) }}>↺ Estornar nota</button>
       </div>}
 
+      {estorno && <EstornoModal nfe={estorno} onClose={() => setEstorno(null)} onDone={aoEstornar} />}
       {detNfe && <DetalheModal nfe={detNfe} onClose={() => setDetNfe(null)} onMsg={showToast} />}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
+    </div>
+  )
+}
+
+// ── Estorno com SIMULAÇÃO (E2.4B) ─────────────────────────────────────────────────────────────
+// O banco analisa a nota e devolve o nível:
+//   livre/desfazer → estorno comum (igual a antes, numa confirmação só)
+//   exceção        → mostra item a item o impacto (custo PROVISÓRIO) e pede justificativa; só confirma
+//                    quem tem a permissão especial na loja. O banco REVALIDA a simulação na confirmação.
+//   bloqueado      → explica o motivo e como regularizar; não há botão de estornar.
+type EstItem = { insumo_id: string; insumo: string; loja: string; qtd: number; valor: number; saldo_antes: number; saldo_depois: number; custo_antes: number; custo_depois: number; saidas_depois: number; motivos: string[]; nivel: string }
+type EstAnalise = { ref: string; fornecedor?: string; nivel: 'livre' | 'desfazer' | 'excecao' | 'bloqueado'; motivos: string[]; orientacoes: string[]; itens: EstItem[]; idade_dias: number; limite_dias: number; pode_excecao: boolean; custo_provisorio: boolean; assinatura: string }
+const brl4 = (v?: number) => 'R$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+const dias = (v?: number) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+
+function EstornoModal({ nfe, onClose, onDone }: { nfe: Nfe; onClose: () => void; onDone: (num?: string, excecao?: boolean) => void }) {
+  const chave = useRef(crypto.randomUUID())   // a mesma confirmação repetida (clique duplo) não estorna duas vezes
+  const [just, setJust] = useState('')
+  const [erro, setErro] = useState('')
+  const { data: an, isLoading, isFetching, error: simErr, refetch } = useQuery({
+    queryKey: ['ep-sim-estorno', nfe.id], gcTime: 0, staleTime: 0,
+    queryFn: async () => { const { data, error } = await supabase.rpc('simular_estorno_nfe', { p_nfe_id: nfe.id }); if (error) throw error; return data as EstAnalise },
+  })
+  const mut = useMutation({
+    mutationFn: async () => {
+      if (!an) throw new Error('Simulação não carregada.')
+      if (an.nivel === 'excecao') {
+        const { error } = await supabase.rpc('estornar_nfe_excecao', { p: { nfe_id: nfe.id, justificativa: just.trim(), assinatura: an.assinatura, chave: chave.current } }); if (error) throw error
+        return true
+      }
+      const { error } = await supabase.rpc('estornar_nfe', { p_nfe_id: nfe.id }); if (error) throw error
+      return false
+    },
+    onSuccess: (exc) => onDone(nfe.numero, exc),
+    onError: (e: Error) => setErro(e.message),
+  })
+  const resimular = () => { setErro(''); chave.current = crypto.randomUUID(); refetch() }
+  const nivel = an?.nivel
+  const exc = nivel === 'excecao'
+  const bloq = nivel === 'bloqueado'
+  const podeConfirmar = !!an && !isFetching && !mut.isPending && !bloq && (!exc || (an.pode_excecao && just.trim().length >= 15))
+  const caixa = (bg: string, bd: string, c: string) => ({ background: bg, border: `1px solid ${bd}`, color: c, borderRadius: 8, padding: '10px 12px', fontSize: 12.5, lineHeight: 1.5, marginBottom: 12 })
+
+  return (
+    <div className="fov-portal" onClick={(e) => { if (e.target === e.currentTarget && !mut.isPending) onClose() }}>
+      <div className="det" style={{ maxWidth: 980 }}>
+        <div className="det-head">
+          <div className="t">Estornar NF-e {an?.ref || nfe.numero}{(an?.fornecedor || nfe.nome_emitente) ? ` — ${an?.fornecedor || nfe.nome_emitente}` : ''}</div>
+          <button className="det-x" disabled={mut.isPending} onClick={onClose}>✕</button>
+        </div>
+        <div style={{ padding: '16px 20px' }}>
+          {isLoading || (isFetching && !an) ? <div style={{ fontSize: 13, color: '#64748b' }}>Simulando o estorno…</div>
+            : simErr ? <div style={caixa('#fef2f2', '#fecaca', '#991b1b')}>Não foi possível simular o estorno: {(simErr as Error).message}</div>
+            : an && <>
+              {(nivel === 'livre' || nivel === 'desfazer') && (
+                <div style={caixa('#f0fdf4', '#bbf7d0', '#166534')}>
+                  <b>Estorno simples.</b> Nenhum item desta nota foi usado, contado ou ajustado depois da entrada
+                  {nivel === 'livre' && an.itens.length > 0 ? <> e ela está no estoque há {dias(an.idade_dias)} dia(s)</> : null}.
+                  O estorno remove as entradas da nota do estoque, recalcula o custo médio e devolve a nota ao Monitor para reprocessar.
+                </div>
+              )}
+              {exc && (
+                <div style={caixa('#fffbeb', '#fcd34d', '#92400e')}>
+                  <b>Estorno excepcional.</b>
+                  <ul style={{ margin: '4px 0 4px 18px', padding: 0 }}>{an.motivos.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                  {an.orientacoes.map((o, i) => <div key={i}>{o}</div>)}
+                </div>
+              )}
+              {bloq && (
+                <div style={caixa('#fef2f2', '#fecaca', '#991b1b')}>
+                  <b>Estorno bloqueado.</b>
+                  <ul style={{ margin: '4px 0 6px 18px', padding: 0 }}>{an.motivos.map((m, i) => <li key={i}>{m}</li>)}</ul>
+                  <div style={{ fontWeight: 600, marginBottom: 2 }}>Como regularizar:</div>
+                  {an.orientacoes.map((o, i) => <div key={i} style={{ marginBottom: 4 }}>• {o}</div>)}
+                </div>
+              )}
+
+              {an.itens.length > 0 && (() => {
+                // nota de UMA loja (o normal): a loja vai no título e a tabela cabe sem rolar para o lado
+                const lojasNota = [...new Set(an.itens.map((it) => it.loja))]
+                const multi = lojasNota.length > 1
+                const nw = { whiteSpace: 'nowrap' as const }
+                return (
+                  <div style={{ marginBottom: 12 }}>
+                    {!multi && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>Loja: <b style={{ color: '#334155' }}>{lojasNota[0]}</b></div>}
+                    <div style={{ overflowX: 'auto' }}>
+                      <table className="tbl">
+                        <thead><tr><th>Insumo</th>{multi && <th>Loja</th>}<th className="r" style={nw}>Qtd. nota</th><th className="r" style={nw}>Saldo antes → depois</th><th className="r" style={nw}>Custo médio antes → depois</th><th className="r" style={nw}>Saídas depois</th><th>Situação</th></tr></thead>
+                        <tbody>
+                          {an.itens.map((it) => (
+                            <tr key={it.insumo_id + it.loja}>
+                              <td>{it.insumo}</td>
+                              {multi && <td style={{ color: '#64748b' }}>{it.loja}</td>}
+                              <td className="r mono" style={nw}>{q3(it.qtd)}</td>
+                              <td className="r mono" style={nw}>{q3(it.saldo_antes)} → <b style={{ color: it.saldo_depois < 0 ? '#dc2626' : undefined }}>{q3(it.saldo_depois)}</b></td>
+                              <td className="r mono" style={nw}>{brl4(it.custo_antes)} → <b>{brl4(it.custo_depois)}</b>{exc && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 4, padding: '1px 5px' }}>PROVISÓRIO</span>}</td>
+                              <td className="r mono">{it.saidas_depois || '—'}</td>
+                              <td style={{ fontSize: 12, color: it.nivel === 'bloqueado' ? '#991b1b' : it.nivel === 'excecao' ? '#92400e' : '#166534' }}><div style={{ whiteSpace: 'normal', minWidth: 140, maxWidth: 200, lineHeight: 1.3 }}>{it.motivos.length ? it.motivos.join('; ') : it.nivel === 'excecao' ? 'saída registrada depois' : 'ok'}</div></td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              })()}
+
+              {exc && !an.pode_excecao && (
+                <div style={caixa('#f8fafc', '#e2e8f0', '#334155')}>
+                  Você não tem a permissão especial <b>“estornar NF-e com dependências”</b> nesta loja. Peça a um responsável autorizado —
+                  a permissão é concedida pela diretoria em <b>Configurações › Usuários</b>.
+                </div>
+              )}
+              {exc && an.pode_excecao && (
+                <div style={{ marginBottom: 8 }}>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: '#334155', marginBottom: 4 }}>Justificativa * <span style={{ fontWeight: 400, color: '#64748b' }}>(mínimo 15 caracteres — fica registrada com a nota, os itens e o impacto)</span></label>
+                  <textarea autoFocus rows={3} value={just} onChange={(e) => setJust(e.target.value)} placeholder="Ex.: nota lançada com conversão errada; será reprocessada com a embalagem correta"
+                    style={{ width: '100%', boxSizing: 'border-box', resize: 'vertical', fontFamily: 'inherit', fontSize: 13, padding: 8, border: '1px solid #cbd5e1', borderRadius: 8 }} />
+                  <div style={{ fontSize: 11, color: just.trim().length >= 15 ? '#16a34a' : '#94a3b8' }}>{just.trim().length}/15</div>
+                </div>
+              )}
+            </>}
+
+          {erro && (
+            <div style={caixa('#fef2f2', '#fecaca', '#991b1b')}>
+              {erro}
+              {/mudou desde a simula/i.test(erro) && <div style={{ marginTop: 8 }}><button className="det-danfe" style={{ border: '1px solid #fecaca', background: '#fff', color: '#991b1b' }} onClick={resimular}>Simular de novo</button></div>}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
+            <button className="det-danfe" style={{ border: '1px solid #e2e8f0', background: '#fff', color: '#334155' }} disabled={mut.isPending} onClick={onClose}>{bloq ? 'Fechar' : 'Cancelar'}</button>
+            {an && !bloq && (
+              <button className="det-danfe" style={{ border: 'none', background: podeConfirmar ? '#dc2626' : '#fca5a5', color: '#fff', cursor: podeConfirmar ? 'pointer' : 'default' }} disabled={!podeConfirmar} onClick={() => { setErro(''); mut.mutate() }}>
+                {mut.isPending ? 'Estornando…' : exc ? 'Confirmar estorno excepcional' : 'Estornar nota'}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }

@@ -3,6 +3,9 @@
 > Documento técnico de referência. Define o **padrão oficial** de como os dados
 > fluem entre cadastros, movimentações e relatórios, e as **fórmulas** que todos
 > os módulos devem seguir. Atualizar este arquivo sempre que uma regra mudar.
+>
+> **Processo obrigatório de mudança:** ver [METODOLOGIA_DESENVOLVIMENTO.md](METODOLOGIA_DESENVOLVIMENTO.md)
+> (7 etapas proporcionais ao risco + premissas permanentes).
 
 Última revisão: 2026-06-07 (gerado a partir da auditoria de arquitetura).
 
