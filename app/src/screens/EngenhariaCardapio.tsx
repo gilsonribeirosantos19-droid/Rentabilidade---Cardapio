@@ -60,7 +60,8 @@ const PERIODO_OPTS = ['Personalizado', 'Mês Atual', 'Mês Anterior']
 const COST_KEYS = new Set<ColKey>(['vCustoMedio', 'cmvTeo', 'cmvAjust', 'pctCusto', 'pctMargem'])
 
 export function EngenhariaCardapio() {
-  const { lojas } = useLoja()
+  // só unidades de VENDA: unidade CD não entra na Engenharia de Cardápio (regra por finalidade, 10/12)
+  const { lojasVenda: lojas, cdIds } = useLoja()
   const { tenantId } = useAuth()
   const [de, setDe] = useState(mesInicio())
   const [ate, setAte] = useState(mesFim())
@@ -228,11 +229,12 @@ export function EngenhariaCardapio() {
     const filtraLoja = lojaSet.size > 0 && !allSel
     return rowsComCusto.filter((v) => {
       if (!incluirZerado && (v.vBruta - v.vDesc) === 0) return false
+      if (cdIds.has(v.lojaId)) return false
       if (filtraLoja && !lojaSet.has(v.lojaId)) return false
       if (q && !norm([v.item, v.grupo, v.codigo].join(' ')).includes(q)) return false
       return true
     })
-  }, [rowsComCusto, busca, lojaSet, allSel, incluirZerado])
+  }, [rowsComCusto, busca, lojaSet, allSel, incluirZerado, cdIds])
   const lista = useMemo(() => preLista.filter((v) => Object.entries(colFilters).every(([k, set]) => set.has(cellVal(v, COLS.find((c) => c.key === k)!)))), [preLista, colFilters])
 
   const distinct = (k: ColKey) => { const c = COLS.find((x) => x.key === k)!; return [...new Set(preLista.map((v) => cellVal(v, c)))].sort() }

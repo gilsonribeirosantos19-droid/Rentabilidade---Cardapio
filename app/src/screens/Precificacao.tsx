@@ -42,7 +42,7 @@ const to90 = (v: number) => {
 
 export function Precificacao() {
   const { tenantId } = useAuth()
-  const { lojaId } = useLoja()
+  const { lojaId, cdIds } = useLoja()
   // custo por loja: respeita a loja global selecionada. Em "Todas" → MÉDIA entre as lojas.
   const isTodas = !lojaId
   const custoLoja = isTodas ? '__all__' : lojaId
@@ -99,12 +99,13 @@ export function Precificacao() {
     fichas.forEach((f) => { if (f.produto_id && (f.status || 'ativa') !== 'arquivada') m.set(f.produto_id, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g }) })
     return m as FichasByProduto
   }, [fichas])
-  // em "Todas": média do custo médio de cada insumo entre as lojas (onde tem custo > 0)
+  // em "Todas": média do custo médio de cada insumo entre as unidades de VENDA (onde tem custo > 0).
+  // Unidade CD fica fora do custo dos pratos (regra por finalidade, 10/12).
   const avgSaldos = useMemo(() => {
     const acc = new Map<string, { sum: number; n: number }>()
-    saldos.forEach((s) => { const cm = Number(s.custo_medio) || 0; if (cm > 0) { const a = acc.get(s.insumo_id) || { sum: 0, n: 0 }; a.sum += cm; a.n++; acc.set(s.insumo_id, a) } })
+    saldos.forEach((s) => { const cm = Number(s.custo_medio) || 0; if (cm > 0 && !cdIds.has(s.loja_id || '')) { const a = acc.get(s.insumo_id) || { sum: 0, n: 0 }; a.sum += cm; a.n++; acc.set(s.insumo_id, a) } })
     return [...acc.entries()].map(([insumo_id, a]) => ({ insumo_id, custo_medio: a.sum / a.n, loja_id: '__all__' }))
-  }, [saldos])
+  }, [saldos, cdIds])
   const costCtx: CostCtx = useMemo(() => ({ saldos: isTodas ? avgSaldos : saldos, insumos, strictLoja: true }), [isTodas, avgSaldos, saldos, insumos])
 
   // base: fichas vendáveis (vinculadas a um produto) e não arquivadas — custo e preço atual
