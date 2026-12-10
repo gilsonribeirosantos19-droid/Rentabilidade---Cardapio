@@ -50,17 +50,18 @@ begin
   if v_tenant is null or v_id is null then raise exception 'tenant/entrada são obrigatórios'; end if;
   if v_tenant is distinct from public.get_my_tenant_id() then raise exception 'Acesso negado (outro tenant)'; end if;
 
+  -- trava contra repetição ANTES de procurar a entrada (a 2ª chamada com a mesma chave responde 'já feita')
+  v_reserva := public._estoque_reservar_chave(v_tenant, case when v_chave is not null then 'excluir_entrada:' || v_chave end, 'excluir_entrada');
+  if v_reserva ? 'duplicada' then
+    return jsonb_build_object('ok', true, 'duplicada', true, 'resultado_original', v_reserva->'resultado_original');
+  end if;
+
   select * into e from public.entradas_estoque where id = v_id and tenant_id = v_tenant for update;
   if not found then raise exception 'entrada não encontrada'; end if;
   if e.loja_id is null or e.insumo_id is null then raise exception 'entrada sem loja/insumo'; end if;
   v_origem := public.estoque_mov_origem('entradas_estoque', e.id, e.tipo, null, e.chave_acesso);
   if v_origem is not null then
     raise exception 'Esta entrada foi gerada automaticamente (%). Ela não pode ser excluída pela tela de entradas.', v_origem;
-  end if;
-
-  v_reserva := public._estoque_reservar_chave(v_tenant, case when v_chave is not null then 'excluir_entrada:' || v_chave end, 'excluir_entrada');
-  if v_reserva ? 'duplicada' then
-    return jsonb_build_object('ok', true, 'duplicada', true, 'resultado_original', v_reserva->'resultado_original');
   end if;
 
   insert into public.saldo_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_medio, atualizado_em)
