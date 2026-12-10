@@ -75,6 +75,11 @@ custo_medio_novo = (qtd_ant × custo_medio_ant + qtd_entrada × custo_entrada)
 - **Saída NÃO altera o custo médio** (só reduz quantidade).
 - Em recálculo do zero (estorno, saldo por data): `custo_medio = Σ(qtd × custo) / Σ(qtd)` sobre as **entradas restantes** (equivalente à ponderada).
 
+#### 4.1.1 Requisito OBRIGATÓRIO da futura estabilização do motor de custos — ordem determinística (aprovado pelo dono em 10/12/2026; NÃO implementar antes dessa etapa)
+- O sistema deve ter uma **sequência determinística de movimentações**, que respeite a **ordem efetiva de processamento**, para que todo recálculo **reproduza exatamente** os custos.
+- Vale **inclusive** quando houver **entradas e ajustes de custo registrados no mesmo horário**: o empate de horário nunca pode deixar a ordem a critério do banco.
+- **Achado de origem (10/12/2026):** hoje `custo_medio_ate` ordena por `criado_em` e, no empate, só garante "entrada antes de saída". Entre movimentos do mesmo tipo no mesmo instante, a ordem pode variar conforme o plano de execução da consulta. No teste da regra do CD, isso gerou 101 itens com diferença **apenas na última casa decimal**: maior diferença < R$ 0,000000001 por unidade e R$ 0,00 sobre o estoque. **Sem relevância financeira hoje**, mas um ajuste de custo (`quantidade = 0`) empatado com uma entrada poderia mudar o valor de fato.
+
 ### 4.2 Saldo de estoque
 ```
 saldo_qtd = Σ entradas − Σ saídas        (por insumo + loja)
