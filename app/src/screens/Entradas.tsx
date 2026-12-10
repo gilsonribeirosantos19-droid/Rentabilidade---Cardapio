@@ -90,11 +90,6 @@ export function Entradas() {
   const start = (pagAtual - 1) * porPag
   const page = filtrada.slice(start, start + porPag)
 
-  const upsertSaldo = async (insId: string, quantidade: number, custoMedio: number, loja: string) => {
-    const { error } = await supabase.from('saldo_estoque').upsert({ tenant_id: tenantId, insumo_id: insId, loja_id: loja, quantidade: +Number(quantidade).toFixed(4), custo_medio: +Number(custoMedio).toFixed(6), atualizado_em: new Date().toISOString() }, { onConflict: 'tenant_id,insumo_id,loja_id' })
-    if (error) throw error
-  }
-
   const saveMut = useMutation({
     mutationFn: async (f: EntForm) => {
       if (!lojaId) throw new Error('Selecione uma loja específica no topo (não "Todas as lojas") para registrar a entrada.')
@@ -137,14 +132,11 @@ export function Entradas() {
       if (!loja) throw new Error('Loja não definida.')
       if (saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja)) throw new Error('Não é possível excluir: esse insumo já teve movimentação de saída nesta loja.')
       if (!confirm(`Excluir esta entrada de ${insMap[e.insumo_id]?.nome || 'insumo'} (${qtd(e.quantidade)})?\nO saldo do insumo será recalculado.`)) throw new Error('__cancel__')
-      const { error } = await supabase.from('entradas_estoque').delete().eq('id', e.id); if (error) throw error
-      // recalcula saldo a partir das entradas restantes (cronológico)
-      const ents = entradas.filter((x) => x.id !== e.id && x.insumo_id === e.insumo_id && (x.loja_id || lojaId) === loja).sort((a, b) => (a.criado_em || '').localeCompare(b.criado_em || ''))
-      let q = 0, cm = 0
-      ents.forEach((x) => { const qx = x.quantidade || 0, vx = x.custo_unitario || 0; if (qx === 0) { cm = vx } else { const nq = q + qx; cm = nq > 0 ? (q * cm + qx * vx) / nq : cm; q = nq } })
-      await upsertSaldo(e.insumo_id, +q.toFixed(4), +(cm || 0).toFixed(6), loja)
+      // E2 etapa 3: exclusão PELO MOTOR no banco — desconta só esta entrada (não reescreve o saldo pela
+      // conta do navegador). A linha apagada fica copiada na auditoria.
+      const { error } = await supabase.rpc('excluir_entrada_estoque', { p: { tenant_id: tenantId, entrada_id: e.id, chave: crypto.randomUUID() } }); if (error) throw error
     },
-    onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } }); showToast('Entrada excluída e saldo recalculado.', 'ok') },
+    onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } }); showToast('Entrada excluída e saldo atualizado.', 'ok') },
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(e.message, 'err') },
   })
 
