@@ -56,7 +56,7 @@ const Cmv = ({ v }: { v: number }) => <span className="imp-cmv"><i className={'i
 export function ImpactoMargem() {
   const { tenantId } = useAuth()
   const { data: rodMapa = new Map<string, string>() } = useRodizioMapa(tenantId)   // Cadastros › Rodízios (cabeça → grupo)
-  const { lojaId, lojas } = useLoja()
+  const { lojaId, lojas, cdIds } = useLoja()
   // período: mês / trimestre / semestre / ano / personalizado.
   // padrão = último período FECHADO × o anterior (o corrente ainda está incompleto); no ano, o ano corrente × o anterior
   const [modo, setModo] = useState<ModoPeriodo | 'pers'>('mes')
@@ -121,7 +121,9 @@ export function ImpactoMargem() {
   const loading = l1 || l2 || l3 || l4
 
   const insMap = useMemo(() => new Map(insumos.map((i) => [i.id, i])), [insumos])
-  const fallback = useMemo(() => { const ctx = { saldos, insumos: insumos as CostCtx['insumos'] }; return (id: string) => custoDoInsumo(id, null, ctx) }, [saldos, insumos])
+  // custo de reserva: só saldo de unidades de VENDA (CD fora do custo dos pratos). O preço PAGO nas notas
+  // (precosPeriodo) continua valendo de qualquer unidade — quando o CD operar, é ele que compra.
+  const fallback = useMemo(() => { const ctx = { saldos: saldos.filter((s) => !cdIds.has(s.loja_id || '')), insumos: insumos as CostCtx['insumos'] }; return (id: string) => custoDoInsumo(id, null, ctx) }, [saldos, insumos, cdIds])
   const precoA = useMemo(() => precosPeriodo(entradas, iniA, fimA, fallback), [entradas, iniA, fimA, fallback])
   const precoB = useMemo(() => precosPeriodo(entradas, iniB, fimB, fallback), [entradas, iniB, fimB, fallback])
   const explosao = useMemo(() => criarExplosao(fichas.map((f): FichaX => ({ ...f, itens: f.itens_ficha || [] }))), [fichas])

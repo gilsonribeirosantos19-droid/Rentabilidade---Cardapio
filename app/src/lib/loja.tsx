@@ -1,11 +1,14 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { supabase } from './supabase'
 import { useAuth } from './auth'
 
-export type Loja = { id: string; nome: string; cnpj?: string }
-type LojaCtx = { lojas: Loja[]; lojaId: string | null; setLojaId: (id: string | null) => void }
+// is_cd = FINALIDADE da unidade (Configurações › Lojas › "Esta loja é um CD"). Nunca decidir pelo nome.
+export type Loja = { id: string; nome: string; cnpj?: string; is_cd?: boolean }
+// lojasVenda / cdIds: regra do dono (10/12) — unidade CD NÃO entra no custo dos pratos, na Engenharia
+// de Cardápio nem no CMV teórico sobre vendas. Estoque/custo médio/transferências continuam usando `lojas`.
+type LojaCtx = { lojas: Loja[]; lojasVenda: Loja[]; cdIds: Set<string>; lojaId: string | null; setLojaId: (id: string | null) => void }
 
-const Ctx = createContext<LojaCtx>({ lojas: [], lojaId: null, setLojaId: () => {} })
+const Ctx = createContext<LojaCtx>({ lojas: [], lojasVenda: [], cdIds: new Set(), lojaId: null, setLojaId: () => {} })
 export const useLoja = () => useContext(Ctx)
 
 export function LojaProvider({ children }: { children: ReactNode }) {
@@ -16,7 +19,7 @@ export function LojaProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!tenantId) { setLojas([]); setLojaId(null); return }
     let alive = true
-    supabase.from('lojas').select('id,nome,cnpj').eq('tenant_id', tenantId).eq('ativo', true).order('nome').then(({ data }) => {
+    supabase.from('lojas').select('id,nome,cnpj,is_cd').eq('tenant_id', tenantId).eq('ativo', true).order('nome').then(({ data }) => {
       if (!alive) return
       const ls = (data ?? []) as Loja[]
       setLojas(ls)
@@ -27,5 +30,8 @@ export function LojaProvider({ children }: { children: ReactNode }) {
     return () => { alive = false }
   }, [tenantId])
 
-  return <Ctx.Provider value={{ lojas, lojaId, setLojaId }}>{children}</Ctx.Provider>
+  const lojasVenda = useMemo(() => lojas.filter((l) => !l.is_cd), [lojas])
+  const cdIds = useMemo(() => new Set(lojas.filter((l) => l.is_cd).map((l) => l.id)), [lojas])
+
+  return <Ctx.Provider value={{ lojas, lojasVenda, cdIds, lojaId, setLojaId }}>{children}</Ctx.Provider>
 }

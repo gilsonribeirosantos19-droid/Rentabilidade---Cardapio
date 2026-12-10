@@ -48,7 +48,7 @@ const PERIODO_TIPO: Record<string, string> = { 'Personalizado': 'periodo', 'Mês
 
 export function CmvTeoricoReal() {
   const { tenantId } = useAuth()
-  const { lojaId } = useLoja()
+  const { lojaId, cdIds } = useLoja()
   const ini = periodoRange('mes_atual')!
   const [de, setDe] = useState(ini.de)
   const [ate, setAte] = useState(ini.ate)
@@ -106,19 +106,21 @@ export function CmvTeoricoReal() {
   })
 
   // C2: custo médio de cada insumo ATÉ a data-fim, calculado NO BANCO (mesma lógica do lib/cost.ts,
-  // paridade conferida). p_loja segue a loja selecionada (null = Todas → média de todas as lojas).
+  // paridade conferida). p_loja segue a loja selecionada (null = Todas → mistura só as unidades de VENDA:
+  // p_so_venda ignora as unidades CD — regra por finalidade, 10/12).
   // Refaz só ao trocar tenant/data-fim/loja — não recarrega fichas/vendas.
   const { data: cmRows = [] } = useQuery({
     queryKey: ['cmv-cm', tenantId, ate, lojaId], enabled: !!tenantId && !!ate,
     queryFn: async () => {
-      const { data } = await supabase.rpc('custo_medio_ate', { p_tenant: tenantId, p_ate: ate, p_loja: lojaId || null })
+      const { data } = await supabase.rpc('custo_medio_ate', { p_tenant: tenantId, p_ate: ate, p_loja: lojaId || null, p_so_venda: !lojaId })
       return (data ?? []) as { insumo_id: string; custo_medio: number }[]
     },
   })
 
   const calc = useMemo(() => {
     if (!data) return null
-    const byLoja = <T extends { loja_id?: string | null }>(arr: T[]) => lojaId ? arr.filter((x) => (x.loja_id || null) === lojaId) : arr
+    // "Todas" = só unidades de VENDA (CD fica fora do CMV teórico sobre vendas — regra por finalidade)
+    const byLoja = <T extends { loja_id?: string | null }>(arr: T[]) => lojaId ? arr.filter((x) => (x.loja_id || null) === lojaId) : arr.filter((x) => !cdIds.has(x.loja_id || ''))
     // de-para: código PDV do produto → produto → ficha; vendas do iComanda viram "venda" c/ ficha_id
     const prodByCod = new Map<string, string>()
     data.produtos.forEach((p) => { const c = (p.codigo_pdv ?? '').toString().trim(); if (c) prodByCod.set(c, p.id) })
@@ -229,7 +231,7 @@ export function CmvTeoricoReal() {
     const insAll = rows.length
     const comDiv = rows.filter((r) => r.qTeo > 0 && Math.abs(r.dPct) > 5).length
     return { totalFat, totalTeo, totalReal, dif, divPct, insAll, comDiv, rows }
-  }, [data, cmRows, lojaId, de, ate])
+  }, [data, cmRows, lojaId, cdIds, de, ate])
 
   const rows = useMemo(() => {
     if (!calc) return []

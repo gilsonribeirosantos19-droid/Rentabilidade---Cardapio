@@ -75,6 +75,11 @@ custo_medio_novo = (qtd_ant × custo_medio_ant + qtd_entrada × custo_entrada)
 - **Saída NÃO altera o custo médio** (só reduz quantidade).
 - Em recálculo do zero (estorno, saldo por data): `custo_medio = Σ(qtd × custo) / Σ(qtd)` sobre as **entradas restantes** (equivalente à ponderada).
 
+#### 4.1.1 Requisito OBRIGATÓRIO da futura estabilização do motor de custos — ordem determinística (aprovado pelo dono em 10/12/2026; NÃO implementar antes dessa etapa)
+- O sistema deve ter uma **sequência determinística de movimentações**, que respeite a **ordem efetiva de processamento**, para que todo recálculo **reproduza exatamente** os custos.
+- Vale **inclusive** quando houver **entradas e ajustes de custo registrados no mesmo horário**: o empate de horário nunca pode deixar a ordem a critério do banco.
+- **Achado de origem (10/12/2026):** hoje `custo_medio_ate` ordena por `criado_em` e, no empate, só garante "entrada antes de saída". Entre movimentos do mesmo tipo no mesmo instante, a ordem pode variar conforme o plano de execução da consulta. No teste da regra do CD, isso gerou 101 itens com diferença **apenas na última casa decimal**: maior diferença < R$ 0,000000001 por unidade e R$ 0,00 sobre o estoque. **Sem relevância financeira hoje**, mas um ajuste de custo (`quantidade = 0`) empatado com uma entrada poderia mudar o valor de fato.
+
 ### 4.2 Saldo de estoque
 ```
 saldo_qtd = Σ entradas − Σ saídas        (por insumo + loja)
@@ -127,6 +132,29 @@ Uma saída tipo `transferencia` cria **DOIS** movimentos (transferência complet
 - **Entrada** na loja de destino (tipo `transferencia`), carregando o **MESMO** custo (média ponderada no destino).
 
 O custo **"viaja junto"** com a mercadoria. Por isso **transferência NÃO entra no CMV** nem no consumo médio — vira CMV só quando o **destino consumir** (senão contaria 2×). Implementado em `estoque.html` (`salvarSaida`).
+
+> ⚠️ **Divergência conhecida (10/12/2026):** hoje o Fechamento valoriza a **entrada** de transferência pelo custo gravado na entrada, mas a **saída** pelo custo médio do **final do mês** da origem. As duas pontas podem não se anular no consolidado. **Não presumir que a diferença é pequena** — depende do volume de transferências e da variação de custo no período. Correção = requisito obrigatório da **E2.7** (abaixo).
+
+#### 4.9.1 Requisitos OBRIGATÓRIOS da E2.7 — transferências pelo motor central de estoque (aprovado pelo dono em 10/12/2026)
+1. O **custo da transferência é definido no momento da movimentação**, pelo **custo médio válido da unidade de origem** naquele instante.
+2. O **valor da saída na origem é exatamente igual ao valor da entrada no destino** (mesma quantidade × mesmo custo unitário).
+3. O **custo da transferência fica registrado no histórico** da movimentação (as duas pontas, no razão do estoque).
+4. O **Fechamento usa o valor registrado na transferência**, e **não** o custo médio do final do mês.
+5. A **entrada participa normalmente do custo médio ponderado** da unidade de destino.
+6. As **transferências internas se anulam corretamente no consolidado** da empresa.
+7. **Estornos e correções preservam a rastreabilidade das duas pontas** (contra-lançamento ligado à transferência original; nunca apagar uma ponta só).
+
+### 4.10 Finalidade da unidade — CD × unidade de venda (aprovado em 10/12/2026)
+- A finalidade vem de **`lojas.is_cd`** (Configurações › Lojas › "Esta loja é um CD"). **Nunca** decidir pelo nome da unidade — um CD novo é só marcar a opção.
+- No front: `useLoja()` expõe `lojasVenda` e `cdIds` (`app/src/lib/loja.tsx`). No banco: `custo_medio_ate(p_tenant, p_ate, p_loja, p_so_venda)` — com `p_so_venda = true` e sem loja, ignora as unidades CD; o padrão (`false`) mistura todas, inclusive o CD.
+- **O CD NÃO entra em:** custo teórico dos pratos, Engenharia de Cardápio, média de "Todas" na Precificação, CMV teórico sobre vendas — **mesmo depois de começar a receber mercadoria**.
+- **O CD TEM normalmente:** estoque, custo médio oficial, Kardex, transferências e **custo teórico dos processados** que produzir.
+- **Impacto na Margem:** as **notas de compra do CD continuam valendo** como preço pago (quando o CD operar, é ele que compra). Transferência nunca conta como compra.
+- **Três visões de CMV — não confundir:**
+  1. **CMV Teórico dos pratos** → só unidades de venda.
+  2. **CMV Real das lojas** → movimentações de cada unidade de venda (é o que a tela CMV Teórico × Real compara com o teórico).
+  3. **CMV Real consolidado da empresa** → toda a estrutura de estoque, **inclusive o CD** (perdas, descartes e divergências do CD contam), **eliminando as transferências internas** para não duplicar. Base: Fechamento (que inclui o CD e separa EntT/SaiT). **Nunca excluir o CD de todas as análises de CMV Real.**
+- **Diferenciar** a **variação do preço de compra no CD** (notas fiscais) do **impacto efetivo no custo médio das lojas** (entradas de transferência + razão do estoque com custo antes/depois). Hoje a arquitetura guarda os dois; uma visão própria do segundo fica para etapa futura.
 
 ---
 
