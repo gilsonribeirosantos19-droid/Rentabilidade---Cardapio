@@ -24,6 +24,7 @@ type SimInv = {
   totais: { contados: number; nao_contados: number; contados_zero: number; sem_mudanca: number; faltas: number; faltas_valor: number; sobras: number; sobras_valor: number; negativos: number; divergencias: number }
   itens: SimItem[]
 }
+type Posicao = { insumo_id: string; posicao_na_data: number; mov_depois: number; custo: number; ajuste_lancado: number | null; encerrado_motor: boolean }
 type Ocorr = { id: string; insumo_id: string; tipo: 'saldo_negativo' | 'divergencia_estrutural'; quantidade: number; situacao: string }
 const OCORR_LABEL: Record<string, string> = { saldo_negativo: 'Saldo negativo após o inventário', divergencia_estrutural: 'Saldo guardado ≠ histórico de movimentações' }
 
@@ -187,17 +188,31 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   }, [itens, inv?.status, estrito])
   const digitar = (id: string, v: string) => { setCounts((c) => ({ ...c, [id]: v })); if (isAtivo && canEdit) auto.marcar(invId, id, v) }
 
+  // Posição NA DATA DA CONTAGEM — mesma conta do encerramento (banco). Sem ela a grade comparava com uma
+  // foto do saldo de quando o item entrou no inventário e podia mostrar "falta" onde o banco lança "sobra".
+  // Inventário encerrado pelo motor: "antes" = posição − ajuste lançado; encerrado antigo: mantém a foto.
+  const { data: posicoes } = useQuery({
+    queryKey: ['inv-posicoes', invId, inv?.status], enabled: !!inv,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('inventario_posicoes', { p_inventario_id: invId })
+      if (error) return null
+      return Object.fromEntries(((data ?? []) as Posicao[]).map((p) => [p.insumo_id, p])) as Record<string, Posicao>
+    },
+  })
+  const pelaData = !!posicoes && (isAtivo || Object.values(posicoes).some((p) => p.encerrado_motor))
   const visItens = itens.filter((it) => insMap[it.insumo_id])
     .sort((a, b) => (insMap[a.insumo_id]?.nome || '').localeCompare(insMap[b.insumo_id]?.nome || '', 'pt-BR', { sensitivity: 'base' }))   // ordem alfabética por nome
   const rows = visItens.map((it) => {
-    const sys = it.qtd_sistema || 0
+    const p = pelaData ? posicoes?.[it.insumo_id] : undefined
+    const sys = p ? Number(p.posicao_na_data) - (isAtivo ? 0 : Number(p.ajuste_lancado || 0)) : (it.qtd_sistema || 0)
     const raw = counts[it.id]
     const parsed = parseQ(raw)
     const contado = parsed != null
     const cnt = parsed ?? 0
     const dif = contado ? cnt - sys : null   // em branco (não contado) = sem diferença (não vira −saldo)
-    const vDif = dif == null ? 0 : dif * (it.custo_medio || 0)
-    return { it, sys, cnt, dif, vDif, contado }
+    const custo = p ? Number(p.custo || 0) : (it.custo_medio || 0)
+    const vDif = dif == null ? 0 : dif * custo
+    return { it, sys, cnt, dif, vDif, contado, custo }
   })
   const totalDif = rows.reduce((s, r) => s + r.vDif, 0)
   // filtros da contagem (só na tela; o total do ajuste continua sendo o do inventário inteiro)
@@ -443,13 +458,13 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       </div>
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r">Saldo sistema</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
+          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r" title={pelaData ? 'Posição do estoque na data da contagem (a mesma conta usada no encerramento). O que entrou/saiu depois é preservado.' : 'Saldo do sistema quando o item entrou no inventário'}>{pelaData ? `Saldo em ${fmtD(inv?.data_final || inv?.data_inicial)}` : 'Saldo sistema'}</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
           <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro):</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
           <tbody>
             {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>
               : rows.length === 0 ? <tr><td colSpan={8} className="empty">Sem itens.</td></tr>
               : rowsVis.length === 0 ? <tr><td colSpan={8} className="empty">Nenhum item para este filtro.</td></tr>
-              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado }) => {
+              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado, custo }) => {
                 const ins = insMap[it.insumo_id]; const un = ins?.unidade_medida || ins?.unidade_compra || '—'
                 const cls = dif == null ? '#cbd5e1' : dif > 0.001 ? '#16a34a' : dif < -0.001 ? '#e11d48' : '#94a3b8'; const sinal = (dif || 0) > 0 ? '+' : ''
                 return (
@@ -460,7 +475,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <td className="r mono">{qtd(sys)}</td>
                     <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title={(estrito && analisarQtd(counts[it.id]).status === 'ambiguo' ? msgAmbiguo(counts[it.id] || '', insMap[it.insumo_id]?.unidade_medida) : estrito ? 'Digite sem ponto de milhar: 4800 ou 4,8' : 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco')} style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQ(counts[it.id]); if (n != null && fmtQ(n) !== counts[it.id]) digitar(it.id, fmtQ(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + qtd(dif)}</td>
-                    <td className="r mono">{brl(it.custo_medio)}</td>
+                    <td className="r mono">{brl(custo)}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + brl(vDif)}</td>
                   </tr>
                 )
