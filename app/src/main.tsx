@@ -5,21 +5,12 @@ import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { initSentry } from './lib/sentry'
+import { FaixaNovaVersao } from './lib/novaVersao'
 import './index.css'
 
 initSentry()   // liga o monitor de erros (só se houver VITE_SENTRY_DSN)
 
-// Depois de cada publicação, os arquivos das telas ganham nome novo e os antigos somem.
-// Quem estava com o sistema ABERTO de antes, ao abrir outra tela, pedia o arquivo velho →
-// "Failed to fetch dynamically imported module". Em vez de erro: recarrega 1 vez e pega a versão nova.
-// A trava (1 recarga a cada 30s) evita ficar recarregando em loop se o problema for outro (ex.: sem internet).
-window.addEventListener('vite:preloadError', (ev) => {
-  const ult = Number(sessionStorage.getItem('aiko_recarga_versao') || 0)
-  if (Date.now() - ult < 30_000) return            // já recarregou agora há pouco → deixa o erro aparecer
-  ev.preventDefault()
-  sessionStorage.setItem('aiko_recarga_versao', String(Date.now()))
-  window.location.reload()
-})
+// Publicação nova com o sistema aberto: ver lib/novaVersao.tsx (aviso + botão; nunca recarrega sozinho com dados abertos).
 
 // Tela amigável se um componente quebrar (evita "tela branca"); o erro vai pro Sentry.
 function ErroFatal() {
@@ -49,6 +40,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Sentry.ErrorBoundary fallback={<ErroFatal />}>
           <App />
+          <FaixaNovaVersao />
         </Sentry.ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>

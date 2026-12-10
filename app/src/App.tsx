@@ -1,13 +1,16 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { telaSobDemanda } from './lib/novaVersao'
 import { AuthProvider, useAuth } from './lib/auth'
 import { LojaProvider } from './lib/loja'
 import { Login } from './screens/Login'
 
 // Cada "app" baixa só o que usa (2026-11-21): o gerente no tablet baixa o Portal, não o ERP inteiro (e vice-versa).
-const ResetPassword = lazy(() => import('./screens/ResetPassword').then((m) => ({ default: m.ResetPassword })))
-const Shell = lazy(() => import('./shell/Shell').then((m) => ({ default: m.Shell })))
-const PortalShell = lazy(() => import('./portal/PortalShell').then((m) => ({ default: m.PortalShell })))
-const PortalHub = lazy(() => import('./portal/PortalHub').then((m) => ({ default: m.PortalHub })))
+// Entrada do sistema (nada preenchido ainda) → se faltar arquivo de versão velha, recarrega 1x sozinho (trava 30s).
+// Redefinir senha NÃO recarrega sozinho (o link de recuperação pode não valer 2x).
+const ResetPassword = telaSobDemanda(() => import('./screens/ResetPassword'), 'ResetPassword')
+const Shell = telaSobDemanda(() => import('./shell/Shell'), 'Shell', { recarregarSozinho: true })
+const PortalShell = telaSobDemanda(() => import('./portal/PortalShell'), 'PortalShell', { recarregarSozinho: true })
+const PortalHub = telaSobDemanda(() => import('./portal/PortalHub'), 'PortalHub', { recarregarSozinho: true })
 
 const Carregando = () => (
   <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
