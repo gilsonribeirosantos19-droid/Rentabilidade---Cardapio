@@ -39,9 +39,9 @@ begin
   -- cópia de um insumo existente do tenant COM categoria (herda todos os campos obrigatórios), com outro id/nome
   v := gen_random_uuid();
   select to_jsonb(i) into v_j from public.insumos i
-   where i.tenant_id = p_t and i.categoria is not null order by i.created_at limit 1;
+   where i.tenant_id = p_t and i.categoria is not null order by i.id limit 1;
   if v_j is null then
-    select to_jsonb(i) into v_j from public.insumos i where i.tenant_id = p_t order by i.created_at limit 1;
+    select to_jsonb(i) into v_j from public.insumos i where i.tenant_id = p_t order by i.id limit 1;
     v_j := v_j || jsonb_build_object('categoria', (select categoria from public.insumos where categoria is not null limit 1));
   end if;
   insert into public.insumos
