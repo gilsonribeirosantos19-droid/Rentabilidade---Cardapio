@@ -143,6 +143,12 @@ A maior dívida técnica do projeto veio de **copiar-colar** entre telas (chave,
 
 ---
 
+## Metodologia de Desenvolvimento (OBRIGATÓRIO)
+Toda mudança segue **[METODOLOGIA_DESENVOLVIMENTO.md](METODOLOGIA_DESENVOLVIMENTO.md)** — vale para qualquer desenvolvedor ou agente de IA.
+- **Proporcional ao risco:** ajuste visual/bug isolado = direto; estoque, custo, CMV, NF-e, permissões, banco compartilhado = **7 etapas** (diagnóstico → dados reais → impacto → proposta → implementação/testes/reversão → publicação/acompanhamento → documentação).
+- **Robusto por dentro, simples por fora:** a análise é de quem desenvolve; quem decide recebe só tabela de impacto, 1 pergunta, o SQL completo e o resultado dos testes.
+- Produção (`main`) e banco compartilhado **só com aprovação explícita**.
+
 ## Regras de Código (OBRIGATÓRIO)
 - **SEMPRE** escrever código em inglês
 - **NUNCA** traduzir palavras reservadas JavaScript: `function`, `const`, `let`, `var`, `async`, `await`, `return`, `if`, `else`, `for`, `while`, `class`, `new`, `this`, `true`, `false`, `null`, `undefined`, `try`, `catch`, `throw`, `import`, `export`, `default`
