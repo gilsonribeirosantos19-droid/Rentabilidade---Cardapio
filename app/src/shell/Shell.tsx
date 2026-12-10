@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { telaSobDemanda } from '../lib/novaVersao'
 import { GlobalHeader } from './GlobalHeader'
 import './shell.css'
 import { Sidebar } from './Sidebar'
@@ -8,8 +9,9 @@ import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
 // Telas carregadas SOB DEMANDA (2026-11-21): cada tela vira um arquivo à parte, baixado só na 1ª vez que abre.
 // Antes o app baixava as ~70 telas de uma vez ao entrar (~2 MB). Visão geral (Inicio) segue junto.
+// Se uma publicação nova sumir com o arquivo da tela, a ABA mostra "Atualizar" (nunca recarrega sozinho: outras abas podem ter dados).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function lz(f: () => Promise<Record<string, any>>, nome: string) { return lazy(() => f().then((m) => ({ default: m[nome] as ComponentType<any> }))) }
+function lz(f: () => Promise<Record<string, any>>, nome: string) { return telaSobDemanda(f, nome) }
 const AjudaPage = lz(() => import('../screens/AjudaPage'), 'AjudaPage')
 const Fornecedores = lz(() => import('../screens/Fornecedores'), 'Fornecedores')
 const Insumos = lz(() => import('../screens/Insumos'), 'Insumos')

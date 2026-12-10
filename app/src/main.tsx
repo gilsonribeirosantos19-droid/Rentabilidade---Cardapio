@@ -5,9 +5,12 @@ import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import { initSentry } from './lib/sentry'
+import { FaixaNovaVersao } from './lib/novaVersao'
 import './index.css'
 
 initSentry()   // liga o monitor de erros (só se houver VITE_SENTRY_DSN)
+
+// Publicação nova com o sistema aberto: ver lib/novaVersao.tsx (aviso + botão; nunca recarrega sozinho com dados abertos).
 
 // Tela amigável se um componente quebrar (evita "tela branca"); o erro vai pro Sentry.
 function ErroFatal() {
@@ -37,6 +40,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <Sentry.ErrorBoundary fallback={<ErroFatal />}>
           <App />
+          <FaixaNovaVersao />
         </Sentry.ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>

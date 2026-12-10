@@ -190,7 +190,10 @@ export function Entradas() {
                 const forn = e.fornecedor_nome || (e.fornecedor_id ? fornecedores.find((f) => f.id === e.fornecedor_id)?.nome : null) || '—'
                 const isNfe = e.tipo === 'nfe' || e.tipo === 'nfe_importada'
                 const loja = e.loja_id || lojaId
-                const podeExcluir = !!lojaId && !saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja)
+                // Princípio do AIKO: lançamento gerado por processo (nota, ajuste/inventário, transferência) se corrige
+                // pelo processo de origem (ex.: estorno da NF-e) — nunca excluindo a entrada solta. O banco também recusa.
+                const automatica = isNfe || !!(e as { chave_acesso?: string | null }).chave_acesso || e.tipo === 'ajuste' || e.tipo === 'transferencia'
+                const podeExcluir = !!lojaId && !automatica && !saidas.some((s) => s.insumo_id === e.insumo_id && (s.loja_id || lojaId) === loja)
                 const badge = isNfe ? { t: 'NF-e importada', bg: '#dbeafe', c: '#1d4ed8' } : e.tipo === 'ajuste' ? { t: 'Ajuste', bg: '#f1f5f9', c: '#64748b' } : { t: 'Manual', bg: '#ffedd5', c: '#ea580c' }
                 return (
                   <tr key={e.id}>
