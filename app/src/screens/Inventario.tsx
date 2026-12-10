@@ -17,6 +17,16 @@ type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; 
 type Inv = { id: string; loja_id?: string; grupo_id?: string; status?: string; tipo?: string; data_inicial?: string; data_final?: string; criado_em?: string; contagem_concluida?: boolean; concluida_em?: string | null; concluida_por?: string | null }
 type InvItem = { id: string; tenant_id?: string; inventario_id: string; insumo_id: string; qtd_sistema?: number; qtd_contada?: number | null; custo_medio?: number }
 type Grupo = { id: string; nome: string; tipo?: string; ativo?: boolean; itens?: { insumo_id: string }[] }
+// simulação do encerramento (calculada no banco — mesma conta da confirmação)
+type SimItem = { insumo_id: string; insumo: string; contada: number; ajuste: number; mov_depois: number; saldo_atual: number; saldo_final: number; divergencia: number; valor: number; negativo: boolean }
+type SimInv = {
+  loja?: string; data_contagem: string; nivel: 'ok' | 'bloqueado'; bloqueios: string[]; orientacoes: string[]; avisos: string[]; assinatura: string
+  totais: { contados: number; nao_contados: number; contados_zero: number; sem_mudanca: number; faltas: number; faltas_valor: number; sobras: number; sobras_valor: number; negativos: number; divergencias: number }
+  itens: SimItem[]
+}
+type Posicao = { insumo_id: string; posicao_na_data: number; mov_depois: number; custo: number; ajuste_lancado: number | null; encerrado_motor: boolean }
+type Ocorr = { id: string; insumo_id: string; tipo: 'saldo_negativo' | 'divergencia_estrutural'; quantidade: number; situacao: string }
+const OCORR_LABEL: Record<string, string> = { saldo_negativo: 'Saldo negativo após o inventário', divergencia_estrutural: 'Saldo guardado ≠ histórico de movimentações' }
 
 const qtd = (v?: number | null) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 const fmtD = (d?: string | null) => d ? new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('pt-BR') : '—'
@@ -178,17 +188,31 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
   }, [itens, inv?.status, estrito])
   const digitar = (id: string, v: string) => { setCounts((c) => ({ ...c, [id]: v })); if (isAtivo && canEdit) auto.marcar(invId, id, v) }
 
+  // Posição NA DATA DA CONTAGEM — mesma conta do encerramento (banco). Sem ela a grade comparava com uma
+  // foto do saldo de quando o item entrou no inventário e podia mostrar "falta" onde o banco lança "sobra".
+  // Inventário encerrado pelo motor: "antes" = posição − ajuste lançado; encerrado antigo: mantém a foto.
+  const { data: posicoes } = useQuery({
+    queryKey: ['inv-posicoes', invId, inv?.status], enabled: !!inv,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('inventario_posicoes', { p_inventario_id: invId })
+      if (error) return null
+      return Object.fromEntries(((data ?? []) as Posicao[]).map((p) => [p.insumo_id, p])) as Record<string, Posicao>
+    },
+  })
+  const pelaData = !!posicoes && (isAtivo || Object.values(posicoes).some((p) => p.encerrado_motor))
   const visItens = itens.filter((it) => insMap[it.insumo_id])
     .sort((a, b) => (insMap[a.insumo_id]?.nome || '').localeCompare(insMap[b.insumo_id]?.nome || '', 'pt-BR', { sensitivity: 'base' }))   // ordem alfabética por nome
   const rows = visItens.map((it) => {
-    const sys = it.qtd_sistema || 0
+    const p = pelaData ? posicoes?.[it.insumo_id] : undefined
+    const sys = p ? Number(p.posicao_na_data) - (isAtivo ? 0 : Number(p.ajuste_lancado || 0)) : (it.qtd_sistema || 0)
     const raw = counts[it.id]
     const parsed = parseQ(raw)
     const contado = parsed != null
     const cnt = parsed ?? 0
     const dif = contado ? cnt - sys : null   // em branco (não contado) = sem diferença (não vira −saldo)
-    const vDif = dif == null ? 0 : dif * (it.custo_medio || 0)
-    return { it, sys, cnt, dif, vDif, contado }
+    const custo = p ? Number(p.custo || 0) : (it.custo_medio || 0)
+    const vDif = dif == null ? 0 : dif * custo
+    return { it, sys, cnt, dif, vDif, contado, custo }
   })
   const totalDif = rows.reduce((s, r) => s + r.vDif, 0)
   // filtros da contagem (só na tela; o total do ajuste continua sendo o do inventário inteiro)
@@ -240,36 +264,55 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     } catch (e) { showToast('Erro: ' + (e as Error).message, 'err') } finally { setAdding(false) }
   }
 
+  // ENCERRAR (E2.5): salva a contagem → simula no banco (resumo) → confirma com a assinatura da simulação.
+  // O banco refaz a conta na confirmação; se algo mudou no meio, recusa e pede nova simulação.
+  const [sim, setSim] = useState<SimInv | null>(null)
+  const chaveEnc = useRef('')
   const encMut = useMutation({
     mutationFn: async () => {
-      if (!inv) return
-      const ref = String(inv.data_final || inv.data_inicial || '').slice(0, 10)
-      const hoje = new Date().toISOString().slice(0, 10)
-      const msg = ref && ref < hoje
-        ? `Este inventário é de ${ref.split('-').reverse().join('/')} (data passada).\n\nO estoque será reconciliado NA DATA DA CONTAGEM e o que entrou/saiu depois será preservado. Encerrar?`
-        : 'Encerrar o inventário? Os saldos serão ajustados com base nas quantidades contadas.'
+      if (!inv) return null
       if (estrito) {
         const ruins = itens.filter((it) => String(counts[it.id] || '').trim() && parseQ(counts[it.id]) == null)
         if (ruins.length) throw new Error(`${ruins.length} contagem(ns) ambígua(s) ou inválida(s) (em vermelho). Ex.: digite 4800 ou 4,8 — nunca "4.800".`)
       }
-      if (!confirm(msg)) throw new Error('__cancel__')
       // salva só as contagens editadas. Upsert manda a linha COM tenant_id/inventario_id/insumo_id:
       // o RLS checa o upsert como INSERT — só {id, qtd_contada} dava "violates row-level security policy".
       const updates = itens.filter((it) => counts[it.id] != null && counts[it.id] !== orig[it.id]).map((it) => ({ id: it.id, tenant_id: it.tenant_id || tenantId, inventario_id: it.inventario_id, insumo_id: it.insumo_id, qtd_contada: parseQ(counts[it.id]) ?? null }))   // apagado = não contado (antes virava 0)
       if (updates.length) { const { error } = await supabase.from('inventario_itens').upsert(updates, { onConflict: 'id' }); if (error) throw error }
-      const { error } = await supabase.rpc('encerrar_inventario', { p_inventario_id: invId })
+      const { data, error } = await supabase.rpc('encerrar_inventario', { p_inventario_id: invId, p_dry_run: true })
+      if (error) throw error
+      return data as SimInv
+    },
+    onSuccess: (s) => { if (s) { chaveEnc.current = crypto.randomUUID(); setSim(s) } },
+    onError: (e: Error) => showToast('Erro: ' + e.message, 'err'),
+  })
+  const confMut = useMutation({
+    mutationFn: async () => {
+      if (!sim) return
+      const { error } = await supabase.rpc('encerrar_inventario', { p_inventario_id: invId, p_dry_run: false, p_assinatura: sim.assinatura, p_chave: chaveEnc.current })
       if (error) throw error
     },
-    onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /inv-|sald|entrad|said/i.test(k) } }); showToast('Inventário encerrado e estoque ajustado.', 'ok'); onBack() },
-    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro: ' + e.message, 'err') },
+    onSuccess: () => { setSim(null); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /inv-|sald|entrad|said/i.test(k) } }); showToast('Inventário encerrado e estoque ajustado.', 'ok'); onBack() },
+    onError: (e: Error) => showToast('Erro: ' + e.message, 'err'),
   })
+  // REABRIR: permissão especial por loja (concedida pela diretoria em Usuários) + justificativa
+  const { data: podeReabrir = false } = useQuery({
+    queryKey: ['inv-pode-reabrir', inv?.loja_id], enabled: !!inv?.loja_id && !isAtivo,
+    queryFn: async () => { const { data, error } = await supabase.rpc('tem_permissao_especial', { p_permissao: 'reabrir_inventario', p_loja: inv!.loja_id }); return error ? false : !!data },
+  })
+  const [reab, setReab] = useState<{ motivo: string } | null>(null)
+  const chaveReab = useRef('')
   const reabrirMut = useMutation({
     mutationFn: async () => {
-      if (!confirm('Reabrir este inventário?\n\nVocê poderá editar as contagens e encerrar de novo. O sistema reconcilia automaticamente na DATA da contagem (o novo encerramento acerta a diferença — não duplica). Ainda assim, confira os números antes de reencerrar.')) throw new Error('__cancel__')
-      const { error } = await supabase.from('inventarios').update({ status: 'ativo' }).eq('id', invId); if (error) throw error
+      const { error } = await supabase.rpc('reabrir_inventario', { p: { inventario_id: invId, justificativa: reab?.motivo || '', chave: chaveReab.current } }); if (error) throw error
     },
-    onSuccess: () => { showToast('Inventário reaberto.', 'ok'); onBack() },
+    onSuccess: () => { setReab(null); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /inv-/i.test(k) } }); showToast('Inventário reaberto.', 'ok'); onBack() },
     onError: (e: Error) => showToast('Erro: ' + e.message, 'err'),
+  })
+  // ocorrências registradas no encerramento (saldo negativo / divergência estrutural) — ficam para análise
+  const { data: ocorr = [] } = useQuery({
+    queryKey: ['inv-ocorr', invId], enabled: !!inv && !isAtivo,
+    queryFn: async () => { const { data } = await supabase.from('inventario_ocorrencias').select('id,insumo_id,tipo,quantidade,situacao').eq('inventario_id', invId).order('tipo'); return (data ?? []) as Ocorr[] },
   })
   // Cancelar um inventário ATIVO (rascunho errado). Marca status='cancelado' → some do Portal
   // (que esconde cancelados) e da lista de ativos. NÃO mexe no estoque (nada foi ajustado ainda).
@@ -295,11 +338,98 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
         <button className="btn-sec" onClick={() => { void auto.flush(); onBack() }}>← Voltar</button>
         {isAtivo && canEdit && <button className="btn-sec" onClick={() => { setAddNome(''); setAddOpen(true) }}>+ Adicionar item</button>}
         {isAtivo && canEdit && <button className="btn-sec btn-del" disabled={cancelarMut.isPending} onClick={() => cancelarMut.mutate()}>{cancelarMut.isPending ? 'Cancelando…' : '✕ Cancelar inventário'}</button>}
-        {isAtivo && canEdit && <button className="btn-pri" disabled={encMut.isPending} onClick={() => encMut.mutate()}>{encMut.isPending ? 'Encerrando…' : '✓ Encerrar e ajustar estoque'}</button>}
-        {inv && !isAtivo && canEdit && <button className="btn-sec" disabled={reabrirMut.isPending} onClick={() => reabrirMut.mutate()}>↺ Reabrir</button>}
+        {isAtivo && canEdit && <button className="btn-pri" disabled={encMut.isPending} onClick={() => encMut.mutate()}>{encMut.isPending ? 'Calculando…' : '✓ Encerrar e ajustar estoque'}</button>}
+        {inv && inv.status === 'encerrado' && canEdit && <button className="btn-sec" disabled={!podeReabrir} title={podeReabrir ? 'Reabrir para corrigir a contagem' : 'Reabrir inventário exige permissão especial nesta loja (concedida pela diretoria em Usuários).'} onClick={() => { chaveReab.current = crypto.randomUUID(); setReab({ motivo: '' }) }}>↺ Reabrir</button>}
         {!canEdit && <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
       </div>
 
+      {sim && (
+        <div className="ov" onClick={() => { if (!confMut.isPending) setSim(null) }}>
+          <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+            <h2>Encerrar inventário{sim.loja ? ` — ${sim.loja}` : ''} · {fmtD(sim.data_contagem)}</h2>
+            {sim.nivel === 'bloqueado' ? (
+              <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 14px', color: '#991b1b', fontSize: 13 }}>
+                <b>Não é possível encerrar.</b>
+                <ul style={{ margin: '6px 0 0 18px', padding: 0 }}>{sim.bloqueios.map((b, i) => <li key={i}>{b}</li>)}</ul>
+                {sim.orientacoes.length > 0 && <><b style={{ display: 'block', marginTop: 8 }}>Como regularizar:</b>{sim.orientacoes.map((o, i) => <div key={i}>• {o}</div>)}</>}
+              </div>
+            ) : (
+              <>
+                <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}>Os ajustes são lançados na <b>data da contagem</b>; o que entrou e saiu depois é preservado. Falta de inventário entra como <b>ajuste</b> (não como perda).</p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
+                  {([
+                    ['Contados', String(sim.totais.contados), '#0f172a'],
+                    ['Não contados', String(sim.totais.nao_contados), sim.totais.nao_contados ? '#b45309' : '#0f172a'],
+                    ['Faltas', `${sim.totais.faltas} · ${brl(sim.totais.faltas_valor)}`, '#e11d48'],
+                    ['Sobras', `${sim.totais.sobras} · ${brl(sim.totais.sobras_valor)}`, '#16a34a'],
+                    ['Sem diferença', String(sim.totais.sem_mudanca), '#0f172a'],
+                    ['Contados zero', String(sim.totais.contados_zero), '#0f172a'],
+                    ['Saldos negativos', String(sim.totais.negativos), sim.totais.negativos ? '#e11d48' : '#0f172a'],
+                    ['Divergências', String(sim.totais.divergencias), sim.totais.divergencias ? '#b45309' : '#0f172a'],
+                  ] as [string, string, string][]).map(([l, v, c]) => (
+                    <div key={l} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px' }}>
+                      <div style={{ fontSize: 11, color: '#64748b' }}>{l}</div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: c, whiteSpace: 'nowrap' }}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+                {sim.avisos.length > 0 && (
+                  <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', color: '#92400e', fontSize: 12.5, marginBottom: 10 }}>
+                    {sim.avisos.map((a, i) => <div key={i}>• {a}</div>)}
+                  </div>
+                )}
+                {sim.itens.some((x) => x.negativo || Math.abs(x.divergencia) > 0.001) && (
+                  <div style={{ maxHeight: 220, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                    <table className="tbl">
+                      <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r">Ajuste</th><th className="r">Saldo depois</th><th>Ocorrência registrada</th></tr></thead>
+                      <tbody>
+                        {sim.itens.filter((x) => x.negativo || Math.abs(x.divergencia) > 0.001).map((x) => (
+                          <tr key={x.insumo_id}>
+                            <td>{x.insumo}</td>
+                            <td className="r mono">{qtd(x.contada)}</td>
+                            <td className="r mono">{x.ajuste > 0 ? '+' : ''}{qtd(x.ajuste)}</td>
+                            <td className="r mono" style={{ color: x.saldo_final < 0 ? '#e11d48' : undefined }}>{qtd(x.saldo_final)}</td>
+                            <td style={{ fontSize: 12 }}><div style={{ whiteSpace: 'normal', minWidth: 160 }}>{[x.negativo ? 'saldo negativo' : '', Math.abs(x.divergencia) > 0.001 ? `saldo guardado difere do histórico em ${qtd(x.divergencia)}` : ''].filter(Boolean).join(' · ')}</div></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
+            <div className="modal-foot" style={{ marginTop: 16 }}>
+              <button className="btn-sec" disabled={confMut.isPending} onClick={() => setSim(null)}>{sim.nivel === 'bloqueado' ? 'Fechar' : 'Cancelar'}</button>
+              <div style={{ flex: 1 }} />
+              {confMut.isError && /mudou desde a simula/i.test((confMut.error as Error)?.message || '') && <button className="btn-sec" disabled={encMut.isPending} onClick={() => { confMut.reset(); encMut.mutate() }}>Simular de novo</button>}
+              {sim.nivel !== 'bloqueado' && <button className="btn-pri" disabled={confMut.isPending} onClick={() => confMut.mutate()}>{confMut.isPending ? 'Encerrando…' : 'Confirmar encerramento'}</button>}
+            </div>
+          </div>
+        </div>
+      )}
+      {reab && (
+        <div className="ov" onClick={() => { if (!reabrirMut.isPending) setReab(null) }}>
+          <div className="modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+            <h2>Reabrir inventário</h2>
+            <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}>Os ajustes já lançados ficam. Ao encerrar de novo, o sistema acerta <b>só a diferença</b> da contagem corrigida (não duplica e não mexe no que veio depois). A reabertura fica registrada com a sua justificativa.</p>
+            <div className="fg"><label>Justificativa *</label>
+              <textarea className="field" rows={3} style={{ width: '100%', height: 'auto', padding: 8 }} value={reab.motivo} onChange={(e) => setReab({ motivo: e.target.value })} placeholder="Ex.: contagem da câmara fria foi digitada errada" />
+              <div style={{ fontSize: 11, color: reab.motivo.trim().length >= 15 ? '#16a34a' : '#94a3b8', marginTop: 4 }}>{Math.min(reab.motivo.trim().length, 15)}/15 letras mínimas</div>
+            </div>
+            <div className="modal-foot" style={{ marginTop: 16 }}>
+              <button className="btn-sec" disabled={reabrirMut.isPending} onClick={() => setReab(null)}>Cancelar</button>
+              <div style={{ flex: 1 }} />
+              <button className="btn-pri" disabled={reabrirMut.isPending || reab.motivo.trim().length < 15} onClick={() => reabrirMut.mutate()}>{reabrirMut.isPending ? 'Reabrindo…' : 'Reabrir'}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {ocorr.length > 0 && (
+        <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: '8px 12px', margin: '0 0 10px', fontSize: 12.5, color: '#92400e' }}>
+          <b>Ocorrências registradas no encerramento ({ocorr.length}) — para análise</b>
+          {ocorr.map((o) => <div key={o.id}>• {insMap[o.insumo_id]?.nome || o.insumo_id}: {OCORR_LABEL[o.tipo] || o.tipo} ({qtd(o.quantidade)}){o.situacao === 'analisada' ? ' — analisada' : ''}</div>)}
+        </div>
+      )}
       {addOpen && (
         <div className="ov" onClick={() => setAddOpen(false)}>
           <div className="modal" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
@@ -328,13 +458,13 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       </div>
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r">Saldo sistema</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
+          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r" title={pelaData ? 'Posição do estoque na data da contagem (a mesma conta usada no encerramento). O que entrou/saiu depois é preservado.' : 'Saldo do sistema quando o item entrou no inventário'}>{pelaData ? `Saldo em ${fmtD(inv?.data_final || inv?.data_inicial)}` : 'Saldo sistema'}</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
           <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro):</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
           <tbody>
             {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>
               : rows.length === 0 ? <tr><td colSpan={8} className="empty">Sem itens.</td></tr>
               : rowsVis.length === 0 ? <tr><td colSpan={8} className="empty">Nenhum item para este filtro.</td></tr>
-              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado }) => {
+              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado, custo }) => {
                 const ins = insMap[it.insumo_id]; const un = ins?.unidade_medida || ins?.unidade_compra || '—'
                 const cls = dif == null ? '#cbd5e1' : dif > 0.001 ? '#16a34a' : dif < -0.001 ? '#e11d48' : '#94a3b8'; const sinal = (dif || 0) > 0 ? '+' : ''
                 return (
@@ -345,7 +475,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <td className="r mono">{qtd(sys)}</td>
                     <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title={(estrito && analisarQtd(counts[it.id]).status === 'ambiguo' ? msgAmbiguo(counts[it.id] || '', insMap[it.insumo_id]?.unidade_medida) : estrito ? 'Digite sem ponto de milhar: 4800 ou 4,8' : 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco')} style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQ(counts[it.id]); if (n != null && fmtQ(n) !== counts[it.id]) digitar(it.id, fmtQ(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + qtd(dif)}</td>
-                    <td className="r mono">{brl(it.custo_medio)}</td>
+                    <td className="r mono">{brl(custo)}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + brl(vDif)}</td>
                   </tr>
                 )
