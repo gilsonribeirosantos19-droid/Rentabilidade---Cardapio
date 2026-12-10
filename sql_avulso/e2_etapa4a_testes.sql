@@ -32,12 +32,16 @@ create or replace function pg_temp.abrir(p_t uuid, p_l uuid, p_comp text) return
   delete from public.fechamento_custo where tenant_id = p_t and loja_id = p_l and competencia = p_comp;
 $f$;
 
--- insumo de teste + saldo inicial
+-- insumo de teste (cópia de um existente) + saldo inicial
 create or replace function pg_temp.novo_insumo(p_t uuid, p_l uuid, p_nome text, p_q numeric, p_cm numeric) returns uuid language plpgsql as $f$
 declare v uuid;
 begin
-  insert into public.insumos (tenant_id, nome, unidade_medida, preco_compra, rendimento_pct, ativo)
-  values (p_t, p_nome, 'kg', 1, 100, true) returning id into v;
+  -- cópia de um insumo existente do tenant (herda todos os campos obrigatórios), com outro id/nome
+  v := gen_random_uuid();
+  insert into public.insumos
+  select * from jsonb_populate_record(null::public.insumos,
+    (select to_jsonb(i) from public.insumos i where i.tenant_id = p_t order by i.created_at limit 1)
+      || jsonb_build_object('id', v, 'nome', p_nome, 'codigo', null, 'ativo', true));
   insert into public.saldo_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_medio, atualizado_em)
   values (p_t, v, p_l, p_q, p_cm, now());
   return v;
