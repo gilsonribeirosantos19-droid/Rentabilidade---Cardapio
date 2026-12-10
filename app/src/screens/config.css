@@ -52,6 +52,15 @@
 .cfg-fg .usr-lojas label { display: flex; align-items: center; gap: 9px; margin: 0; padding: 7px 9px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--n-900); cursor: pointer; }
 .cfg-fg .usr-lojas label:hover { background: var(--n-100); }
 .cfg-fg .usr-lojas input { width: 16px; height: 16px; min-width: 16px; flex: none; accent-color: var(--brand); margin: 0; padding: 0; }
+/* permissões especiais — mesmo checkbox pequeno, título + descrição alinhados à esquerda */
+.cfg-fg .usr-esp { border: 1px solid var(--n-200); border-radius: 8px; padding: 8px 10px; margin-top: 6px; background: #fff; }
+.cfg-fg .usr-esp.on { background: #fffbeb; border-color: #fcd34d; }
+.cfg-fg .usr-esp > label { display: flex; align-items: flex-start; gap: 9px; margin: 0; font-size: 13px; font-weight: 600; color: var(--n-900); cursor: pointer; text-align: left; }
+.cfg-fg .usr-esp > label input { width: 16px; height: 16px; min-width: 16px; flex: none; accent-color: var(--brand); margin: 2px 0 0; padding: 0; }
+.cfg-fg .usr-esp > label span { flex: 1; }
+.cfg-fg .usr-esp > label small { display: block; font-size: 11.5px; font-weight: 400; color: var(--n-500); margin-top: 1px; }
+.cfg-fg .usr-esp .esp-lojas { margin-top: 6px; padding-left: 25px; }
+.cfg-fg .usr-esp .esp-lojas .hint { font-size: 11.5px; color: var(--n-500); margin-bottom: 4px; }
 .cfg-modal .mf { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 18px; border-top: 1px solid #eef2f6; }
 .cfg-btn { height: 34px; padding: 0 15px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid var(--n-300); background: #fff; color: var(--n-700); transition: transform .06s ease, background .12s ease, box-shadow .12s ease; }
 .cfg-btn:hover { background: var(--n-100); }

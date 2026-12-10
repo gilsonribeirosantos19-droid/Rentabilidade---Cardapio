@@ -263,14 +263,14 @@ export function ConfigUsuarios() {
                   const disp = lojasDoUsuario(modal)
                   const setV = (nv: { on: boolean; lojas: string[] }) => setModal({ ...modal, esp: { ...modal.esp, [k]: nv } })
                   return (
-                    <div key={k} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '8px 10px', marginTop: 6, background: v.on ? '#fffbeb' : '#fff' }}>
-                      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 600, cursor: 'pointer' }}>
-                        <input type="checkbox" checked={v.on} onChange={(e) => setV({ on: e.target.checked, lojas: v.lojas })} style={{ marginTop: 2 }} />
-                        <span>{titulo}<span style={{ display: 'block', fontWeight: 400, fontSize: 11.5, color: '#64748b' }}>{desc}</span></span>
+                    <div key={k} className={'usr-esp' + (v.on ? ' on' : '')}>
+                      <label>
+                        <input type="checkbox" checked={v.on} onChange={(e) => setV({ on: e.target.checked, lojas: v.lojas })} />
+                        <span>{titulo}<small>{desc}</small></span>
                       </label>
                       {v.on && (
-                        <div style={{ marginTop: 6, paddingLeft: 24 }}>
-                          <div style={{ fontSize: 11.5, color: '#64748b', marginBottom: 4 }}>Vale em: {v.lojas.filter((id) => disp.some((l) => l.id === id)).length ? 'só nas lojas marcadas' : 'todas as lojas que ele acessa'}</div>
+                        <div className="esp-lojas">
+                          <div className="hint">Vale em: {v.lojas.filter((id) => disp.some((l) => l.id === id)).length ? 'só nas lojas marcadas' : 'todas as lojas que ele acessa'}</div>
                           <div className="usr-lojas">
                             {disp.length === 0 ? <span style={{ fontSize: 12, color: '#94a3b8', padding: 8 }}>Defina a loja do usuário primeiro.</span>
                               : disp.map((l) => (

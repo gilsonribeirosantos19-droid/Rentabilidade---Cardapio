@@ -248,7 +248,7 @@ function EstornoModal({ nfe, onClose, onDone }: { nfe: Nfe; onClose: () => void;
 
   return (
     <div className="fov-portal" onClick={(e) => { if (e.target === e.currentTarget && !mut.isPending) onClose() }}>
-      <div className="det" style={{ maxWidth: 900 }}>
+      <div className="det" style={{ maxWidth: 980 }}>
         <div className="det-head">
           <div className="t">Estornar NF-e {an?.ref || nfe.numero}{(an?.fornecedor || nfe.nome_emitente) ? ` — ${an?.fornecedor || nfe.nome_emitente}` : ''}</div>
           <button className="det-x" disabled={mut.isPending} onClick={onClose}>✕</button>
@@ -280,26 +280,35 @@ function EstornoModal({ nfe, onClose, onDone }: { nfe: Nfe; onClose: () => void;
                 </div>
               )}
 
-              {an.itens.length > 0 && (
-                <div style={{ overflowX: 'auto', marginBottom: 12 }}>
-                  <table className="tbl">
-                    <thead><tr><th>Insumo</th><th>Loja</th><th className="r">Qtd. da nota</th><th className="r">Saldo antes → depois</th><th className="r">Custo médio antes → depois</th><th className="r">Saídas depois</th><th>Situação</th></tr></thead>
-                    <tbody>
-                      {an.itens.map((it) => (
-                        <tr key={it.insumo_id + it.loja}>
-                          <td>{it.insumo}</td>
-                          <td style={{ color: '#64748b' }}>{it.loja}</td>
-                          <td className="r mono">{q3(it.qtd)}</td>
-                          <td className="r mono">{q3(it.saldo_antes)} → <b style={{ color: it.saldo_depois < 0 ? '#dc2626' : undefined }}>{q3(it.saldo_depois)}</b></td>
-                          <td className="r mono">{brl4(it.custo_antes)} → <b>{brl4(it.custo_depois)}</b>{exc && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 4, padding: '1px 5px' }}>PROVISÓRIO</span>}</td>
-                          <td className="r mono">{it.saidas_depois || '—'}</td>
-                          <td style={{ fontSize: 12, color: it.nivel === 'bloqueado' ? '#991b1b' : it.nivel === 'excecao' ? '#92400e' : '#166534' }}>{it.motivos.length ? it.motivos.join('; ') : it.nivel === 'excecao' ? 'saída registrada depois' : 'ok'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+              {an.itens.length > 0 && (() => {
+                // nota de UMA loja (o normal): a loja vai no título e a tabela cabe sem rolar para o lado
+                const lojasNota = [...new Set(an.itens.map((it) => it.loja))]
+                const multi = lojasNota.length > 1
+                const nw = { whiteSpace: 'nowrap' as const }
+                return (
+                  <div style={{ marginBottom: 12 }}>
+                    {!multi && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 6 }}>Loja: <b style={{ color: '#334155' }}>{lojasNota[0]}</b></div>}
+                    <div style={{ overflowX: 'auto' }}>
+                      <table className="tbl">
+                        <thead><tr><th>Insumo</th>{multi && <th>Loja</th>}<th className="r" style={nw}>Qtd. nota</th><th className="r" style={nw}>Saldo antes → depois</th><th className="r" style={nw}>Custo médio antes → depois</th><th className="r" style={nw}>Saídas depois</th><th>Situação</th></tr></thead>
+                        <tbody>
+                          {an.itens.map((it) => (
+                            <tr key={it.insumo_id + it.loja}>
+                              <td>{it.insumo}</td>
+                              {multi && <td style={{ color: '#64748b' }}>{it.loja}</td>}
+                              <td className="r mono" style={nw}>{q3(it.qtd)}</td>
+                              <td className="r mono" style={nw}>{q3(it.saldo_antes)} → <b style={{ color: it.saldo_depois < 0 ? '#dc2626' : undefined }}>{q3(it.saldo_depois)}</b></td>
+                              <td className="r mono" style={nw}>{brl4(it.custo_antes)} → <b>{brl4(it.custo_depois)}</b>{exc && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, color: '#92400e', background: '#fef3c7', borderRadius: 4, padding: '1px 5px' }}>PROVISÓRIO</span>}</td>
+                              <td className="r mono">{it.saidas_depois || '—'}</td>
+                              <td style={{ fontSize: 12, whiteSpace: 'normal', minWidth: 150, color: it.nivel === 'bloqueado' ? '#991b1b' : it.nivel === 'excecao' ? '#92400e' : '#166534' }}>{it.motivos.length ? it.motivos.join('; ') : it.nivel === 'excecao' ? 'saída registrada depois' : 'ok'}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )
+              })()}
 
               {exc && !an.pode_excecao && (
                 <div style={caixa('#f8fafc', '#e2e8f0', '#334155')}>
