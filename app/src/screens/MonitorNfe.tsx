@@ -12,6 +12,7 @@ import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import { calcFator } from '../lib/embalagem'
 import { fatorCustoNota, custoUnitarioReal } from '../lib/nfeCusto'
+import { montarRastreioMonitor } from '../lib/nfeRastreio'
 import './fiscal.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
@@ -22,7 +23,7 @@ const PER_LBL: Record<string, string> = { todos: 'Todos', mes_atual: 'Mês Atual
 const PER_VAL: Record<string, string> = { 'Todos': 'todos', 'Mês Atual': 'mes_atual', 'Mês Anterior': 'mes_anterior', 'Período': 'periodo' }
 
 type Nfe = { id: string; numero?: string; serie?: string; chave_acesso?: string; cnpj_emitente?: string; nome_emitente?: string; data_emissao?: string; data_integracao?: string; valor_total?: number; valor_titulo?: number; data_vencimento?: string; portador?: string; status?: string; loja_id?: string | null; recebida_em?: string | null; recebida_por?: string | null; recebida_sem_conf?: boolean }
-type Item = { id: string; nfe_id: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; vinculacao_id?: string | null; qtd_recebida?: number | null; divergencia_motivo?: string | null; conta_gerencial_id?: string | null }
+type Item = { id: string; nfe_id: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; vinculacao_id?: string | null; qtd_recebida?: number | null; divergencia_motivo?: string | null; conta_gerencial_id?: string | null; valor_total?: number | null; unidade_tributavel?: string | null; quantidade_tributavel?: number | null; valor_unitario_tributavel?: number | null; gtin_comercial?: string | null; gtin_tributavel?: string | null; ncm?: string | null; cfop?: string | null; cest?: string | null }
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; codigo_interno?: string; conta_gerencial_id?: string | null }
 type ContaG = { id: string; codigo: string; nome: string; parent_codigo?: string | null }
 type Forn = { id: string; nome: string; cnpj?: string; codigo?: string }
@@ -226,7 +227,9 @@ export function MonitorNfe() {
       const qtdEst = +(qtdCompra * fator).toFixed(6)
       const custoUnit = custoUnitarioReal(it.valor_unitario, fx.fator, fator)
       try {
-        await registrarEntradaNfe(v.insumo_id, loja, fornId, fornNome, { quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe', nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`, criado_em: dataStr + 'T12:00:00.000Z' })
+        // R1: registra a conversão EFETIVAMENTE usada (só registro — não muda quantidade nem custo)
+        const rastreio = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
+        await registrarEntradaNfe(v.insumo_id, loja, fornId, fornNome, { quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe', nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`, criado_em: dataStr + 'T12:00:00.000Z', rastreio })
         okItens++
         // override de conta gerencial (aba Apropriação) → grava na entrada p/ o DRE usar a conta efetiva
         if (it.conta_gerencial_id) {
