@@ -12,6 +12,8 @@ import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import { calcFator } from '../lib/embalagem'
 import { fatorCustoNota, custoUnitarioReal } from '../lib/nfeCusto'
+import { camposR1Xml, type CamposR1 } from '../lib/nfeItemCampos'
+import { montarRastreioMonitor } from '../lib/nfeRastreio'
 import './fiscal.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
@@ -22,7 +24,7 @@ const PER_LBL: Record<string, string> = { todos: 'Todos', mes_atual: 'Mês Atual
 const PER_VAL: Record<string, string> = { 'Todos': 'todos', 'Mês Atual': 'mes_atual', 'Mês Anterior': 'mes_anterior', 'Período': 'periodo' }
 
 type Nfe = { id: string; numero?: string; serie?: string; chave_acesso?: string; cnpj_emitente?: string; nome_emitente?: string; data_emissao?: string; data_integracao?: string; valor_total?: number; valor_titulo?: number; data_vencimento?: string; portador?: string; status?: string; loja_id?: string | null; recebida_em?: string | null; recebida_por?: string | null; recebida_sem_conf?: boolean }
-type Item = { id: string; nfe_id: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; vinculacao_id?: string | null; qtd_recebida?: number | null; divergencia_motivo?: string | null; conta_gerencial_id?: string | null }
+type Item = { id: string; nfe_id: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; vinculacao_id?: string | null; qtd_recebida?: number | null; divergencia_motivo?: string | null; conta_gerencial_id?: string | null; valor_total?: number | null; unidade_tributavel?: string | null; quantidade_tributavel?: number | null; valor_unitario_tributavel?: number | null; gtin_comercial?: string | null; gtin_tributavel?: string | null; ncm?: string | null; cfop?: string | null; cest?: string | null }
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; codigo_interno?: string; conta_gerencial_id?: string | null }
 type ContaG = { id: string; codigo: string; nome: string; parent_codigo?: string | null }
 type Forn = { id: string; nome: string; cnpj?: string; codigo?: string }
@@ -37,7 +39,7 @@ const fmtCod = (c?: any) => (c != null && c !== '' ? String(c).padStart(6, '0') 
 const DOT: Record<string, string> = { pendente: '#f59e0b', em_transito: '#f59e0b', aguard_vinculacao: '#dc2626', aguard_recebimento: '#7c3aed', pronta: '#2563eb', processada: '#16a34a', com_erro: '#dc2626', recusada: '#94a3b8', cancelada: '#94a3b8' }
 const G_PEND = ['pendente', 'em_transito'], G_PROC = ['pronta'], G_RECEBER = ['aguard_recebimento'], G_ERRO = ['aguard_vinculacao', 'com_erro'], G_CANC = ['cancelada', 'recusada']
 
-type XmlItem = { nItem: number; descricao: string; codigo: string; unidade: string; quantidade: number; valorUnit: number }
+type XmlItem = { nItem: number; descricao: string; codigo: string; unidade: string; quantidade: number; valorUnit: number; campos: CamposR1 }
 function parseNfeXml(xml: string) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml')
   if (doc.querySelector('parsererror')) throw new Error('XML inválido')
@@ -58,7 +60,7 @@ function parseNfeXml(xml: string) {
   const itens: XmlItem[] = []
   doc.querySelectorAll('det').forEach((det) => {
     const prod = det.querySelector('prod'); if (!prod) return
-    itens.push({ nItem: Number(det.getAttribute('nItem')) || (itens.length + 1), descricao: prod.querySelector('xProd')?.textContent?.trim() || '', codigo: prod.querySelector('cProd')?.textContent?.trim() || '', unidade: prod.querySelector('uCom')?.textContent?.trim() || '', quantidade: parseFloat(prod.querySelector('qCom')?.textContent || '0'), valorUnit: parseFloat(prod.querySelector('vUnCom')?.textContent || '0') })
+    itens.push({ nItem: Number(det.getAttribute('nItem')) || (itens.length + 1), descricao: prod.querySelector('xProd')?.textContent?.trim() || '', codigo: prod.querySelector('cProd')?.textContent?.trim() || '', unidade: prod.querySelector('uCom')?.textContent?.trim() || '', quantidade: parseFloat(prod.querySelector('qCom')?.textContent || '0'), valorUnit: parseFloat(prod.querySelector('vUnCom')?.textContent || '0'), campos: camposR1Xml(new XMLSerializer().serializeToString(det)) })   // R1: campos novos + <det> original
   })
   return { nNF, serie, emitNome, cnpjEmit, cnpjDest, chaveAcesso, dhEmi, vNF, dataVenc, valorTitulo, itens }
 }
@@ -226,7 +228,9 @@ export function MonitorNfe() {
       const qtdEst = +(qtdCompra * fator).toFixed(6)
       const custoUnit = custoUnitarioReal(it.valor_unitario, fx.fator, fator)
       try {
-        await registrarEntradaNfe(v.insumo_id, loja, fornId, fornNome, { quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe', nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`, criado_em: dataStr + 'T12:00:00.000Z' })
+        // R1: registra a conversão EFETIVAMENTE usada (só registro — não muda quantidade nem custo)
+        const rastreio = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
+        await registrarEntradaNfe(v.insumo_id, loja, fornId, fornNome, { quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe', nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`, criado_em: dataStr + 'T12:00:00.000Z', rastreio })
         okItens++
         // override de conta gerencial (aba Apropriação) → grava na entrada p/ o DRE usar a conta efetiva
         if (it.conta_gerencial_id) {
@@ -837,7 +841,7 @@ function ImportXmlModal({ tenantId, vinculos, ifv, insumos, fornecedores, lojas,
         }
         if (!skip) {
           if (!nfeId) nfeId = await criarLote(p, status, lId, dt)
-          const rows = p.itens.map((it, i) => ({ nfe_id: nfeId, tenant_id: tenantId, n_item: it.nItem ?? (i + 1), descricao_nfe: (it.descricao || '').toUpperCase(), codigo_item_fornecedor: it.codigo || null, quantidade: it.quantidade || 0, unidade_nfe: (it.unidade || 'UN').toUpperCase(), valor_unitario: it.valorUnit || 0, valor_total: +((it.quantidade || 0) * (it.valorUnit || 0)).toFixed(2), vinculacao_id: matchedLocal[i] }))
+          const rows = p.itens.map((it, i) => ({ nfe_id: nfeId, tenant_id: tenantId, n_item: it.nItem ?? (i + 1), descricao_nfe: (it.descricao || '').toUpperCase(), codigo_item_fornecedor: it.codigo || null, quantidade: it.quantidade || 0, unidade_nfe: (it.unidade || 'UN').toUpperCase(), valor_unitario: it.valorUnit || 0, valor_total: +((it.quantidade || 0) * (it.valorUnit || 0)).toFixed(2), vinculacao_id: matchedLocal[i], ...it.campos }))
           // upsert por (nfe_id, n_item): trava contra duplicação (duplo clique/corrida) — a 2ª inserção é ignorada
           const { error } = await supabase.from('nfe_itens').upsert(rows, { onConflict: 'nfe_id,n_item', ignoreDuplicates: true }); if (error) throw error
           if (pendLocal > 0) pend++; else reg++
@@ -869,7 +873,7 @@ function ImportXmlModal({ tenantId, vinculos, ifv, insumos, fornecedores, lojas,
           await supabase.from('nfe_recebidas').update({ status, loja_id: lojaSel || null, numero: p.nNF || '0', serie: p.serie || '1', nome_emitente: p.emitNome, valor_total: p.vNF || 0, valor_titulo: p.valorTitulo || null, data_vencimento: p.dataVenc || null, data_emissao: p.dhEmi || (data + 'T12:00:00'), fonte: 'upload' }).eq('id', nfeId)
         } else nfeId = await criar(p, status)
       } else nfeId = await criar(p, status)
-      const batch = p.itens.map((it, i) => ({ nfe_id: nfeId, tenant_id: tenantId, n_item: it.nItem ?? (i + 1), descricao_nfe: (it.descricao || '').toUpperCase(), codigo_item_fornecedor: it.codigo || null, quantidade: it.quantidade || 0, unidade_nfe: (it.unidade || 'UN').toUpperCase(), valor_unitario: it.valorUnit || 0, valor_total: +((it.quantidade || 0) * (it.valorUnit || 0)).toFixed(2), vinculacao_id: matched[i] }))
+      const batch = p.itens.map((it, i) => ({ nfe_id: nfeId, tenant_id: tenantId, n_item: it.nItem ?? (i + 1), descricao_nfe: (it.descricao || '').toUpperCase(), codigo_item_fornecedor: it.codigo || null, quantidade: it.quantidade || 0, unidade_nfe: (it.unidade || 'UN').toUpperCase(), valor_unitario: it.valorUnit || 0, valor_total: +((it.quantidade || 0) * (it.valorUnit || 0)).toFixed(2), vinculacao_id: matched[i], ...it.campos }))
       // upsert por (nfe_id, n_item): trava contra duplicação (duplo clique/corrida) — a 2ª inserção é ignorada
       const { error } = await supabase.from('nfe_itens').upsert(batch, { onConflict: 'nfe_id,n_item', ignoreDuplicates: true }); if (error) throw error
       onToast(pend === 0 ? `NF-e ${p.nNF} registrada e pronta para processar!` : `NF-e ${p.nNF} registrada com ${pend} item(ns) pendente(s).`, 'ok')

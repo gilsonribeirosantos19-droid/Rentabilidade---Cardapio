@@ -124,6 +124,32 @@ async function fetchNfeCompleta(chave: string) {
   }
 }
 
+// R1 · campos do item que antes eram descartados (unid./qtd./valor tributável, GTIN, NCM, CFOP, CEST + item original).
+// Todos opcionais: nota sem eles entra igual; a função nunca lança erro (não impede a importação).
+// <r1-campos-focus> — bloco IDÊNTICO em app/src/lib/nfeItemCampos.ts e supabase/functions/nfe-webhook/index.ts (teste nfeItemCampos.test.ts confere)
+function r1Txt(v: unknown): string | null { const s = v == null ? '' : String(v).trim(); return s ? s : null }
+function r1Num(v: unknown): number | null { const s = r1Txt(v); if (s == null) return null; const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : null }
+// GTIN válido = 8/12/13/14 dígitos e não só zeros; "SEM GTIN" ou lixo → null (o texto original fica em dados_origem)
+function r1Gtin(v: unknown): string | null { const d = (r1Txt(v) || '').replace(/\D/g, ''); return [8, 12, 13, 14].includes(d.length) && !/^0+$/.test(d) ? d : null }
+function camposR1Focus(item: any) {
+  try {
+    return {
+      unidade_tributavel: r1Txt(item?.unidade_tributavel)?.toUpperCase() ?? null,
+      quantidade_tributavel: r1Num(item?.quantidade_tributavel),
+      valor_unitario_tributavel: r1Num(item?.valor_unitario_tributavel),
+      gtin_comercial: r1Gtin(item?.codigo_barras_comercial),
+      gtin_tributavel: r1Gtin(item?.codigo_barras_tributavel),
+      ncm: r1Txt(item?.codigo_ncm),
+      cfop: r1Txt(item?.cfop),
+      cest: r1Txt(item?.cest),
+      dados_origem: item && typeof item === 'object' ? { fonte: 'focus', item } : null,
+    }
+  } catch {
+    return { unidade_tributavel: null, quantidade_tributavel: null, valor_unitario_tributavel: null, gtin_comercial: null, gtin_tributavel: null, ncm: null, cfop: null, cest: null, dados_origem: null }
+  }
+}
+// </r1-campos-focus>
+
 // valor_total do item: usa o valor_bruto da NF-e (vProd); se vier ausente/zerado,
 // cai pra quantidade × valor unitário (nunca grava 0 por falta do campo).
 function valTotalItem(item: any): number {
@@ -307,6 +333,7 @@ async function rodarReprocessar(tenant?: string) {
           valor_unitario: parseFloat(item.valor_unitario_comercial || '0'),
           valor_total: valTotalItem(item),
           vinculacao_id: vinc?.id || null,
+          ...camposR1Focus(item),   // R1
         }
       })
       const { error: itensErr } = await supabase.from('nfe_itens').insert(batch)
@@ -733,6 +760,7 @@ Deno.serve(async (req) => {
           valor_unitario:         parseFloat(item.valor_unitario_comercial || '0'),
           valor_total:            valTotalItem(item),
           vinculacao_id:          vinc?.id || null,
+          ...camposR1Focus(item),   // R1
         }
       })
 

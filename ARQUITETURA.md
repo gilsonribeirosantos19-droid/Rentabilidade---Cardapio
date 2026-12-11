@@ -94,6 +94,63 @@ custo_unit   = valor_unitario_da_nota ÷ qtd_por_embalagem   (por unidade de est
 Ex.: caixa com 24 un × 2 caixas = 48 un. | Caixa de 9 kg × 4 = 36 kg.
 Auto-preenchimento lê o nome da embalagem ("CAIXA C/ 9 KG"→9, "20x900ml"→18 L).
 
+#### 4.3.1 Recebimento — arquitetura aprovada CONCEITUALMENTE pelo dono (10/12/2026; nada implementado — cada fase exige autorização própria)
+**Diagnóstico que motivou (somente leitura, `sql_avulso/recebimento_diag_p1..p5` e `recebimento_simulacao_p1..p3`):** um único fator por vínculo faz caixa/unidade/fardo do mesmo código entrarem com a mesma conversão (ex.: Konbu Mori ~10× o custo, Linguiça 5 kg como 1 kg, papel toalha ×12). O valor em R$ entra certo; a **quantidade** e o **custo por unidade** saem errados. 53% dos erros conhecidos passam em qualquer faixa de tolerância porque o **histórico já aprendeu o erro**.
+
+**Princípios (preservar o processo atual de Compras):**
+1. **Compras continua responsável** pela classificação e conversão, no **botão Corrigir do Monitor** (insumo, embalagem do fornecedor, qt. na embalagem, ★ padrão, lojas). **Nenhuma rotina nova nem cadastro obrigatório novo** — evoluir a estrutura existente (`insumo_fornecedores` + `insumo_fornecedor_lojas`).
+2. **Insumo = finalidade operacional.** Vários produtos comerciais, marcas e fornecedores podem apontar para o **mesmo insumo** (ex.: "Amido de Milho" → Maizena), cada um com suas embalagens e fatores. **Nome da nota ≠ nome do insumo NÃO é erro.** O ato de Compras vincular é a confirmação da equivalência; depois disso, **nenhum alerta repetitivo por nomenclatura**.
+3. O sistema distingue: **equivalência intencional** · **vínculo incorreto** · **duplicidade/ambiguidade** · **diferença de embalagem**.
+4. **Várias embalagens por produto comercial + fornecedor**, uma **★ padrão**. A ★ é **preferência, não regra**: sugere e desempata quando nenhum sinal contradiz; **nunca resolve sozinha uma ambiguidade real**. Mesmo com **uma só embalagem**, o sistema verifica incompatibilidade com a nota.
+5. **Uma embalagem nova NUNCA sobrescreve uma validada** (vira registro novo). Alterar o fator de embalagem validada = edição explícita, auditada, válida só daí pra frente.
+6. **Nenhuma ambiguidade é resolvida pelo "primeiro registro encontrado".** Mais de um candidato → conferência.
+7. **Abrangência:** unicidade, ★ padrão e identificação automática respeitam **empresa (tenant) e as lojas** em que o vínculo vale.
+
+**Identificação automática (só sinais; quem decide é a embalagem confirmada por Compras):** código de barras, unidade comercial aprendida, relação qtd. tributável ÷ qtd. comercial, descrição ("C/12", "5KG"), preço. Dúvida ou inconsistência → o item fica para **conferência no mesmo botão Corrigir**, já com a sugestão pronta (1 clique). Na Loja/Portal: "aguardando Compras".
+
+**Referência de custo — hierarquia** (produtos equivalentes podem ter preços diferentes; **não usar só o consolidado do insumo**):
+1. produto comercial + fornecedor + embalagem;
+2. produto comercial + fornecedor, normalizado na unidade de estoque;
+3. insumo consolidado (equivalentes);
+4. sem referência confiável → conferência (1ª compra/embalagem nova).
+Só entradas **validadas** servem de referência (passaram sem alerta com embalagem validada ou foram confirmadas). O histórico atual nasce **"não validado"**. Usa-se **mediana** das últimas validadas (nunca a última compra isolada). Histórico **instável** (maior ÷ menor das últimas compras ≥ 2,5) = referência inválida até o saneamento.
+
+**Conferência × alerta:** **segura o item** só por **sinal de embalagem** (fora de 1/3–3×; razão ≈ número inteiro como ×6, ÷12; referência instável/ausente; ambiguidade; conflito com dados do XML). **Alerta de preço** (padrão ±30%, configurável por categoria e, opcionalmente, por insumo) **não segura nada** — vai para Compras. Simulação: faixa % não muda a detecção, só o ruído (±20% = 2,3 conferências/loja/dia × 1/3–3× = 0,4).
+
+**Vínculo incorreto:** o preço **não** é o único mecanismo. Na **criação/alteração** do vínculo, sinais auxiliares **leves** (descrição, categoria, NCM, faixa de preço) podem avisar possível incompatibilidade — sem bloquear e sem repetir após a confirmação. Revisão periódica (lista, não bloqueia) para casos que nenhum sinal pega (ex.: Graviola→Uva com preço igual).
+
+**Motor central de recebimento:** **uma só regra** para Monitor, Portal e importação de XML — a mesma nota produz as mesmas quantidades e custos. Custo de aquisição = produto − desconto + frete + seguro + outras despesas + IPI + ICMS-ST + tributos **não recuperáveis** (regime e recuperação = **parâmetros por empresa**, a validar com a contabilidade). **Bonificação vinculada à compra do mesmo produto** (preferência do dono, a validar com a contabilidade): **custo total de aquisição ÷ quantidade total recebida**, preservando separadamente o **preço negociado**.
+
+**Rastreabilidade:** cada item da nota guarda o **produto comercial, a embalagem, o fator, a quantidade, o custo (e componentes), a referência usada e quem/como decidiu** — preservados mesmo se o cadastro mudar. **Histórico de preço por produto comercial + fornecedor**; **estoque e custo médio consolidados por insumo e unidade**. A entrada atualiza o preço **só da embalagem usada** (hoje sobrescreve todos os vínculos do insumo+fornecedor).
+
+**Itens que não movimentam estoque:** destino do vínculo = **estoque · despesa (conta gerencial) · patrimônio**, respeitando a natureza do item e a estrutura gerencial — sem insumos fictícios (frete, equipamento, uniforme).
+
+**Fases (cada uma com autorização própria):**
+- **R1** — rastreabilidade e captura de dados (campos extras do XML/Focus + registro por item do que foi usado). **Não muda o comportamento do recebimento.**
+- **R2** — motor único (Monitor/Portal/XML) + política de custo parametrizável.
+- **R3** — várias embalagens no Corrigir (fim da sobrescrita), histórico de edição, ★ como preferência, **proteção contra duplicidade/ambiguidade (antecipada da R5)** e identificação em **MODO OBSERVAÇÃO** (só registra o que pararia).
+- **R4** — conferência ativa no Corrigir. **Só depois do modo observação (obrigatório).**
+- **R5** — destino "não é estoque", limpeza de categorias duplicadas e aposentadoria da tabela antiga `vinculos_nfe` — **somente após migrar e validar tudo que depende dela (Auditoria de Conversão)**.
+- **Saneamento do passado** (Konbu, Linguiça, Laranja…) = **Frente 4**, com metodologia própria. Sem correção retroativa sem autorização.
+
+#### 4.3.2 R1 — rastreabilidade do recebimento (estado em 11/12/2026)
+**Banco — INSTALADO em 11/12/2026, testes 13/13 OK** (`supabase/r1_rastreabilidade_recebimento.sql`, testes `sql_avulso/r1_testes.sql`):
+- `nfe_itens` ganhou 9 colunas **opcionais**: `unidade_tributavel`, `quantidade_tributavel`, `valor_unitario_tributavel`, `gtin_comercial`, `gtin_tributavel`, `ncm`, `cfop`, `cest`, `dados_origem` (item original como veio: JSON da Focus ou o `<det>` do XML). Notas antigas ficam vazias (sem preenchimento retroativo).
+- Tabela **`nfe_item_conversoes`** (somente-anexar): para cada entrada de NF-e guarda nota, item, entrada, loja, insumo, fornecedor, vínculo usado, como o vínculo foi achado (`vinculo_do_item` | `fornecedor_codigo`), embalagem, fator, quantidades (nota/recebida/estoque), custo, rateio da nota (`fator_custo_nota`: Monitor rateia; Portal = 1), origem, usuário e data. Não se edita nem se apaga; estorno só grava `estornado_em`; excluir nota/item só desfaz a ligação (o registro fica). RLS: cada empresa só lê o seu; ninguém grava pela API (só as funções do banco).
+- `registrar_entrada_estoque` aceita um `rastreio` **opcional** e grava o registro na MESMA transação da entrada; sem `rastreio` funciona exatamente como antes. `processar_recebimento_nfe` (Portal) já envia o `rastreio`.
+- Trava de instalação por impressão digital (md5) das funções: a instalação só roda se o banco estiver como conferido. Lição: o banco tinha a função igual ao repositório **menos 2 linhas de comentário** — conferir o código vivo antes de gerar SQL.
+
+**R1b + Focus + telas — PREPARADO, aguardando autorização** (não instalado, não publicado):
+- **R1b** (`supabase/r1b_detalhes_conversao.sql`, testes `sql_avulso/r1b_testes.sql`): coluna `detalhes jsonb` no registro = fotografia do momento (produto comercial com GTIN/NCM/unid. tributável, vínculo usado inteiro, **composição do custo** — preço da nota, rateio, total da nota, fator de conversão, custo final — e quantidades). Portal envia `detalhes` com `rateio_aplicado=false` (evidência para a R2).
+- **`nfe-webhook`** (Focus): grava os 9 campos nos dois pontos que montam itens (recebimento e reprocessamento). Regra num bloco **idêntico** ao de `app/src/lib/nfeItemCampos.ts` (teste automático compara os dois). Nunca lança erro: campo ausente/estranho = null; a R1 não impede importação. **Ordem: só publicar depois do SQL da R1 (já instalado).** Deploy manual (`--no-verify-jwt`).
+- **Monitor** (`processarUma`): envia `rastreio` montado por `lib/nfeRastreio.ts` com os MESMOS números que já usava (nenhum cálculo mudou). **Corrigir e classificação de Compras intocados.**
+- **Importação manual de XML**: `parseNfeXml` lê uTrib/qTrib/vUnTrib/cEAN/cEANTrib/NCM/CFOP/CEST + guarda o `<det>` original (`lib/nfeItemCampos.ts`); anti-duplicidade existente mantida (chave + upsert por `nfe_id,n_item`).
+- Reprocessamento: o webhook não regrava itens de nota que já tem itens; o reprocessamento automático só pega notas `em_transito` (ainda sem entrada). Se itens forem regravados, o registro de conversão **fica** (só perde a ligação ao item; mantém nota e detalhes).
+
+**Reversão (revisada 11/12/2026 — o Portal já gera histórico legítimo em produção):** `sql_avulso/r1b_reversao.sql` volta às funções da R1; `sql_avulso/r1_reversao.sql` volta ao pré-R1. **Nenhuma das duas apaga histórico** (tabela, colunas, `detalhes` e o gatilho de marca de estorno são mantidos). Não existe script de remoção total. Telas e webhook: voltar o commit/versão anterior; o banco aceita entradas com ou sem `rastreio`.
+
+**Limites:** a R1 só captura e registra. Não altera regra de conversão, política de custo, vínculos nem a rotina de Compras. Unificação das regras de recebimento = **R2**.
+
 ### 4.4 CMV Real
 ```
 CMV_real = Σ (saídas de consumo × custo_medio)
