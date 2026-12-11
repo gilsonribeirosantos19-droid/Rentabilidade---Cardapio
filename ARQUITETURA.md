@@ -208,7 +208,7 @@ Comparação: custo que as telas usam hoje (custo médio da loja → cadastro �
 - Grupo 4: Chassu (Mori) 63,23 → 38,20 — panceta custava R$28–40/kg antes de 01/08, não explica o antigo; Mel Karo (Mori) R$52–91/kg consistente, mas alto — confirmar embalagem/preço com Compras.
 - **Conclusão:** a metodologia em si tem impacto pequeno; o impacto relevante vem de custo médio de ingrediente distorcido. A tela da E2.6b precisa mostrar a ORIGEM de cada custo da composição. Correção desses custos médios = Frente 4 (sem retroativo sem autorização).
 
-#### 4.5.2 E2.6b — alerta de custo suspeito: avaliação com dados reais (11/12/2026; regra PROPOSTA, aguardando decisão do dono)
+#### 4.5.2 E2.6b — alerta de custo suspeito: avaliação com dados reais (11/12/2026; Regra B APROVADA pelo dono com a ressalva de gravidade — ver 4.5.3)
 Aprovado pelo dono: alerta **só informativo** (não altera custo médio, teórico, quantidades nem estoque); **uma função central de referência de custo** (reaproveitada por R3/R4 e Compras), calculada pelas rotinas automáticas (telas só leem); termo **"sem alerta"** (nunca "confiável") enquanto as referências forem legadas/não validadas; estados simultâneos preservados (destaca o mais grave). Correção dos dados = Frente 4.
 
 **Regra proposta (B):** compras = NF-e + manual, **120 dias**, mínimo **3**; dispara se (desvio ≥ **30%** da mediana OU fora de **1/3–3×**) E estoque atual coberto pelas compras do período (senão: "possivelmente explicado por estoque anterior"), **exceto** quando o custo médio está a até 10% da faixa das **3 últimas compras normais** (aumento/queda recente); **histórico instável** (últimas 5: maior ÷ menor ≥ 2,5) sempre dispara (no recebimento invalida a referência; aqui é motivo do alerta — mesma função, leituras diferentes). Sem referência = estado próprio (42% no Sushi PN).
@@ -216,6 +216,19 @@ Aprovado pelo dono: alerta **só informativo** (não altera custo médio, teóri
 **Números:** Sushi PN 90 (regra A) → **65** (B), **40 em ingredientes de fichas** (8 lojas, ~5/loja); Mori 20 → 16 (4 em fichas); Joya 4 → 3 (2 em fichas). Pega Shimeji Centro, Maionese Centro, Massa Tempurá, Creme de Leite, Cebolinha Centro; **não** alerta Maracujá, Banana, Maisena (variação legítima). Fronteira da regra A: ~metade alarme falso (aumento recente de preço, marcas equivalentes) → motivou o ajuste B.
 
 **Limites declarados:** (1) erro **constante** (mesmo fator/vínculo errado sempre — Mel Karo?, Empanação Hot) não é detectável pelo histórico da própria loja → R3/R4 (sinais de embalagem); (2) **dois preços alternando** (Água Sanitária, Tônica, Maionese Cidade Nova/Djalma) = sinal de embalagem → R3/R4; (3) bases de custo diferentes entre caminhos (Monitor rateia, Portal não) → R2; (4) lojas abastecidas por transferência ficam "sem referência" → E2.7. Na E2.6b o alerta aparece só para ingredientes usados em fichas; a função avalia todos.
+
+#### 4.5.3 E2.6b — DEFINIÇÃO FINAL do alerta (aprovada 11/12/2026) e pacote técnico (preparado, NÃO instalado)
+**Dois níveis de gravidade, distintos (ressalva do dono):**
+| Nível | Quando | Explicação (estoque anterior / últimas compras) |
+|---|---|---|
+| **Suspeita elevada** | custo médio **abaixo de 1/3 ou acima de 3×** a mediana | **NÃO suprime** — continua elevado mesmo com estoque anterior ou acompanhando as últimas compras |
+| **Suspeita moderada** | diferença **≥ 30%** da mediana, estoque coberto pelo período e (histórico instável OU fora de ±10% das 3 últimas compras normais) | — |
+| **Explicado** (sem destaque visual) | diferença ≥ 30% mas explicada por estoque anterior ou pelas últimas compras normais | alerta suprimido; **informação disponível para consulta** |
+| Sem alerta / Sem referência / Não avaliado | < 30% · menos de 3 compras em 120 dias · sem custo médio ou processado | — |
+Sempre **informativo**: sem bloqueio, sem correção automática. Mantidos todos os demais critérios da Regra B (120 dias, mín. 3, parâmetros configuráveis por empresa em `custo_referencia_parametros`, instabilidade como motivo, "sem referência" independente, referência marcada `legada_nao_validada`, propagação para processados e pratos com o ingrediente de origem e a receita intermediária "via", estados simultâneos, função central única `referencia_custo`).
+
+**Pacote (arquivos):** `supabase/e2_etapa6b_p1_referencia_alertas.sql` (função central + avaliação + tabelas `custo_alerta`/`_historico`/`_fila`/`_execucoes` + view `custo_teorico_alertas` + rotinas cron `custo-alerta-fila` 2-59/5 e `custo-alerta-conferencia` 07:15 UTC) · `supabase/e2_etapa6b_p2_trava_custo_oficial.sql` (trava: ficha não grava mais `saldo_estoque.custo_medio` nem `insumos.preco_compra` de processado; motor, rotinas e exceção autorizada auditada continuam) · `sql_avulso/e2_etapa6b_testes.sql` (A01–A17 + B01–B06) · `sql_avulso/e2_etapa6b_reversao.sql`.
+**Ordem de instalação (3 autorizações):** (1) SQL parte 1 → (2) publicar telas (FichaModal sem gravar custo; telas de margem/preço leem custo teórico + selo de situação/alerta) → (3) SQL parte 2. Nada retroativo: nenhum custo médio, quantidade, preço de cadastro, ficha ou histórico é alterado.
 
 ### 4.6 Sugestão de compras
 ```
