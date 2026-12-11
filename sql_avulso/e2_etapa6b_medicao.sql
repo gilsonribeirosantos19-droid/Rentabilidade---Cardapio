@@ -141,3 +141,71 @@ select grupo,
   from contrib
  group by 1, 2
  order by 2, 1;
+
+-- ── AVALIAÇÃO 3 — regra ajustada de "custo suspeito" (rodada em 11/12/2026) ──────────────────
+-- A: (desvio ≥30% da mediana OU fora de 1/3–3×) E estoque coberto pelo período
+-- B: A, MAS não dispara quando o custo médio está a até 10% da faixa das 3 últimas compras normais,
+--    EXCETO se o histórico for instável (últimas 5: maior ÷ menor ≥ 2,5)
+-- Resultado: Sushi PN A 90 → B 65 (40 em fichas, 8 lojas) · Mori 20 → 16 (4 em fichas) · Joya 4 → 3 (2 em fichas).
+-- Pega Shimeji Centro, Maionese Centro, Massa Tempurá, Creme de Leite, Cebolinha Centro; não alerta Banana/Maisena.
+with param as (select 120 as dias, 3 as minimo),
+base as (
+  select s.tenant_id, s.loja_id, l.nome as loja, s.insumo_id, i.nome as insumo, s.custo_medio as cm, s.quantidade as qtd
+    from public.saldo_estoque s
+    join public.insumos i on i.id = s.insumo_id
+    join public.lojas l on l.id = s.loja_id
+   where left(s.tenant_id::text, 8) in ('ad59e5f2', '33e81daf', 'a9b68882')
+     and s.custo_medio > 0
+     and not exists (select 1 from public.fichas_tecnicas f where f.insumo_vinculado_id = s.insumo_id)
+),
+ent as (
+  select e.tenant_id, e.loja_id, e.insumo_id, e.quantidade, e.custo_unitario, e.criado_em,
+         row_number() over (partition by e.tenant_id, e.loja_id, e.insumo_id order by e.criado_em desc) as rn
+    from public.entradas_estoque e, param p
+   where left(e.tenant_id::text, 8) in ('ad59e5f2', '33e81daf', 'a9b68882')
+     and e.quantidade > 0 and e.custo_unitario > 0 and e.tipo in ('nfe', 'manual')
+     and e.criado_em > now() - make_interval(days => p.dias)
+),
+comp as (
+  select tenant_id, loja_id, insumo_id, count(*) as n, sum(quantidade) as qtd_comprada,
+         (percentile_cont(0.5) within group (order by custo_unitario))::numeric as mediana,
+         max(custo_unitario) filter (where rn <= 5) / nullif(min(custo_unitario) filter (where rn <= 5), 0) as razao
+    from ent group by 1, 2, 3
+),
+rec as (
+  select e.tenant_id, e.loja_id, e.insumo_id, min(e.custo_unitario) as r3min, max(e.custo_unitario) as r3max
+    from (select e.*, row_number() over (partition by e.tenant_id, e.loja_id, e.insumo_id order by e.criado_em desc) as rn2
+            from ent e
+            join comp c on c.tenant_id = e.tenant_id and c.loja_id = e.loja_id and c.insumo_id = e.insumo_id
+           where e.custo_unitario between c.mediana / 3 and c.mediana * 3) e
+   where rn2 <= 3
+   group by 1, 2, 3
+),
+usados as (
+  select distinct f.tenant_id, it.insumo_id
+    from public.itens_ficha it
+    join public.fichas_tecnicas f on f.id = it.ficha_id
+   where coalesce(f.status, 'ativa') = 'ativa'
+),
+ava as (
+  select b.*, c.n, c.mediana, c.razao, r.r3min, r.r3max,
+         case left(b.tenant_id::text, 8) when 'ad59e5f2' then 'Sushi PN' when '33e81daf' then 'Mori'
+                                         when 'a9b68882' then 'Joya' end as empresa,
+         (abs(b.cm / c.mediana - 1) >= 0.30 or b.cm < c.mediana / 3 or b.cm > c.mediana * 3)
+           and coalesce(c.qtd_comprada / nullif(b.qtd, 0), 0) >= 1                         as regra_a,
+         coalesce(c.razao, 0) >= 2.5                                                         as instavel,
+         b.cm between r.r3min * 0.9 and r.r3max * 1.1                                        as bate_recentes,
+         exists (select 1 from usados u where u.tenant_id = b.tenant_id and u.insumo_id = b.insumo_id) as em_ficha
+    from base b
+    join comp c on c.tenant_id = b.tenant_id and c.loja_id = b.loja_id and c.insumo_id = b.insumo_id
+    left join rec r on r.tenant_id = b.tenant_id and r.loja_id = b.loja_id and r.insumo_id = b.insumo_id
+   where c.n >= (select minimo from param) and b.qtd > 0
+),
+fim as (
+  select a.*, regra_a and (instavel or not coalesce(bate_recentes, false)) as regra_b from ava a
+)
+select empresa,
+       count(*) filter (where regra_a) as regra_a, count(*) filter (where regra_b) as regra_b,
+       count(*) filter (where regra_b and em_ficha) as b_em_fichas,
+       count(*) filter (where regra_b and instavel) as b_por_instabilidade
+  from fim group by empresa order by empresa;
