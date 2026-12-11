@@ -160,7 +160,7 @@ Só entradas **validadas** servem de referência (passaram sem alerta com embala
 
 **Limites:** a R1 só captura e registra. Não altera regra de conversão, política de custo, vínculos nem a rotina de Compras. Unificação das regras de recebimento = **R2**.
 
-#### 4.3.3 Planejamento geral — sequência e dependências (PROPOSTA de 11/12/2026, aguardando decisão do dono; nada autorizado)
+#### 4.3.3 Planejamento geral — sequência e dependências (APROVADO 11/12/2026 → mantido e atualizado em `ROADMAP.md`, que é o roadmap OFICIAL; esta tabela é o registro histórico da proposta)
 Frentes paralelas **não são abandonadas** quando uma etapa prioritária avança — ficam listadas aqui com seu estado.
 
 | Ordem | Etapa | Depende de | Por que nessa posição |
@@ -177,7 +177,7 @@ Frentes paralelas **não são abandonadas** quando uma etapa prioritária avanç
 
 **Em paralelo (não bloqueiam e não são bloqueadas):** acompanhamento da R1 em produção (Focus, Monitor, Portal; **validação prática do XML pendente**); validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha por entrada manual, Polpa Graviola); conferência das telas publicadas.
 
-**Pontos de decisão do dono:** (a) E2.7 antes da R2 (proposta) ou o inverso; (b) estabilização do motor como etapa própria ou junto da E2.7; (c) quando acionar a contabilidade para os parâmetros fiscais da R2 (pode ser já, em paralelo — é a dependência mais lenta).
+**Decisões do dono (11/12/2026):** (a) **E2.7 antes da R2**; (b) estabilização = **etapa própria**, mas o que dela é pré-requisito da E2.7 (contra-lançamento genérico, chave de ordem, valor congelado, origem sem custo) é resolvido **antes ou dentro** da E2.7 — análise em `ROADMAP.md` §4; (c) contabilidade **iniciada em paralelo** (documento de perguntas com casos práticos). Reforços: proteção contra duplicidade/ambiguidade pronta antes da R4; levantamentos da Frente 4 em paralelo; troca das credenciais expostas = prioridade de segurança; E1 concluída ≠ caminhos protegidos (só E3/E4 garante); arquitetura do PCP preservada e reaproveitando as estruturas atuais.
 
 ### 4.4 CMV Real
 ```
@@ -229,6 +229,13 @@ Sempre **informativo**: sem bloqueio, sem correção automática. Mantidos todos
 
 **Pacote (arquivos):** `supabase/e2_etapa6b_p1_referencia_alertas.sql` (função central + avaliação + tabelas `custo_alerta`/`_historico`/`_fila`/`_execucoes` + view `custo_teorico_alertas` + rotinas cron `custo-alerta-fila` 2-59/5 e `custo-alerta-conferencia` 07:15 UTC) · `supabase/e2_etapa6b_p2_trava_custo_oficial.sql` (trava: ficha não grava mais `saldo_estoque.custo_medio` nem `insumos.preco_compra` de processado; motor, rotinas e exceção autorizada auditada continuam) · `sql_avulso/e2_etapa6b_testes.sql` (A01–A17 + B01–B06) · `sql_avulso/e2_etapa6b_reversao.sql`.
 **Ordem de instalação (3 autorizações):** (1) SQL parte 1 → (2) publicar telas (FichaModal sem gravar custo; telas de margem/preço leem custo teórico + selo de situação/alerta) → (3) SQL parte 2. Nada retroativo: nenhum custo médio, quantidade, preço de cadastro, ficha ou histórico é alterado.
+
+**Incidente 11/12:** a parte 2 foi rodada antes da parte 1 e das telas (o SQL dela tinha sido apresentado completo no chat, antes do da parte 1, e a ordem era só um comentário). Revertida na hora (0 travas); nenhum dado alterado. **Lição → regra para todas as etapas daqui em diante: ordem garantida TECNICAMENTE, não só por instrução.**
+- Tabela `implantacao_etapas` (etapa, instalada_em, validada_em, detalhe; invisível ao app). Cada script registra a própria instalação; a validação é registrada por script próprio que confere condições técnicas (testes N/N após a instalação, conferência noturna sem falha, fila sem erro).
+- Cada script confere os pré-requisitos no início e **desfaz tudo** se faltar algo: parte 1 exige E2.6a + pg_cron + colunas; parte 2 exige `e2_6b_p1` instalada E validada + `e2_6b_telas` validada; reversão da parte 1 recusa se a parte 2 estiver instalada.
+- Instalação da parte 1 prova que não mexe no estoque: impressão digital (md5) de todas as quantidades/custos médios antes e depois da avaliação inicial; diferença = instalação desfeita.
+- **Ensaio** (`sql_avulso/e2_etapa6b_p1_ensaio.sql`, gerado dos arquivos oficiais): instala + testa + termina com erro proposital que desfaz tudo — resultado dos testes ANTES da autorização de instalar.
+- Arquivos: `e2_etapa6b_p1_validacao.sql` (V1–V5), `e2_etapa6b_p1_reversao.sql`, `e2_etapa6b_p2_reversao.sql`.
 
 ### 4.6 Sugestão de compras
 ```

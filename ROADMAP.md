@@ -1,0 +1,139 @@
+# ROADMAP OFICIAL — Reestruturação do Aiko
+
+> **Documento vivo.** Atualizado a cada etapa concluída. Detalhes técnicos de cada etapa ficam no
+> `ARQUITETURA.md` (seções indicadas). Aprovado pelo dono em 11/12/2026.
+> **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
+> nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
+
+**Última atualização:** 11/12/2026 — E2.6b parte 1 instalada; V3 aprovada; aguardando V4/V5.
+
+**Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
+
+---
+
+## 1. Objetivo
+
+Todo número do sistema — estoque, custo médio, CMV, custo das fichas — com **origem única, rastreável e
+protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, validades, contagem de produção).
+
+## 2. Princípios permanentes (não se reabrem a cada etapa)
+
+1. **Estoque oficial único** — só muda por movimentação real, pelo motor de estoque.
+2. **Consumo/custo teórico em paralelo** — informa, nunca altera o oficial.
+3. **Corrigir pela origem** — movimento automático não se edita direto; correção = contra-lançamento rastreável.
+4. **Robusto por dentro, simples por fora** — controles na estrutura; justificativa só em risco relevante.
+5. **Ordem de implantação garantida tecnicamente** — cada script confere os pré-requisitos (`implantacao_etapas`) e
+   desfaz tudo se faltar algo; não depende de execução manual na ordem certa.
+6. **Sem retroativo** sem autorização; o passado é tratado na Frente 4.
+7. **Arquitetura do PCP preservada** (aprovada 08/12/2026): estoque oficial único, consumo teórico paralelo, motor
+   de transformação (produção e porcionamento), fichas versionadas, lotes e validades, Contagem de Produção,
+   produção antecipada, calendário no Plano, compras + CD, piloto por loja. **O PCP reaproveita** o motor de estoque,
+   o razão, o custo teórico, a referência central de custo e o controle de implantação construídos agora — nada
+   disso será refeito.
+
+---
+
+## 3. Etapas — status, dependências e critério de conclusão
+
+### Bloco A — Motor de estoque (base)
+
+| Etapa | O que entrega | Depende de | Critério de conclusão | Status |
+|---|---|---|---|---|
+| Contenção do recálculo | Recálculo só simula; aplicar só custo, com motivo | — | 15/15 testes | ✅ 09/12 |
+| Números padrão BR | Leitura única de números; ambíguo recusado | — | Publicado | ✅ 09/12 |
+| **E1** — Razão do estoque | Livro-caixa só-anexar de todo movimento; motor criado | — | 22/22 testes; observação ativa | ✅ 09/12 (observação contínua) |
+| **E2.1** Saída/entrada/perdas | Pelo motor | E1 | 18/18 + publicado | ✅ 09/12 |
+| **E2.2** Edição de saída + ajuste | Pelo motor; proteção de movimento automático | E2.1 | 20/20 | ✅ 09/12 |
+| **E2.3** Exclusão entrada, estorno NF-e, ajuste custo | Pelo motor + auditoria | E2.2 | 14/14 + publicado | ✅ 10/12 |
+| **E2.4A/B** Proteções + estorno excepcional | Mês fechado, dependências, permissões especiais | E2.3 | 20/20 e 21/21 + publicado | ✅ 10/12 |
+| **E2.5** Inventário | Pelo motor; não contado ≠ zero; reabertura com permissão | E2.4 | 20/20 + publicado | ✅ 10/12 |
+| **E2.6a** Custo teórico paralelo | Custo teórico por loja, fila + conferência noturna | E2.5 | 19/19; conferência noturna OK | ✅ 10/12 |
+| **E2.6b** Telas + trava da ficha | Referência central de custo, alertas, telas com custo teórico, ficha não grava custo oficial | E2.6a | ver §3.1 | 🔄 |
+| **E2.7** Transferências e CD pelo motor | Requisitos §4.9.1 + pré-requisitos da §4 deste roadmap | E2.6b | ver §4 | ⏳ (decidido: antes da R2) |
+| **Estabilização do motor de custos** | Ordem determinística em todo recálculo; contra-lançamento em todos os fluxos; recálculo reproduzível | E2.7 | Recálculo completo reproduz 100% dos custos atuais (0 divergência); nenhum fluxo apaga linha | 📋 etapa própria |
+| **E3/E4** — Bloqueio total de gravação direta | Saldo só pelo motor | E2 completa (até E2.7) + estabilização | ≥ 7 dias sem gravação por fora após a E2 **e** todos os fluxos exercitados, inclusive raros (inventário, estorno, cron, CD) + aprovação | 📋 |
+
+> ⚠️ **A conclusão da E1 NÃO significa que todos os caminhos de gravação estão protegidos.** A E1 observa e
+> registra; a garantia de que nada grava fora do motor só existe após a **E3/E4**.
+
+#### 3.1 E2.6b — sequência
+
+| Passo | Critério | Status |
+|---|---|---|
+| Parte 1 (referência central + alertas) | Instalada; testes 18/18 | ✅ 11/12 12:26 · 19/19 |
+| V3 — rotina de 5 min | Rodadas com sucesso, 0 falhas | ✅ aprovada 11/12 |
+| V4a — conferência noturna, agendador, alertas | Conferência sem falha | ⏳ 12/12 após 03:15 |
+| V4b — validação prática da fila | Toda alteração real de custo médio reavaliada | ⏳ (sem alteração real → pendente de acompanhamento) |
+| V5 — registro da validação | Script recusa se algo faltar | ⏳ após aprovação |
+| Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | 📋 |
+| Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | 📋 |
+
+### Bloco B — Recebimento de notas
+
+| Etapa | O que entrega | Depende de | Critério de conclusão | Status |
+|---|---|---|---|---|
+| **R1/R1b** Rastreabilidade | Registro por item de como foi convertido e custeado | — | 13/13 + 13/13; validação prática dos 4 caminhos | ✅ encerrada p/ continuidade (pendências §6) |
+| **R2** Motor único + política de custo | Mesma nota = mesmo custo (Monitor/Portal/XML), parâmetros por empresa | R1, estabilização, **respostas da contabilidade** | Casos práticos do documento da contabilidade batem; mesma nota nos 3 caminhos = mesmo custo | 📋 (contabilidade iniciada em paralelo) |
+| **R3** Várias embalagens + proteção contra duplicidade/ambiguidade + identificação em observação | Fim da sobrescrita; ★ como preferência | R2 | Proteção contra duplicidade/ambiguidade **ativa e testada**; modo observação com relatório aprovado | 📋 |
+| **R4** Conferência ativa no Corrigir | Segura nota com sinal de embalagem | R3 em observação **e proteção contra duplicidade/ambiguidade pronta** (obrigatório) | Taxa de conferência aceitável medida na observação | 📋 |
+| **R5** Destino "não é estoque" + limpeza | Despesa/patrimônio, categorias, fim de `vinculos_nfe` | R4 + migração da Auditoria de Conversão | — | 📋 |
+
+### Bloco C — Saneamento do passado (Frente 4)
+
+| Etapa | Status |
+|---|---|
+| Levantamentos e preparação da metodologia (Konbu, Linguiça, Laranja, Empanação Hot/FP005, molhos Mori, Shimeji, Maionese, Massa Tempurá, inventários 30/09 e 31/10…) | 🔁 pode avançar em paralelo (só leitura) |
+| Saneamento definitivo | 📋 etapa própria, após soluções preventivas (R3/R4), com autorização caso a caso |
+
+### Bloco D — PCP (após a base)
+
+Fases do roadmap do PCP: versionamento de fichas → motor de transformação (produção/porcionamento) → Contagem de
+Produção + lotes/validades + Portal → teórico/reconciliação → planejamento/calendário → compras + CD → piloto
+(Parque Laranjeiras, a confirmar) → expansão. **Reaproveitam** as estruturas dos blocos A e B. 📋
+
+---
+
+## 4. Estabilização × E2.7 — o que precisa vir ANTES ou DENTRO das transferências
+
+Análise feita em 11/12/2026 para não construir a transferência e refazê-la depois.
+
+| Requisito | Por que afeta a transferência | Onde resolver |
+|---|---|---|
+| **Estrutura genérica de contra-lançamento** (movimento de estorno ligado ao original, nunca apagar) | Requisito 7 da E2.7 exige estorno preservando as duas pontas. Se fizermos um estorno "só de transferência", a estabilização teria de refazê-lo | **Dentro da E2.7**, desenhada genérica (serve depois para saída, perda, NF-e); a estabilização só estende aos outros fluxos |
+| **Chave de ordem determinística gravada no movimento** (sequência do razão + operação que liga as duas pontas) | Distribuição do CD grava muitas entradas no mesmo instante; empate de horário com ajuste de custo pode mudar o custo do destino num recálculo | **Dentro da E2.7**: gravar a chave de ordem e o vínculo da operação nas duas pontas. Reescrever todos os recálculos para usar a chave fica na estabilização (sem refazer a transferência) |
+| **Valor da transferência congelado** (o recálculo usa o valor registrado, nunca reavalia) | Requisitos 1, 2 e 4: saída = entrada, Fechamento pelo valor registrado. Um recálculo que reavaliasse a transferência quebraria a anulação no consolidado | **Dentro da E2.7**: regra + teste de que recálculo/Fechamento/custo por data usam o valor registrado |
+| **Origem sem custo médio oficial** (ex.: preparos do CD — hoje a produção não movimenta estoque; Sriracha/CD sem custo) | A transferência precisa de um valor; não pode entrar R$ 0 silencioso no destino | **Decisão dentro da E2.7**: bloquear, ou transferir com custo marcado "estimado" (custo teórico) e pendência. Solução definitiva = motor de produção do PCP |
+| **Transferência com data passada** | O "custo médio da origem naquele instante" pode ter mudado depois | **Decisão dentro da E2.7** (proposta: data = momento do registro; data passada só com exceção autorizada) |
+| **Divergência no recebimento** (enviou 10, chegou 9) | Define se a transferência tem estado "em trânsito" e onde fica a diferença | **Decisão dentro da E2.7** |
+| Correção do tipo `transferencia` (hoje recusado pelo banco — transferência nunca funcionou) | Pré-condição técnica | **Dentro da E2.7** |
+| Ordem determinística em TODOS os recálculos, contra-lançamento nos demais fluxos, recálculo 100% reproduzível | Não muda a transferência se os 3 primeiros itens acima forem feitos | **Estabilização** (etapa própria, testes próprios) |
+
+---
+
+## 5. Frentes em paralelo (não bloqueiam e não são bloqueadas)
+
+| Frente | Prioridade | Status |
+|---|---|---|
+| 🔒 **Troca das credenciais expostas** (senha do acesso financeiro somente-leitura; segredos gravados em texto nas rotinas agendadas) | **ALTA — segurança, independente das etapas** | ⏳ preparar plano de troca |
+| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 documento de perguntas preparado 11/12 |
+| Frente 4 — levantamentos e metodologia | Média | 🔁 só leitura |
+| Acompanhamento da R1 em produção | Contínua | 🔁 |
+| Validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha, Polpa Graviola) | Média | 🔁 |
+
+## 6. Pendências registradas
+
+| Pendência | Origem | Status |
+|---|---|---|
+| Validação prática da importação de XML (dono pede a consulta na 1ª entrada real) | R1 | pendente |
+| Acompanhar registros do Portal (`origem='portal'`) | R1 | pendente |
+| Validação prática da fila de alertas com alteração real de custo médio | E2.6b V4b | a verificar 12/12 |
+| Corrigir inventários de 30/09 e 31/10 (Saco Talher, Kit Kat…) | lembrete do dono | pendente |
+| Confirmar se a ordem "chave antes da busca" em `editar_saida_estoque` já foi corrigida | E2.3 | a confirmar |
+| Estornos por contra-lançamento (inclusive perdas) | E2 | → E2.7 (estrutura) + estabilização |
+| Integração venda → baixa de estoque (PDV) | §7.2 ARQUITETURA | ⏸️ adiado |
+
+## 7. Histórico de atualizações
+
+| Data | Atualização |
+|---|---|
+| 11/12/2026 | Roadmap oficial criado. Decisões do dono: (a) E2.7 antes da R2; (b) estabilização como etapa própria, com pré-requisitos resolvidos antes/dentro da E2.7 (§4); (c) contabilidade iniciada em paralelo. E2.6b parte 1 instalada, testes 19/19, V3 aprovada. |
