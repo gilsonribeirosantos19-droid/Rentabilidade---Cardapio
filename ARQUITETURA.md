@@ -191,6 +191,23 @@ consumo_teorico(insumo) = Σ vendas × (quantidade_g do insumo na ficha ÷ rendi
 CMV_teorico = Σ (consumo_teorico × custo_medio)
 ```
 
+#### 4.5.1 E2.6b — medição de impacto (11/12/2026, somente leitura; `sql_avulso/e2_etapa6b_medicao.sql`)
+Comparação: custo que as telas usam hoje (custo médio da loja → cadastro → 0) × custo teórico (E2.6a). CD fora dos pratos. **A E2.6b não altera custo médio oficial nem valor de estoque.**
+
+| Grupo | Sushi PN | Mori | Joya |
+|---|---|---|---|
+| 1 Nova metodologia | 221 pratos mudam, média R$0,02/porção, 8 ≥ R$1 (máx +1,38 Ceviche Salmão Delivery) | 31 pratos, máx +0,41 | 38 pratos, máx +0,35 |
+| 2 Distorções conhecidas | 72 pratos, 27 ≥ R$1, máx −6,14 (Shimeji @ Centro) | 22 pratos, 6 ≥ R$1, máx +2,44 (Tori Furai) | — |
+| 3 Parciais/estimados/inválidos | 5 pratos com processado parcial | — | 12 pratos com parcial |
+| 4 Sem causa identificada | — | 6 pratos, 4 ≥ R$1, máx −2,50 (Karamisso Ramen) | — |
+
+**Achados (classificação conferida item a item):**
+- Grupo 1: o valor de hoje é uma fotografia gravada no dia em que a ficha foi salva (data do custo = data da ficha em todos os casos); o teórico usa preços atuais. Maracujá: preço real varia por loja (R$16,99 × R$30) — teórico por loja correto. Molho Su (SPN): hoje usa cadastro da rede; teórico por loja → grupo 1.
+- Grupo 2 — **custo médio de ingrediente distorcido na loja** (o teórico herda o erro): Shimeji @ Sushi Centro R$32,73 (preço pago sempre R$62,50; entrada a R$12,50) → Shimeji Refogado 106,84 (antigo, coerente) → 59,61; Maionese @ Centro 7,81 / Cidade Nova 21,66 / Djalma 33,59 (preço real ~R$14,95); Massa Tempurá Mori 72,85 (entrada a R$690/kg; típico ~46); Empanação Hot (FP005); molhos Mori (Ponzu/Ichiban/Nikiri).
+- Grupo 3: CD Matriz sem custo de insumos (Crispy Couve 107,09 → parcial). **Requisito de tela: parcial nunca aparece como R$0** — marcado "parcial" com motivo.
+- Grupo 4: Chassu (Mori) 63,23 → 38,20 — panceta custava R$28–40/kg antes de 01/08, não explica o antigo; Mel Karo (Mori) R$52–91/kg consistente, mas alto — confirmar embalagem/preço com Compras.
+- **Conclusão:** a metodologia em si tem impacto pequeno; o impacto relevante vem de custo médio de ingrediente distorcido. A tela da E2.6b precisa mostrar a ORIGEM de cada custo da composição. Correção desses custos médios = Frente 4 (sem retroativo sem autorização).
+
 ### 4.6 Sugestão de compras
 ```
 sugestao = max(0, consumo_medio_diario × dias_cobertura − estoque_atual)
