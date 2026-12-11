@@ -152,6 +152,7 @@ Só entradas **validadas** servem de referência (passaram sem alerta com embala
 **Estado da validação prática (11/12/2026) — pendências não bloqueiam as próximas etapas:**
 - **Monitor** — conferido com nota real no preview (Brasil Norte 2199268/005); acompanhar os primeiros registros em produção (`origem='monitor'`).
 - **Focus (`nfe-webhook`)** — publicado na madrugada de 11/12; acompanhar as primeiras notas (campos preenchidos, `dados_origem`, sem duplicidade, sem `com_erro`, recebimento contínuo).
+- **Focus — 1ª conferência em produção (11/12/2026, 10h45):** 20 notas, 26 itens; campos novos 26/26, item original 26/26, GTIN 11/26 (granel = "SEM GTIN", normal), 0 duplicados, 0 com erro; campos de sempre idênticos ao original. Achado: `nfe_itens.valor_unitario` é `numeric(12,4)` e arredonda preços com 6 casas (ex.: 3,159583 → 3,1596; < R$0,01 por item; total do item exato) — comportamento ANTIGO, só ficou visível com a R1. **Para a R2:** custo por *valor total ÷ quantidade* (ou preço original de `dados_origem`), não pelo unitário arredondado.
 - **Portal** — instalado no banco; acompanhar os registros em produção (`origem='portal'`).
 - **Importação manual de XML — VALIDAÇÃO PRÁTICA PENDENTE.** Publicada só com testes automáticos (`nfeItemCampos.test.ts`). Na primeira entrada manual por XML em produção, o dono solicita a consulta de conferência: campos armazenados (`nfe_itens` novos campos + `dados_origem.fonte='xml'`), rastreabilidade (`nfe_item_conversoes`) e valores registrados (registro = entrada de estoque).
 
