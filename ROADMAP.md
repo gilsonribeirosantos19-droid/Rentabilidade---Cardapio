@@ -115,7 +115,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | Frente | Prioridade | Status |
 |---|---|---|
 | 🔒 **Troca das credenciais expostas** (senha do acesso financeiro somente-leitura; segredos gravados em texto nas rotinas agendadas) | **ALTA — segurança, independente das etapas** | ⏳ preparar plano de troca |
-| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 documento de perguntas preparado 11/12 |
+| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 respostas do Sushi PN recebidas 11/12 — há contradições e pontos vagos; 2ª rodada de esclarecimentos antes da matriz |
 | Frente 4 — levantamentos e metodologia | Média | 🔁 só leitura |
 | Acompanhamento da R1 em produção | Contínua | 🔁 |
 | Validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha, Polpa Graviola) | Média | 🔁 |
@@ -137,3 +137,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | Data | Atualização |
 |---|---|
 | 11/12/2026 | Roadmap oficial criado. Decisões do dono: (a) E2.7 antes da R2; (b) estabilização como etapa própria, com pré-requisitos resolvidos antes/dentro da E2.7 (§4); (c) contabilidade iniciada em paralelo. E2.6b parte 1 instalada, testes 19/19, V3 aprovada. |
+| 11/12/2026 | Respostas da contabilidade (Sushi PN) recebidas: Lucro Real trimestral; ST/DIFAL integram; frete rateado pelo valor; data = recebimento. Pendentes de esclarecimento: crédito de ICMS/PIS/COFINS × "integra"; CBS/IBS; transferências CD→loja; mudança de regime; ZFM; precisão. Nenhuma regra implementada. |
