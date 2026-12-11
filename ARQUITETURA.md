@@ -147,6 +147,8 @@ Só entradas **validadas** servem de referência (passaram sem alerta com embala
 - **Importação manual de XML**: `parseNfeXml` lê uTrib/qTrib/vUnTrib/cEAN/cEANTrib/NCM/CFOP/CEST + guarda o `<det>` original (`lib/nfeItemCampos.ts`); anti-duplicidade existente mantida (chave + upsert por `nfe_id,n_item`).
 - Reprocessamento: o webhook não regrava itens de nota que já tem itens; o reprocessamento automático só pega notas `em_transito` (ainda sem entrada). Se itens forem regravados, o registro de conversão **fica** (só perde a ligação ao item; mantém nota e detalhes).
 
+**R1 ENCERRADA para fins de continuidade (decisão do dono, 11/12/2026)** — as validações em produção abaixo seguem registradas como pendentes e em acompanhamento.
+
 **Estado da validação prática (11/12/2026) — pendências não bloqueiam as próximas etapas:**
 - **Monitor** — conferido com nota real no preview (Brasil Norte 2199268/005); acompanhar os primeiros registros em produção (`origem='monitor'`).
 - **Focus (`nfe-webhook`)** — publicado na madrugada de 11/12; acompanhar as primeiras notas (campos preenchidos, `dados_origem`, sem duplicidade, sem `com_erro`, recebimento contínuo).
@@ -156,6 +158,25 @@ Só entradas **validadas** servem de referência (passaram sem alerta com embala
 **Reversão (revisada 11/12/2026 — o Portal já gera histórico legítimo em produção):** `sql_avulso/r1b_reversao.sql` volta às funções da R1; `sql_avulso/r1_reversao.sql` volta ao pré-R1. **Nenhuma das duas apaga histórico** (tabela, colunas, `detalhes` e o gatilho de marca de estorno são mantidos). Não existe script de remoção total. Telas e webhook: voltar o commit/versão anterior; o banco aceita entradas com ou sem `rastreio`.
 
 **Limites:** a R1 só captura e registra. Não altera regra de conversão, política de custo, vínculos nem a rotina de Compras. Unificação das regras de recebimento = **R2**.
+
+#### 4.3.3 Planejamento geral — sequência e dependências (PROPOSTA de 11/12/2026, aguardando decisão do dono; nada autorizado)
+Frentes paralelas **não são abandonadas** quando uma etapa prioritária avança — ficam listadas aqui com seu estado.
+
+| Ordem | Etapa | Depende de | Por que nessa posição |
+|---|---|---|---|
+| 0 | Conferência noturna do custo teórico (E2.6a) | — | Gatilho definido pelo dono para preparar a E2.6b. |
+| 1 | **E2.6b** — telas do custo teórico + trava da ficha | E2.6a funcionando | Prioridade do dono. Estrutura **não** fica condicionada à regularização de cadastro. Análise de impacto em **4 grupos**: (1) alterações decorrentes da nova metodologia; (2) distorções conhecidas nos dados; (3) custos parciais, estimados ou inválidos; (4) divergências ainda sem causa identificada. |
+| 2 | **E2.7** — transferências pelo motor (requisitos §4.9.1) | motor de estoque (E2.1–E2.5) | Corrige a divergência conhecida do Fechamento (entrada × saída de transferência). Independe da R2: usa o custo médio válido da origem, seja qual for a regra de entrada. Essencial com o CD distribuindo. |
+| 3 | **Estabilização do motor de custos** — ordem determinística (§4.1.1) + estorno por contra-lançamento (sem apagar linhas) | E2.7 | Antes de mudar a política de custo de entrada (R2), o recálculo precisa ser reproduzível e os estornos rastreáveis. |
+| 4 | **R2** — motor único de recebimento (Monitor/Portal/XML) + política de custo parametrizável | R1 (dados), item 3; **parâmetros fiscais validados com a contabilidade** | Muda o custo das entradas daqui pra frente (ex.: Portal hoje sem rateio de impostos/frete). A R1 acumula evidência ( no Portal) para medir o impacto antes. Efeito na E2.6b: a fila recalcula sozinha — sem retrabalho de estrutura. |
+| 5 | **R3** — várias embalagens no Corrigir + proteção contra duplicidade + identificação em **modo observação** | R2 | Com motor único, a regra de embalagem é implementada uma vez só (não 3). |
+| 6 | **R4** — conferência ativa no Corrigir | R3 em observação (obrigatório) | |
+| 7 | **R5** — destino "não é estoque", categorias duplicadas, aposentar  | R4 + migração da Auditoria de Conversão | |
+| 8 | **Frente 4 — saneamento do passado** (Konbu, Linguiça, Laranja, Empanação Hot/FP005, molhos Mori…) | soluções preventivas (R3/R4) | Metodologia própria; **sem correção retroativa sem autorização**. |
+
+**Em paralelo (não bloqueiam e não são bloqueadas):** acompanhamento da R1 em produção (Focus, Monitor, Portal; **validação prática do XML pendente**); validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha por entrada manual, Polpa Graviola); conferência das telas publicadas.
+
+**Pontos de decisão do dono:** (a) E2.7 antes da R2 (proposta) ou o inverso; (b) estabilização do motor como etapa própria ou junto da E2.7; (c) quando acionar a contabilidade para os parâmetros fiscais da R2 (pode ser já, em paralelo — é a dependência mais lenta).
 
 ### 4.4 CMV Real
 ```
