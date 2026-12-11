@@ -73,7 +73,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | Etapa | O que entrega | Depende de | Critério de conclusão | Status |
 |---|---|---|---|---|
 | **R1/R1b** Rastreabilidade | Registro por item de como foi convertido e custeado | — | 13/13 + 13/13; validação prática dos 4 caminhos | ✅ encerrada p/ continuidade (pendências §6) |
-| **R2** Motor único + política de custo | Mesma nota = mesmo custo (Monitor/Portal/XML), por **matriz de regras** (empresa × estabelecimento × categoria × natureza da operação × vigência) | R1, estabilização, **respostas da contabilidade** convertidas em matriz e **conferidas pela contabilidade** | Casos práticos do documento da contabilidade batem; mesma nota nos 3 caminhos = mesmo custo. **Nenhuma regra fiscal por suposição**: ponto sem resposta fica sem regra automática | 📋 (documento revisado 11/12, pronto para envio) |
+| **R2** Motor único + política de custo | Mesma nota = mesmo custo (Monitor/Portal/XML), por **matriz de regras** (empresa × estabelecimento × categoria × natureza da operação × vigência) | R1, estabilização, **respostas da contabilidade** convertidas em matriz e **conferidas pela contabilidade** | Casos práticos do documento da contabilidade batem; mesma nota nos 3 caminhos = mesmo custo. **Nenhuma regra fiscal por suposição**: ponto sem resposta fica sem regra automática | 📋 (11/12: abordagem mudou — metodologia própria do AIKO (CPC 16 + mercado), contabilidade valida só parâmetros fiscais; estudo em Claude Doc "R2 — Metodologia AIKO de custo de aquisição") |
 | **R3** Várias embalagens + proteção contra duplicidade/ambiguidade + identificação em observação | Fim da sobrescrita; ★ como preferência | R2 | Proteção contra duplicidade/ambiguidade **ativa e testada**; modo observação com relatório aprovado | 📋 |
 | **R4** Conferência ativa no Corrigir | Segura nota com sinal de embalagem | R3 em observação **e proteção contra duplicidade/ambiguidade pronta** (obrigatório) | Taxa de conferência aceitável medida na observação | 📋 |
 | **R5** Destino "não é estoque" + limpeza | Despesa/patrimônio, categorias, fim de `vinculos_nfe` | R4 + migração da Auditoria de Conversão | — | 📋 |
@@ -115,7 +115,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | Frente | Prioridade | Status |
 |---|---|---|
 | 🔒 **Troca das credenciais expostas** (senha do acesso financeiro somente-leitura; segredos gravados em texto nas rotinas agendadas) | **ALTA — segurança, independente das etapas** | ⏳ preparar plano de troca |
-| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 respostas do Sushi PN recebidas 11/12 — há contradições e pontos vagos; 2ª rodada de esclarecimentos antes da matriz |
+| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 respostas do Sushi PN recebidas 11/12; 2ª rodada NÃO enviada — vira ficha de parâmetros da metodologia AIKO |
 | Frente 4 — levantamentos e metodologia | Média | 🔁 só leitura |
 | Acompanhamento da R1 em produção | Contínua | 🔁 |
 | Validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha, Polpa Graviola) | Média | 🔁 |
@@ -138,3 +138,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 |---|---|
 | 11/12/2026 | Roadmap oficial criado. Decisões do dono: (a) E2.7 antes da R2; (b) estabilização como etapa própria, com pré-requisitos resolvidos antes/dentro da E2.7 (§4); (c) contabilidade iniciada em paralelo. E2.6b parte 1 instalada, testes 19/19, V3 aprovada. |
 | 11/12/2026 | Respostas da contabilidade (Sushi PN) recebidas: Lucro Real trimestral; ST/DIFAL integram; frete rateado pelo valor; data = recebimento. Pendentes de esclarecimento: crédito de ICMS/PIS/COFINS × "integra"; CBS/IBS; transferências CD→loja; mudança de regime; ZFM; precisão. Nenhuma regra implementada. |
+| 11/12/2026 | R2: dono mudou a abordagem — metodologia própria do AIKO baseada no CPC 16 e nos ERPs de mercado (Protheus, Omie, Sankhya, SAP B1); contabilidade valida só particularidades tributárias. Estudo preparado (só pesquisa/planejamento; cronograma inalterado; CD preparado, fora da operação). |
