@@ -171,7 +171,7 @@ Frentes paralelas **não são abandonadas** quando uma etapa prioritária avanç
 | 4 | **R2** — motor único de recebimento (Monitor/Portal/XML) + política de custo parametrizável | R1 (dados), item 3; **parâmetros fiscais validados com a contabilidade** | Muda o custo das entradas daqui pra frente (ex.: Portal hoje sem rateio de impostos/frete). A R1 acumula evidência ( no Portal) para medir o impacto antes. Efeito na E2.6b: a fila recalcula sozinha — sem retrabalho de estrutura. |
 | 5 | **R3** — várias embalagens no Corrigir + proteção contra duplicidade + identificação em **modo observação** | R2 | Com motor único, a regra de embalagem é implementada uma vez só (não 3). |
 | 6 | **R4** — conferência ativa no Corrigir | R3 em observação (obrigatório) | |
-| 7 | **R5** — destino "não é estoque", categorias duplicadas, aposentar  | R4 + migração da Auditoria de Conversão | |
+| 7 | **R5** — destino "não é estoque", categorias duplicadas, aposentar `vinculos_nfe` | R4 + migração da Auditoria de Conversão | |
 | 8 | **Frente 4 — saneamento do passado** (Konbu, Linguiça, Laranja, Empanação Hot/FP005, molhos Mori…) | soluções preventivas (R3/R4) | Metodologia própria; **sem correção retroativa sem autorização**. |
 
 **Em paralelo (não bloqueiam e não são bloqueadas):** acompanhamento da R1 em produção (Focus, Monitor, Portal; **validação prática do XML pendente**); validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha por entrada manual, Polpa Graviola); conferência das telas publicadas.
