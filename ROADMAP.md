@@ -115,7 +115,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | Frente | Prioridade | Status |
 |---|---|---|
 | 🔒 **Troca das credenciais expostas** (senha do acesso financeiro somente-leitura; segredos gravados em texto nas rotinas agendadas) | **ALTA — segurança, independente das etapas** | ⏳ preparar plano de troca |
-| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 respostas do Sushi PN recebidas 11/12; 2ª rodada NÃO enviada — vira ficha de parâmetros da metodologia AIKO |
+| Contabilidade — parâmetros fiscais da R2 | Alta (dependência mais lenta) | 🔁 respostas do Sushi PN recebidas 11/12; 2ª rodada NÃO enviada — vira ficha de parâmetros da metodologia AIKO. Próxima consulta REDUZIDA às prioritárias: regime tributário, aproveitamento efetivo de créditos hoje, particularidades fiscais do Amazonas, reforma tributária |
 | Frente 4 — levantamentos e metodologia | Média | 🔁 só leitura |
 | Acompanhamento da R1 em produção | Contínua | 🔁 |
 | Validações da operação (FP005 em insumo próprio, Molho Tare = Bomba Tare, Chocolate Belga/Ninho/Sriracha, Polpa Graviola) | Média | 🔁 |
@@ -131,6 +131,9 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | Confirmar se a ordem "chave antes da busca" em `editar_saida_estoque` já foi corrigida | E2.3 | a confirmar |
 | Estornos por contra-lançamento (inclusive perdas) | E2 | → E2.7 (estrutura) + estabilização |
 | Integração venda → baixa de estoque (PDV) | §7.2 ARQUITETURA | ⏸️ adiado |
+| **Compras — análise de fornecedores por custo efetivo de aquisição** (preço negociado × custo efetivo após créditos/frete/ST; ex.: fornecedor nominalmente mais caro pode ter custo efetivo menor) | Diagnóstico R2 11/12 | 💡 possibilidade registrada — depende da R2 e das definições fiscais; NÃO implementar agora |
+| **Rodízio — relacionar custo teórico dos pratos servidos ao faturamento dos ingressos** (ingresso sem ficha não é erro; ligar sem duplicar receita nem custo) | Diagnóstico R2 11/12 | 💡 registrado — estudo futuro |
+| **Bebidas — CMV teórico ~40% (Coca Zero lata 43,8%)** | Diagnóstico R2 11/12 | ⏸️ analisar dentro de um estudo de precificação e margem |
 
 ## 7. Histórico de atualizações
 
@@ -141,3 +144,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | 11/12/2026 | R2: dono mudou a abordagem — metodologia própria do AIKO baseada no CPC 16 e nos ERPs de mercado (Protheus, Omie, Sankhya, SAP B1); contabilidade valida só particularidades tributárias. Estudo preparado (só pesquisa/planejamento; cronograma inalterado; CD preparado, fora da operação). |
 | 11/12/2026 | R2: dono aprovou a DIREÇÃO conceitual (CPC 16, 4 valores, motor único, parametrização, histórico) e pediu aprofundamento: cruzamento das 4 fontes (34 respostas da contabilidade classificadas: 15 aproveitar, 9 ressalvas, 4 divergências, 6 postergar), conciliação em 2 conferências, bonificação sem custo zero automático, regras gerais + exceções, custo provisório, ajustes posteriores, transformação nas lojas, simulação só-leitura. Nenhuma implementação autorizada. |
 | 11/12/2026 | R2: diagnóstico/simulação SÓ LEITURA concluído (7 partes). 803 notas com XML completo (de 9.165); simulação Sushi PN: salmão −16,7% (crédito ICMS) a −17,9% (+PIS/COFINS); CMV à la carte 27,7% → 25,7% (D) / 25,2% (E); estoque −4,4%/−5,5%. É crédito potencial, NÃO economia. Limitações e perguntas à contabilidade registradas no estudo. Recuperação em massa de notas NÃO autorizada. Nada alterado no banco. |
+| 11/12/2026 | Diagnóstico R2 APROVADO como estudo preliminar. Ressalvas do dono: simulação ≠ economia, ≠ redução efetiva de CMV, ≠ lucro; cobertura 803 notas ≈ 8,8% → estimativas preliminares; 27,7% = CMV TEÓRICO do à la carte + bebidas no escopo analisado (não é CMV real da rede); verificar se a contabilidade JÁ aproveita os créditos (divergência pode ser só de valorização no AIKO). Registrados: análise de fornecedores por custo efetivo (Compras), rodízio ingresso × custo teórico, CMV de bebidas (precificação). Sem alterar `preco_compra`, sem recuperação em massa de XML, CD preparado sem ativação. R2 permanece EM PLANEJAMENTO aguardando definições fiscais. Cronograma inalterado: próxima = V4a/V4b da E2.6b (12/12 após 03:15). |
