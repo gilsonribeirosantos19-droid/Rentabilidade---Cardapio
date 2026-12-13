@@ -43,7 +43,7 @@ const to90 = (v: number) => {
   return +best.toFixed(2)
 }
 
-// indicador calculado sobre custo parcial/estimado: itálico pontilhado + explicação no título
+// indicador calculado sobre custo parcial/estimado: explicação ao passar o mouse (o ícone ao lado do custo sinaliza)
 const incP = (sit: Parameters<typeof indicadorIncerto>[0], temValor = true) => temValor && indicadorIncerto(sit) ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : {}
 
 export function Precificacao() {
@@ -244,7 +244,7 @@ export function Precificacao() {
         {tab === 'cmv'
           ? <>Edite o <b>Novo preço</b> (coluna laranja) e veja o <b>CMV, markup e margem</b> novos. Margem % = (preço − custo) ÷ preço.</>
           : <><b>Preço = Custo ÷ [1 − (DV+DF+ML)]</b>. DV variáveis (canal+imposto) · DF fixas · ML lucro. “Aplicar aos visíveis” joga o padrão no grupo filtrado.</>}
-        <div style={{ marginTop: 3, color: '#94a3b8' }}>Custo teórico {isTodas ? '(média das lojas de venda, sem o CD)' : 'da loja selecionada'}{sitDados.erro ? ' · situação do custo indisponível' : ''}. Indicadores em <i>itálico pontilhado</i> usam custo estimado ou incompleto. {AVISO_SEM_MARCA}</div>
+        <div style={{ marginTop: 3, color: '#94a3b8' }}>Custo teórico {isTodas ? '(média das lojas de venda, sem o CD)' : 'da loja selecionada'}{sitDados.erro ? ' · situação do custo indisponível' : ''}. Ícone ao lado do custo = custo estimado, incompleto ou com suspeita (clique para ver). {AVISO_SEM_MARCA}</div>
       </div>
 
       <div className="prec-tblwrap">

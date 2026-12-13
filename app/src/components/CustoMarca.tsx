@@ -1,6 +1,7 @@
 // E2.6b — marca DISCRETA da situação do custo (ao lado do valor). Só aparece quando há algo a dizer.
 // Passar o mouse = resumo; clicar = detalhes (ingrediente, loja, origem). Sem cards, sem cores novas.
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { AlertTriangle, CircleDashed } from 'lucide-react'
 import { DetailModal } from './DetailModal'
 import { COND_LABEL, textoCondicoes, type CustoRes } from '../lib/custoSituacao'
@@ -20,19 +21,20 @@ export function CustoMarca({ res, titulo }: { res?: CustoRes | null; titulo?: st
         style={{ background: 'none', border: 0, padding: 0, marginLeft: 4, cursor: 'pointer', verticalAlign: '-2px', lineHeight: 0 }}>
         <Ico size={13} strokeWidth={1.9} color={cor} aria-hidden />
       </button>
-      {aberto && (
-        <span onClick={(e) => e.stopPropagation()}>
+      {aberto && createPortal(
+        <span onClick={(e) => e.stopPropagation()} style={{ whiteSpace: 'normal', fontStyle: 'normal', textAlign: 'left' }}>
           <DetailModal title={titulo || 'Situação do custo'} onClose={() => setAberto(false)}
             rows={[
               ...res.notas.slice(0, 40).map((n) => [COND_LABEL[n.cond], n.texto] as [string, string]),
               ...(res.notas.length > 40 ? [['…', `mais ${res.notas.length - 40} observação(ões)`] as [string, string]] : []),
               ['Observação', 'As condições são informativas e não alteram o custo do estoque. Correções seguem pela origem (Frente 4).'],
             ]} />
-        </span>
+        </span>, document.body
       )}
     </>
   )
 }
 
-// estilo dos indicadores (CMV, margem, markup) calculados sobre custo parcial/estimado: itálico + título
-export const INCERTO_STYLE = { fontStyle: 'italic' as const, textDecoration: 'underline dotted #94a3b8', textUnderlineOffset: 3 }
+// indicadores (CMV, margem, markup) sobre custo parcial/estimado: SEM destaque visual (o ícone ao lado do custo já
+// sinaliza — pedido do dono 13/12); a condição fica no texto ao passar o mouse (title).
+export const INCERTO_STYLE = {}
