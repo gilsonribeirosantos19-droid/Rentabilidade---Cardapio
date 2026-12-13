@@ -528,9 +528,11 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
   }
 
   const incV = m.sit && indicadorIncerto(m.sit) && m.cmv !== null ? INCERTO_STYLE : undefined
+  // processado (semi-acabado): o custo teórico é POR KG do processado (custo da receita ÷ rendimento da receita)
+  const rendProcG = ficha.insumo_vinculado_id && Number(ficha.rendimento_receita_g) > 0 ? Number(ficha.rendimento_receita_g) : 0
   const finCards = (
     <div className="fin-grid">
-      <div className="fin-card"><div className="l">Custo/un (teórico)</div><div className="v">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={m.sit} titulo={ficha.nome} /></div></div>
+      <div className="fin-card"><div className="l">{rendProcG ? 'Custo/kg (teórico)' : 'Custo/un (teórico)'}</div><div className="v">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={m.sit} titulo={ficha.nome} /></div></div>
       <div className="fin-card"><div className="l">Preço de venda</div><div className="v">{pv > 0 ? brl(pv) : '—'}</div></div>
       <div className="fin-card"><div className="l">CMV%</div><div className="v" style={{ color: cmvColor, ...incV }}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</div></div>
       <div className="fin-card"><div className="l">Margem (R$)</div><div className="v">{margemRs !== null ? brl(margemRs) : '—'}</div></div>
@@ -560,7 +562,7 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
         <div className="dp-body">
         {tab === 'resumo' && (
           <>
-            <div className="dp-sec">Ingredientes (rendimento: {ficha.rendimento_porcoes || 1} un)</div>
+            <div className="dp-sec">{rendProcG ? `Ingredientes (rendimento da receita: ${rendProcG >= 1000 ? (rendProcG / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) + ' kg' : rendProcG.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' g'} — custo por kg = total ÷ rendimento)` : `Ingredientes (rendimento: ${ficha.rendimento_porcoes || 1} un)`}</div>
             <div style={{ overflowX: 'auto' }}>
             <table className="vg-tbl" style={{ minWidth: 820 }}>
               <thead><tr>
