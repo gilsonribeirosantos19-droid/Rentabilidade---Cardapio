@@ -42,10 +42,11 @@ select '6 cadastros de insumo alterados desde a publicação (informativo — ed
                    left join emp e on e.p = left(a.tenant_id::text, 8)), 'nenhum')
 union all
 select '7 rotinas agendadas desde a publicação (rodadas · sucesso)',
-       coalesce((select string_agg(j.jobname || ' ' || count(d.*) || '·' || count(d.*) filter (where d.status = 'succeeded'), ' | ' order by j.jobname)
-                   from cron.job j left join cron.job_run_details d on d.jobid = j.jobid and d.start_time > (select t from pub)
-                  where j.jobname in ('custo-alerta-fila', 'custo-alerta-conferencia', 'custo-teorico-fila', 'custo-teorico-conferencia', 'recalc-custo-medio')
-                  group by j.jobname), 'nenhuma rotina encontrada')
+       coalesce((select string_agg(r.jobname || ' ' || r.rodadas || '·' || r.ok, ' | ' order by r.jobname)
+                   from (select j.jobname, count(d.jobid) as rodadas, count(d.jobid) filter (where d.status = 'succeeded') as ok
+                           from cron.job j left join cron.job_run_details d on d.jobid = j.jobid and d.start_time > (select t from pub)
+                          where j.jobname in ('custo-alerta-fila', 'custo-alerta-conferencia', 'custo-teorico-fila', 'custo-teorico-conferencia', 'recalc-custo-medio')
+                          group by j.jobname) r), 'nenhuma rotina encontrada')
 union all
 select '8 execuções de alerta desde a publicação (esperado 0 falhas)',
        (select format('%s execuções · %s itens · %s falhas', count(*), coalesce(sum(itens), 0), coalesce(sum(falhas), 0))
