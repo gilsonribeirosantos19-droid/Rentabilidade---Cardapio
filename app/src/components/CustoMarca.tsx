@@ -13,9 +13,13 @@ export function CustoMarca({ res, titulo }: { res?: CustoRes | null; titulo?: st
   const alerta = res.conds.includes('alerta_elevado') ? 'elevado' : res.conds.includes('alerta_moderado') ? 'moderado' : null
   const cor = alerta === 'elevado' ? 'var(--red, #ef4444)' : alerta === 'moderado' ? 'var(--amber, #f59e0b)' : '#94a3b8'
   const Ico = alerta ? AlertTriangle : CircleDashed
+  // mesma observação com várias condições (ex.: incompleto + ingrediente sem custo) = UMA linha, condições juntas
+  const porTexto = new Map<string, string[]>()
+  for (const n of res.notas) { const l = porTexto.get(n.texto) || []; if (!l.includes(COND_LABEL[n.cond])) l.push(COND_LABEL[n.cond]); porTexto.set(n.texto, l) }
+  const agrupadas: [string, string][] = [...porTexto].map(([texto, labels]) => [labels.join(' · '), texto])
   const rows: [string, string][] = [
-    ...res.notas.slice(0, 40).map((n) => [COND_LABEL[n.cond], n.texto] as [string, string]),
-    ...(res.notas.length > 40 ? [['…', `mais ${res.notas.length - 40} observação(ões)`] as [string, string]] : []),
+    ...agrupadas.slice(0, 40),
+    ...(agrupadas.length > 40 ? [['…', `mais ${agrupadas.length - 40} observação(ões)`] as [string, string]] : []),
     ['Observação', 'As condições são informativas e não alteram o custo do estoque. Correções seguem pela origem (Frente 4).'],
   ]
   return (
