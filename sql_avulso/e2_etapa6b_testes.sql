@@ -1,7 +1,7 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════
 -- TESTES da E2 · ETAPA 6b — referência central, alerta de custo suspeito e trava do custo oficial
 -- Rodar DEPOIS de supabase/e2_etapa6b_p1_referencia_alertas.sql (série A).
--- A série B (trava) só roda se supabase/e2_etapa6b_p2_trava_custo_oficial.sql estiver instalada;
+-- A série B (B01–B09, trava) só roda se supabase/e2_etapa6b_p2_trava_custo_oficial.sql estiver instalada;
 -- senão aparece "B00 · trava ainda não instalada" (normal antes da parte 2).
 -- NADA FICA GRAVADO: tudo no TENANT DE TESTES; cada teste desfaz o que criou (ROLLBACK_TESTE).
 -- Resultado: uma linha por teste (ok = true/false + detalhe).
@@ -527,6 +527,89 @@ begin
   end;
   perform pg_temp.root();
   insert into pg_temp.resultado values ('B06 insumo comprado e linha vazia não afetados', v_ok, v_msg);
+
+  -- B07 · gravação direta pelo app: INSERIR linha com custo em outra loja e APAGAR a linha com custo = recusadas
+  v_ok := false; v_msg := '';
+  declare v_l2 uuid; v_tins text; v_tdel text; v_existe boolean;
+  begin
+    select id into v_l2 from public.lojas where tenant_id = T and id <> v_l1 order by nome limit 1;
+    v_p := pg_temp.ins(T, MARCA || ' B07 P', 'kg', 100, 0);
+    v_fp := pg_temp.ficha(T, MARCA || ' B07 FP', v_p, 1000);
+    perform pg_temp.cm(T, v_l1, v_p, 20, 3);
+    perform pg_temp.como(v_adm);
+    v_tins := null; v_tdel := null;
+    begin insert into public.saldo_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_medio, atualizado_em) values (T, v_p, v_l2, 0, 33, now());
+    exception when others then v_tins := sqlerrm; end;
+    begin delete from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    exception when others then v_tdel := sqlerrm; end;
+    perform pg_temp.root();
+    select custo_medio into v_cm from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    v_existe := exists (select 1 from public.saldo_estoque where tenant_id = T and loja_id = v_l2 and insumo_id = v_p);
+    v_ok := v_tins like 'O custo deste processado%' and v_tdel like 'O custo deste processado%' and v_cm = 20 and not v_existe;
+    v_msg := format('inserir com custo recusado: %s · apagar recusado: %s · custo %s (20) · linha nova criada: %s (não)',
+                    v_tins is not null, v_tdel is not null, v_cm, v_existe);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  perform pg_temp.root();
+  insert into pg_temp.resultado values ('B07 app não insere nem apaga custo do processado', v_ok, v_msg);
+
+  -- B08 · trocar o insumo de uma linha COM custo para um processado (moveria o custo) = recusado
+  v_ok := false; v_msg := '';
+  begin
+    v_i := pg_temp.ins(T, MARCA || ' B08 comprado', 'kg', 100, 0);
+    v_p := pg_temp.ins(T, MARCA || ' B08 P', 'kg', 100, 0);
+    v_fp := pg_temp.ficha(T, MARCA || ' B08 FP', v_p, 1000);
+    perform pg_temp.cm(T, v_l1, v_i, 50, 1);
+    perform pg_temp.como(v_adm);
+    v_t := null;
+    begin update public.saldo_estoque set insumo_id = v_p where tenant_id = T and loja_id = v_l1 and insumo_id = v_i;
+    exception when others then v_t := sqlerrm; end;
+    perform pg_temp.root();
+    select custo_medio into v_cm from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_i;
+    v_ok := v_t like 'O custo deste processado%' and v_cm = 50
+            and not exists (select 1 from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p);
+    v_msg := format('troca recusada: %s · linha original intacta (custo %s = 50)', v_t is not null, v_cm);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  perform pg_temp.root();
+  insert into pg_temp.resultado values ('B08 troca de insumo/loja da linha protegida', v_ok, v_msg);
+
+  -- B09 · cadastro do processado continua editável pelo app (nome, ativo, preço SEM mudar) + quantidade pelo motor
+  v_ok := false; v_msg := '';
+  begin
+    v_p := pg_temp.ins(T, MARCA || ' B09 P', 'kg', 100, 7);
+    v_fp := pg_temp.ficha(T, MARCA || ' B09 FP', v_p, 1000);
+    perform pg_temp.cm(T, v_l1, v_p, 20, 3);
+    perform pg_temp.como(v_adm);
+    update public.insumos set nome = MARCA || ' B09 P renomeado' where id = v_p;
+    update public.insumos set preco_compra = 7 where id = v_p;                       -- mesmo valor: não é alteração
+    perform pg_temp.root();
+    r := public.estoque_movimentar(T, v_l1, v_p, -1, 'saida', null, null, null, null, 'teste E2.6b B09');
+    select nome, preco_compra into v_t, v_pc from public.insumos where id = v_p;
+    select custo_medio, quantidade into v_cm, v_qt from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    v_ok := v_t like '%renomeado' and v_pc = 7 and v_cm = 20 and v_qt = 2 and r->>'status' = 'ok';
+    v_msg := format('nome alterado: %s · preço %s (7) · saída pelo motor %s · quantidade %s (2) · custo %s (20)', v_t like '%renomeado', v_pc, r->>'status', v_qt, v_cm);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  perform pg_temp.root();
+  insert into pg_temp.resultado values ('B09 cadastro e saída do processado seguem normais', v_ok, v_msg);
+end $$;
+
+-- registra o resultado no controle de implantação (é o que a validação da parte 1 confere depois)
+do $$
+begin
+  if to_regclass('public.implantacao_etapas') is not null then
+    update public.implantacao_etapas
+       set detalhe = detalhe || jsonb_build_object(
+             'testes_em', now(),
+             'testes_total', (select count(*) from pg_temp.resultado where teste like 'A%'),
+             'testes_ok',    (select count(*) from pg_temp.resultado where teste like 'A%' and ok),
+             'testes_falhos', (select coalesce(jsonb_agg(teste order by teste), '[]'::jsonb) from pg_temp.resultado where not ok))
+     where etapa = 'e2_6b_p1';
+  end if;
 end $$;
 
 select teste, ok, detalhe from pg_temp.resultado order by teste;
