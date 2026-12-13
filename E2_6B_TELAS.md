@@ -19,7 +19,7 @@ Recalcular Fichas: continua **desativado** (contenção de 09/12). A tela "Recal
 | Situação | Quando | Efeito na tela |
 |---|---|---|
 | Suspeita elevada / moderada | Alerta da E2.6b Parte 1 no ingrediente ou num insumo cru da receita do processado | Ícone ⚠ vermelho/âmbar |
-| Custo incompleto (parcial) | Ingrediente sem custo, ingrediente não encontrado no cadastro, teórico parcial, produto de combo sem ficha | Ícone cinza; CMV/margem/markup em itálico pontilhado |
+| Custo incompleto (parcial) | Ingrediente sem custo, ingrediente não encontrado no cadastro, teórico parcial, produto de combo sem ficha | Ícone cinza; CMV/margem/markup sem destaque visual (o ícone já sinaliza; condição no texto ao passar o mouse — pedido do dono 13/12) |
 | Ingrediente sem custo | Nenhuma fonte de custo | Idem (nunca vira R$ 0 em silêncio) |
 | Custo estimado | Cadastro no lugar do custo médio; processado sem teórico usando referência; média com loja sem custo | Idem |
 | Cadastro inativo / ficha arquivada | Ingrediente inativo (custo calculado normalmente) ou produto de combo cuja única ficha está arquivada | Só informativo: não muda o custo nem deixa o indicador incerto |
