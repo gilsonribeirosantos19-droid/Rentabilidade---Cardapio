@@ -5,7 +5,7 @@
 > **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
 > nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
 
-**Última atualização:** 13/12/2026 — E2.6b V4a e V4b concluídas; V5 apresentada para revisão (execução não autorizada).
+**Última atualização:** 13/12/2026 — E2.6b Parte 1 VALIDADA (V1–V5). Próximo: preparar as telas em preview.
 
 **Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
 
@@ -64,7 +64,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | V3 — rotina de 5 min | Rodadas com sucesso, 0 falhas | ✅ aprovada 11/12 |
 | V4a — conferência noturna, agendador, alertas | Conferência sem falha | ✅ concluída 13/12 (conferência 12/12 03:15: 3.069 itens, 0 falhas; fila 436/436 com sucesso; 2 alterações da conferência explicadas — só contagem de compras, sem efeito) |
 | V4b — validação prática da fila | Toda alteração real de custo médio reavaliada | ✅ concluída 13/12 (128 de 128 itens reavaliados, 154 mudanças reais, 0 falhas) |
-| V5 — registro da validação | Script recusa se algo faltar; idempotente | 📋 SQL apresentado p/ revisão 13/12 — execução NÃO autorizada |
+| V5 — registro da validação | Script recusa se algo faltar; idempotente | ✅ concluída 13/12 00:52 (pré-verificação 8/8 OK; trava P2 = 0) |
 | Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | 📋 |
 | Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | 📋 |
 
@@ -153,3 +153,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | 13/12/2026 | R2: revisão de ARQUITETURA aprovada (conceito) → `R2_ARQUITETURA_CUSTO.md`. Simplifica a EXPERIÊNCIA, não o motor: (1) config. básica (regime, regime de ICMS, tratamento dos créditos por tributo, metodologia de custeio); (2) padrão CPC 16 — empresa sem créditos opera sem regra fiscal (custo = total pago); (3) avançada opcional (CNPJ/estab./CFOP/NCM/CST/categoria/produto/natureza/vigência) preservada; (4) recebedor não decide impostos — motor aplica; (5) 1 custo oficial por empresa/estab. + visões bruto/líquido sem duplicar estoque; (6) não confirmado = método atual marcado provisório, sem presumir crédito pelo regime; (7) multissegmento. CD preparado sem ativação. Nenhuma implementação autorizada. |
 | 13/12/2026 | R2: 3 ressalvas do dono registradas em `R2_ARQUITETURA_CUSTO.md`: (1) nenhuma regra definitiva por empresa no código — tudo parametrizado e versionado, nossas empresas usam a mesma parametrização dos futuros clientes; (2) total da nota ≠ custo bruto — 5 conceitos distintos (preço negociado, valor financeiro, custo bruto, custo líquido de créditos, custo médio ponderado); (3) créditos independentes por tributo, com regra geral + exceções. Estudo (Claude Doc) a atualizar quando a ferramenta voltar. **Discussão da R2 encerrada temporariamente** — retorno ao cronograma: V4a da E2.6b. |
 | 13/12/2026 | E2.6b: **V4a e V4b concluídas** (aprovadas pelo dono). Conferência noturna 12/12 03:15 sem falhas; agendador 436/436; 128 de 128 alterações reais de custo médio reavaliadas pela fila. 2 alterações da conferência = contagem de compras na janela de 120 dias (compra a mesmo preço não aciona a fila; atualiza na madrugada — atraso ≤ 24 h aceito, sem efeito em custo). V5 apresentada para revisão; execução não autorizada. |
+| 13/12/2026 | E2.6b: **Parte 1 VALIDADA** — V5 executada 00:49, desfeita na sequência por execução acidental do bloco de reversão (V5.3), e reexecutada 00:52 (estado final conferido: validada, trava P2 = 0). Nenhum custo/saldo/ficha afetado. Lição: rodar um bloco por vez. Próximo da sequência: preparar telas em preview (autorização própria). |
