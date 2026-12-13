@@ -159,3 +159,10 @@ describe('E2.6b telas — combos e histórico por dia', () => {
     expect(r.valor).toBeCloseTo(40 / 0.8, 10)
   })
 })
+
+it('combo com ficha em RASCUNHO recebe sinalização específica (sem esconder o custo)', () => {
+  const fbp: FichasByProduto = new Map([['P3', { itens: [{ insumo_id: 'salmao', quantidade_g: 100 }], rendimento_porcoes: 1, status: 'rascunho' }]])
+  const r = custoFichaSituacao([{ produto_id: 'P3', quantidade_g: 1 }], 1, ['L1'], vazio(), fbp)
+  expect(r.valor).toBeGreaterThan(0)
+  expect(r.conds).toContain('rascunho')
+})

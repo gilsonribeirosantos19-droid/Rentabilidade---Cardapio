@@ -17,7 +17,7 @@
 
 import { custoMedioNaData, type CostCtx, type FichaItem, type FichasByProduto, type InsumoLike } from './cost'
 
-export type Cond = 'parcial' | 'sem_custo' | 'estimado' | 'herdado' | 'alerta_elevado' | 'alerta_moderado' | 'sem_historico' | 'receita_atual' | 'inativo'
+export type Cond = 'parcial' | 'sem_custo' | 'estimado' | 'herdado' | 'alerta_elevado' | 'alerta_moderado' | 'sem_historico' | 'receita_atual' | 'rascunho' | 'inativo'
 
 export const COND_LABEL: Record<Cond, string> = {
   parcial: 'Custo incompleto (parcial)',
@@ -28,10 +28,11 @@ export const COND_LABEL: Record<Cond, string> = {
   alerta_moderado: 'Suspeita moderada de inconsistência',
   sem_historico: 'Sem histórico de custo teórico na data',
   receita_atual: 'Receita da data não registrada — usa a receita atual',
+  rascunho: 'Usa ficha em RASCUNHO (receita não confirmada)',
   inativo: 'Cadastro inativo ou ficha arquivada (informativo — não muda o custo)',
 }
 // ordem de gravidade (para o ícone e para a lista de detalhes)
-export const COND_ORDEM: Cond[] = ['alerta_elevado', 'alerta_moderado', 'parcial', 'sem_custo', 'estimado', 'herdado', 'sem_historico', 'receita_atual', 'inativo']
+export const COND_ORDEM: Cond[] = ['alerta_elevado', 'alerta_moderado', 'parcial', 'sem_custo', 'estimado', 'herdado', 'sem_historico', 'receita_atual', 'rascunho', 'inativo']
 
 export type Nota = { cond: Cond; texto: string }
 export type CustoRes = { valor: number; conds: Cond[]; notas: Nota[] }
@@ -217,6 +218,7 @@ export function custoFichaSituacao(itens: FichaItem[], rendimentoPorcoes: number
       if (!base) { acc.add('parcial', `${nm}: produto sem ficha técnica — não entra no custo`); return }
       const s2 = new Set(seen || []); s2.add(it.produto_id)
       if (base.status === 'arquivada') acc.add('inativo', `${nm}: usa a ficha ARQUIVADA (única ficha do produto)`)
+      if (base.status === 'rascunho') acc.add('rascunho', `${nm}: usa a ficha em RASCUNHO (não há ficha ativa do produto)`)
       if (base.insumo_vinculado_id && Number(base.rendimento_receita_g) > 0) {
         const lote = custoFichaSituacao(base.itens || [], 1, lojas, ctx, fichasByProduto, s2, nomesProduto)
         acc.merge(lote)
