@@ -12,7 +12,7 @@
 -- Continuam permitidos (custo oficial formado por movimentação real):
 --   • o MOTOR de estoque (entradas de produção, inventário, ajuste de custo, perdas…)
 --   • rotinas do banco (transferências, CD, recalc do custo oficial, estornos…)
---   • exceção autorizada e rastreável (SQL Editor), registrada na auditoria:
+--   • exceção autorizada e rastreável — SÓ no SQL Editor (nunca pela API do app), registrada na auditoria:
 --       select set_config('aiko.excecao_autorizada', 'motivo com pelo menos 15 letras', true);
 --       ... o comando ...                                   (tudo na MESMA transação)
 -- O que NÃO faz: não altera nenhum valor existente (custo médio, quantidades, preço de cadastro,
@@ -58,7 +58,8 @@ create or replace function public._e26b_gravacao_direta()
 returns boolean language plpgsql stable set search_path = public as $$
 declare v_ctx text; v_chain text[];
 begin
-  if nullif(current_setting('aiko.motor', true), '') is not null then return false; end if;   -- motor de estoque
+  -- NÃO confia em marca de sessão (aiko.motor): só a PILHA real de funções do banco conta.
+  -- O motor é uma função → aparece na pilha. Um usuário não consegue "fingir" ser o motor.
   get diagnostics v_ctx = pg_context;
   select array_agg(m[1]) into v_chain
     from regexp_matches(v_ctx, 'function "?(?:public\.)?([A-Za-z0-9_\.]+)', 'g') as t(m);
@@ -72,6 +73,10 @@ returns boolean language plpgsql security definer set search_path = public as $$
 declare v_exc text := nullif(btrim(current_setting('aiko.excecao_autorizada', true)), '');
 begin
   if v_exc is null or length(v_exc) < 15 then return false; end if;
+  -- exceção só vale FORA da API do app (SQL Editor/administração do banco).
+  -- Chamada vinda do app (login do usuário, sessão 'authenticator') nunca ativa a exceção.
+  if session_user in ('authenticator', 'anon', 'authenticated')
+     or nullif(current_setting('request.jwt.claims', true), '') is not null then return false; end if;
   insert into public.auditoria (tenant_id, usuario_id, usuario_nome, acao, entidade, registro_id, registro_desc, dados)
   values (p_tenant, auth.uid(), coalesce((select coalesce(u.nome, u.email) from public.usuarios u where u.id = auth.uid()), current_user),
           'UPDATE', p_entidade || '.excecao_autorizada', p_registro, p_desc, p_dados || jsonb_build_object('motivo', v_exc));

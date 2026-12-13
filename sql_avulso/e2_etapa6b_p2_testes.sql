@@ -2,7 +2,8 @@
 -- TESTES da E2 · ETAPA 6b · PARTE 2 (trava do custo oficial do processado) — série B (B01–B09)
 -- Rodar DEPOIS de instalar supabase/e2_etapa6b_p2_trava_custo_oficial.sql.
 -- NADA FICA GRAVADO: tudo no TENANT DE TESTES; cada teste desfaz o que criou (ROLLBACK_TESTE).
--- Resultado: uma linha por teste (ok = true/false + detalhe). Esperado: B01–B09 = true.
+-- Resultado: uma linha por teste (ok = true/false + detalhe). Esperado: B01–B11 = true.
+-- B10/B11 provam que um usuário do app NÃO consegue fingir ser o motor nem ativar a exceção.
 -- ════════════════════════════════════════════════════════════════════════════════════════════
 create temp table if not exists resultado (teste text, ok boolean, detalhe text) on commit preserve rows;
 truncate pg_temp.resultado;
@@ -17,6 +18,8 @@ begin
   perform set_config('role', 'postgres', true);
   perform set_config('request.path', '', true);
   perform set_config('aiko.excecao_autorizada', '', true);
+  perform set_config('aiko.motor', '', true);
+  perform set_config('request.jwt.claims', '', true);           -- volta a ser "SQL Editor" (sem login de app)
 end $$;
 
 create or replace function pg_temp.ins(p_t uuid, p_nome text, p_um text, p_rend numeric, p_preco numeric) returns uuid language plpgsql as $f$
@@ -260,6 +263,48 @@ begin
   end;
   perform pg_temp.root();
   insert into pg_temp.resultado values ('B09 cadastro e saída do processado seguem normais', v_ok, v_msg);
+  -- B10 · usuário do app tenta FINGIR SER O MOTOR (marca aiko.motor na sessão) = recusado
+  v_ok := false; v_msg := '';
+  begin
+    v_p := pg_temp.ins(T, MARCA || ' B10 P', 'kg', 100, 0);
+    v_fp := pg_temp.ficha(T, MARCA || ' B10 FP', v_p, 1000);
+    perform pg_temp.cm(T, v_l1, v_p, 20, 3);
+    perform pg_temp.como(v_adm);
+    perform set_config('aiko.motor', '{"origem_tipo":"producao"}', true);
+    v_t := null;
+    begin update public.saldo_estoque set custo_medio = 77 where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    exception when others then v_t := sqlerrm; end;
+    perform pg_temp.root();
+    select custo_medio into v_cm from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    v_ok := v_t like 'O custo deste processado%' and v_cm = 20;
+    v_msg := format('marca de motor falsa recusada: %s · custo %s (20)', v_t is not null, v_cm);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  perform pg_temp.root();
+  insert into pg_temp.resultado values ('B10 usuário não consegue fingir ser o motor', v_ok, v_msg);
+
+  -- B11 · usuário do app (com login) tenta ATIVAR A EXCEÇÃO autorizada = recusado e nada vai para a auditoria
+  v_ok := false; v_msg := '';
+  begin
+    v_p := pg_temp.ins(T, MARCA || ' B11 P', 'kg', 100, 0);
+    v_fp := pg_temp.ficha(T, MARCA || ' B11 FP', v_p, 1000);
+    perform pg_temp.cm(T, v_l1, v_p, 20, 3);
+    perform pg_temp.como(v_adm);
+    perform set_config('aiko.excecao_autorizada', 'motivo forjado pelo usuário do app', true);
+    v_t := null;
+    begin update public.saldo_estoque set custo_medio = 88 where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    exception when others then v_t := sqlerrm; end;
+    perform pg_temp.root();
+    select custo_medio into v_cm from public.saldo_estoque where tenant_id = T and loja_id = v_l1 and insumo_id = v_p;
+    select count(*) into v_n from public.auditoria where tenant_id = T and registro_id = v_p::text and entidade like '%excecao_autorizada';
+    v_ok := v_t like 'O custo deste processado%' and v_cm = 20 and v_n = 0;
+    v_msg := format('exceção pelo app recusada: %s · custo %s (20) · auditoria de exceção %s (0)', v_t is not null, v_cm, v_n);
+    raise exception 'ROLLBACK_TESTE';
+  exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
+  end;
+  perform pg_temp.root();
+  insert into pg_temp.resultado values ('B11 usuário não consegue ativar a exceção autorizada', v_ok, v_msg);
 end $$;
 
 select teste, ok, detalhe from pg_temp.resultado order by teste;
