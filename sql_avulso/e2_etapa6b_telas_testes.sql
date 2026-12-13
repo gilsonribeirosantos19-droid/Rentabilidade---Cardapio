@@ -1,0 +1,25 @@
+-- E2.6b · TELAS — testes no AMBIENTE DE TESTES (tenant 0001). TODAS AS CONSULTAS SÃO SOMENTE LEITURA.
+-- Rodar UMA POR VEZ, na ordem: T1 (antes) → salvar ficha de processado no preview (tenant de testes) → T2 (depois) → T3 → T4.
+
+-- T1 · IMPRESSÃO DIGITAL ANTES (somente leitura) — tenant de testes
+with t as (select '00000000-0000-0000-0000-000000000001'::uuid as tid)
+select 'saldo_estoque (quantidade + custo médio)' as item,
+       count(*)::text || ' linhas · ' || md5(coalesce(string_agg(s.insumo_id::text || s.loja_id::text || coalesce(s.quantidade, 0)::text || coalesce(s.custo_medio, 0)::text, '|' order by s.insumo_id, s.loja_id), '')) as valor
+  from public.saldo_estoque s, t where s.tenant_id = t.tid
+union all
+select 'insumos (preço de compra)',
+       count(*)::text || ' linhas · ' || md5(coalesce(string_agg(i.id::text || coalesce(i.preco_compra, 0)::text, '|' order by i.id), ''))
+  from public.insumos i, t where i.tenant_id = t.tid
+union all
+select 'fichas de processado no tenant de testes',
+       coalesce(string_agg(f.nome || ' (insumo ' || coalesce(i.nome, '?') || ')', ' · ' order by f.nome), 'nenhuma')
+  from public.fichas_tecnicas f join t on f.tenant_id = t.tid
+  left join public.insumos i on i.id = f.insumo_vinculado_id
+ where f.insumo_vinculado_id is not null
+union all
+select 'trava da Parte 2 instalada? (esperado 0)',
+       (select count(*)::text from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado'))
+union all
+select 'funções do banco que gravam preco_compra/custo_medio (só motor esperado)',
+       (select string_agg(distinct p.proname, ', ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.prosrc ~* '(update\s+(public\.)?insumos[^;]*preco_compra|custo_medio\s*=)');
