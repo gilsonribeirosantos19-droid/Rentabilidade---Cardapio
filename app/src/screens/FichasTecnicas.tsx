@@ -319,7 +319,7 @@ export function FichasTecnicas() {
               : filtrada.map((f) => {
                 const { custo, pv, cmv, margem, sit } = metricas(f)
                 const st = statusPill(f, cmv, pv)
-                const inc = indicadorIncerto(sit) ? { style: { color: '#334155', ...INCERTO_STYLE }, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : { style: { color: '#334155' } }
+                const inc = indicadorIncerto(sit) && cmv !== null ? { style: { color: '#334155', ...INCERTO_STYLE }, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : { style: { color: '#334155' } }
                 return (
                   <tr key={f.id} onClick={() => setVer(f)}>
                     <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fichaCodigo(f)}</td>
@@ -527,7 +527,7 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
     setTimeout(() => w.print(), 300)
   }
 
-  const incV = m.sit && indicadorIncerto(m.sit) ? INCERTO_STYLE : undefined
+  const incV = m.sit && indicadorIncerto(m.sit) && m.cmv !== null ? INCERTO_STYLE : undefined
   const finCards = (
     <div className="fin-grid">
       <div className="fin-card"><div className="l">Custo/un (teórico)</div><div className="v">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={m.sit} titulo={ficha.nome} /></div></div>

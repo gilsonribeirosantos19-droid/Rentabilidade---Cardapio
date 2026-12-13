@@ -44,7 +44,7 @@ const to90 = (v: number) => {
 }
 
 // indicador calculado sobre custo parcial/estimado: itálico pontilhado + explicação no título
-const incP = (sit: Parameters<typeof indicadorIncerto>[0]) => indicadorIncerto(sit) ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : {}
+const incP = (sit: Parameters<typeof indicadorIncerto>[0], temValor = true) => temValor && indicadorIncerto(sit) ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : {}
 
 export function Precificacao() {
   const { tenantId } = useAuth()
@@ -263,15 +263,15 @@ export function Precificacao() {
                     <td className="l cat">{r.cat}</td>
                     <td className="num val">{n2(r.custo)}<CustoMarca res={r.sit} titulo={r.nome} /></td>
                     <td className="num val">{n2(r.precoAtual)}</td>
-                    <td className={'num cmv ' + cls(r.cmv)} {...incP(r.sit)}>{r.precoAtual > 0 ? pct(r.cmv) : '—'}</td>
-                    <td className="num mk" {...incP(r.sit)}>{r.precoAtual > 0 ? r.mk.toFixed(2) + 'x' : '—'}</td>
+                    <td className={'num cmv ' + cls(r.cmv)} {...incP(r.sit, r.precoAtual > 0)}>{r.precoAtual > 0 ? pct(r.cmv) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit, r.precoAtual > 0)}>{r.precoAtual > 0 ? r.mk.toFixed(2) + 'x' : '—'}</td>
                     <td className="num marg" {...incP(r.sit)}>{n2(r.mg)}</td>
-                    <td className="num marg" {...incP(r.sit)}>{r.precoAtual > 0 ? pct(r.mgp) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit, r.precoAtual > 0)}>{r.precoAtual > 0 ? pct(r.mgp) : '—'}</td>
                     <td className="sepL"><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.10" value={r.novo} onChange={(e) => setNovoById((p) => ({ ...p, [r.id]: parseFloat(e.target.value) || 0 }))} /></td>
-                    <td className={'num cmv ' + cls(r.ncmv)} {...incP(r.sit)}>{r.novo > 0 ? pct(r.ncmv) : '—'}</td>
-                    <td className="num mk" {...incP(r.sit)}>{r.novo > 0 ? r.nmk.toFixed(2) + 'x' : '—'}</td>
+                    <td className={'num cmv ' + cls(r.ncmv)} {...incP(r.sit, r.novo > 0)}>{r.novo > 0 ? pct(r.ncmv) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit, r.novo > 0)}>{r.novo > 0 ? r.nmk.toFixed(2) + 'x' : '—'}</td>
                     <td className="num marg" {...incP(r.sit)}>{n2(r.nmg)}</td>
-                    <td className="num marg" {...incP(r.sit)}>{r.novo > 0 ? pct(r.nmgp) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit, r.novo > 0)}>{r.novo > 0 ? pct(r.nmgp) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -292,11 +292,11 @@ export function Precificacao() {
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.dv} onChange={(e) => setTrad(r.id, 'dv', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.df} onChange={(e) => setTrad(r.id, 'df', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.ml} onChange={(e) => setTrad(r.id, 'ml', parseFloat(e.target.value) || 0, r)} /></td>
-                    <td className="num preco sepL" {...incP(r.sit)}>{r.tOk ? brl(r.tPreco) : '—'}</td>
-                    <td className="num mk" {...incP(r.sit)}>{r.tOk ? r.tMk.toFixed(2) + 'x' : '—'}</td>
-                    <td className={'num cmv ' + cls(r.tCmv)} {...incP(r.sit)}>{r.tOk ? pct(r.tCmv) : '—'}</td>
-                    <td className="num marg" {...incP(r.sit)}>{r.tOk ? pct(r.tMgp) : '—'}</td>
-                    <td className="num marg" {...incP(r.sit)}>{r.tOk ? brl(r.tLuc) : '—'}</td>
+                    <td className="num preco sepL" {...incP(r.sit, r.tOk)}>{r.tOk ? brl(r.tPreco) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit, r.tOk)}>{r.tOk ? r.tMk.toFixed(2) + 'x' : '—'}</td>
+                    <td className={'num cmv ' + cls(r.tCmv)} {...incP(r.sit, r.tOk)}>{r.tOk ? pct(r.tCmv) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit, r.tOk)}>{r.tOk ? pct(r.tMgp) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit, r.tOk)}>{r.tOk ? brl(r.tLuc) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
