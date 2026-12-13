@@ -132,3 +132,10 @@ Principais causas: Empanação Hot (−R$ 0,50 a −0,90 por peça Hot, todas as
 - Conferência pós-publicação (somente leitura): Parte 2 = 0; processado com custo alterado sem movimentação = 0; fichas/cadastros alterados = 0; filas de alerta e custo teórico 4/4 com sucesso; 0 falhas.
 - Registro `e2_6b_telas` gravado e conferido: instalada 13/12 13:20, **validada 13/12 13:41**; `trava_p2_instalada = 0`.
 - Parte 2 (trava): pré-requisitos técnicos cumpridos; **instalação aguarda autorização própria**.
+
+## 12. Parte 2 (trava) — preparação (13/12/2026, NÃO instalada)
+
+- SQL: `supabase/e2_etapa6b_p2_trava_custo_oficial.sql` (revisado: protege também APAGAR linha com custo e TROCAR insumo/loja/empresa; impressão digital antes/depois na mesma transação; recusa reinstalação). Testes B01–B09 em `sql_avulso/e2_etapa6b_testes.sql`; validação `sql_avulso/e2_etapa6b_p2_validacao.sql`; reversão `sql_avulso/e2_etapa6b_p2_reversao.sql`.
+- Pré-verificação (leitura) 13/12: pré-requisitos sim·sim; trava 0; 35 processados (insumo × empresa) e 107 linhas de saldo com custo passam a ser protegidas (sem alteração de valor); nenhuma função grava preço de compra; nenhum gatilho de outra tabela grava saldo; RLS `tenant_policy [ALL]` (gravação direta possível → coberta pela trava).
+- Funções que o app chama e gravam saldo — todas são movimentação real registrada: `registrar_entrada_estoque` (entrada manual, qtd>0 e custo>0), `registrar_saida_estoque`, `registrar_perda`, `editar_saida_estoque`, `excluir_entrada_estoque`, `transferir_estoque`, `ajustar_estoque_loja` (só quantidade; custo mantido), `aplicar_recalc_custo_medio` (só a partir das movimentações; exige simulação + motivo ≥10 + competência aberta + log). Nenhuma é porta genérica.
+- Lacuna fora da trava: `ajustar_custo_medio` (ajuste explícito de custo via motor) aceita motivo vazio e não confere permissão no banco (só na tela) → complemento proposto: em processado, exigir motivo e permissão de administrador. Aguarda decisão do dono.
