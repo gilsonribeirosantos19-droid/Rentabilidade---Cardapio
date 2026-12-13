@@ -323,7 +323,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                           <div className="r">{showQ(r.qtd, false)}</div>
                           <div className="r muted">—</div>
                           <div className="r mono">{brl(cu)}</div>
-                          <div className="r bold mono">{brl(ct)}<CustoMarca res={custoProdutoSit?.(r.produto_id)} titulo={p?.nome} /></div>
+                          <div className="r bold mono"><CustoMarca res={custoProdutoSit?.(r.produto_id)} titulo={p?.nome} />{brl(ct)}</div>
                           <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                         </div>
                         {semi && (
@@ -346,7 +346,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                       <div className="r">{showQ(r.qtd, isW(um))}</div>
                       <div className="r muted">{ins ? (ins.rendimento_pct || 100) + '%' : '—'}</div>
                       <div className="r mono">{ins ? brl(cu) : '—'}</div>
-                      <div className="r bold mono">{ins ? brl(ct) : '—'}{ins && <CustoMarca res={custoIngSit?.(ins, qtdG)} titulo={ins.nome} />}</div>
+                      <div className="r bold mono">{ins && <CustoMarca res={custoIngSit?.(ins, qtdG)} titulo={ins.nome} />}{ins ? brl(ct) : '—'}</div>
                       <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                     </div>
                   )
@@ -358,7 +358,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
           <div style={{ display: 'flex', gap: 12, marginTop: 14, marginBottom: 16 }}>
             <div style={{ flex: 1, background: '#f8fafc', border: '1px solid #eef1f5', borderRadius: 10, padding: '9px 14px' }}>
               <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em' }}>Custo {vincId ? 'por unidade (kg/L)' : 'unitário da receita'}</div>
-              <div style={{ fontSize: 19, fontWeight: 400, fontFamily: 'var(--font-num)', marginTop: 2, color: '#1e293b' }}>{brl(custoUnit)}<CustoMarca res={sitTotal} titulo="Situação do custo da receita" /></div>
+              <div style={{ fontSize: 19, fontWeight: 400, fontFamily: 'var(--font-num)', marginTop: 2, color: '#1e293b' }}><CustoMarca res={sitTotal} titulo="Situação do custo da receita" />{brl(custoUnit)}</div>
               <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Custo teórico — não altera o custo do estoque</div>
             </div>
             <div style={{ flex: 1, background: '#eef4ff', border: '1px solid #dbe6ff', borderRadius: 10, padding: '9px 14px' }}>

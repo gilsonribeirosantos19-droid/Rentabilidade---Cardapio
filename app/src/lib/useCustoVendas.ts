@@ -8,8 +8,9 @@
 //    marca SEM HISTÓRICO e usa o custo médio do estoque no dia, marcado ESTIMADO.
 //  • Receita: a VERSÃO vigente naquele dia (ficha_versoes). Sem versão registrada → receita atual, marcada.
 //  • Alertas de suspeita (E2.6b parte 1) NÃO entram aqui: eles avaliam o custo de HOJE, não o da data.
-//  • O histórico de custo teórico e de versões começa em 10/12/2026 — períodos anteriores ficam com aviso
-//    geral na tela (não marca linha por linha, para não poluir).
+//  • O histórico de custo teórico e de versões começa em 10/12/2026. Nos dias anteriores, a estimativa que decorre
+//    SÓ disso fica REGISTRADA (conta nas análises) com a marca `historica` — a tela avisa no rodapé, sem ícone
+//    por linha (decisão do dono 13/12, opção B). Outras condições do mesmo produto continuam com ícone.
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from './db'
@@ -97,11 +98,11 @@ export function useCustoVendas(tenantId: string | null | undefined, de: string, 
       const ctx: SitCtx = {
         base: { insumos: engInsumos, saldos: engSaldos, strictLoja: true },
         custoMedioData: (insumoId) => linha(insumoId, dia),
-        processados, teorico: hist.teoricoDia(dia), alertas: semAlertas, nomes, inativos, historico: true,
+        processados, teorico: hist.teoricoDia(dia), alertas: semAlertas, nomes, inativos, historico: true, antesHistorico: dia < INICIO_HISTORICO_CUSTO,
       }
       let r = custoFichaSituacao(itens, rec.comp.rendimento_porcoes || 1, [loja], ctx, fichasDia(dia), new Set([pid]), nomesProd)
-      if (rec.atual && dia >= INICIO_HISTORICO_CUSTO) r = juntarSituacoes([r, { valor: 0, conds: ['receita_atual'], notas: [{ cond: 'receita_atual', texto: 'Receita sem versão registrada na data — usa a receita atual' }] }], r.valor)
-      if (dia < INICIO_HISTORICO_CUSTO) r = { ...r, conds: r.conds.filter((c) => c !== 'sem_historico' && c !== 'receita_atual'), notas: r.notas.filter((n) => n.cond !== 'sem_historico' && n.cond !== 'receita_atual') }
+      // receita sem versão na data: registrada sempre; antes de 10/12 é limitação do histórico (só rodapé, sem ícone)
+      if (rec.atual) r = juntarSituacoes([r, { valor: 0, conds: ['receita_atual'], notas: [{ cond: 'receita_atual', texto: 'Receita sem versão registrada na data — usa a receita atual', ...(dia < INICIO_HISTORICO_CUSTO ? { historica: true } : {}) }] }], r.valor)
       cache.set(key, r); return r
     }
   }, [receitaDia, linhaPorLoja, engInsumos, engSaldos, processados, hist, semAlertas, nomes, inativos, fichasDia, nomesProd])

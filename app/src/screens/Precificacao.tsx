@@ -261,7 +261,7 @@ export function Precificacao() {
                   <tr key={r.id}>
                     <td className="l nm">{r.nome}</td>
                     <td className="l cat">{r.cat}</td>
-                    <td className="num val">{n2(r.custo)}<CustoMarca res={r.sit} titulo={r.nome} /></td>
+                    <td className="num val"><CustoMarca res={r.sit} titulo={r.nome} />{n2(r.custo)}</td>
                     <td className="num val">{n2(r.precoAtual)}</td>
                     <td className={'num cmv ' + cls(r.cmv)} {...incP(r.sit, r.precoAtual > 0)}>{r.precoAtual > 0 ? pct(r.cmv) : '—'}</td>
                     <td className="num mk" {...incP(r.sit, r.precoAtual > 0)}>{r.precoAtual > 0 ? r.mk.toFixed(2) + 'x' : '—'}</td>
@@ -288,7 +288,7 @@ export function Precificacao() {
                   <tr key={r.id} className={r.tOk ? '' : 'bad'}>
                     <td className="l nm">{r.nome}</td>
                     <td className="l cat">{r.cat}</td>
-                    <td className="num val">{n2(r.custo)}<CustoMarca res={r.sit} titulo={r.nome} /></td>
+                    <td className="num val"><CustoMarca res={r.sit} titulo={r.nome} />{n2(r.custo)}</td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.dv} onChange={(e) => setTrad(r.id, 'dv', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.df} onChange={(e) => setTrad(r.id, 'df', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.ml} onChange={(e) => setTrad(r.id, 'ml', parseFloat(e.target.value) || 0, r)} /></td>

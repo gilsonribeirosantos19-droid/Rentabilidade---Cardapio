@@ -295,7 +295,7 @@ export function EngenhariaCardapio() {
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
                 {lista.map((v) => { const sit = v.vCustoMedio ? custoVendas.custoDe(v.codigo, v.lojaId, v.dias) : null; const inc = sit && indicadorIncerto(sit); return <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}
-                  {...(inc && COST_KEYS.has(c.key) && c.key !== 'vCustoMedio' ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit!).toLowerCase() } : {})}>{cellVal(v, c)}{c.key === 'vCustoMedio' && <CustoMarca res={sit} titulo={v.item} />}</td>)}</tr> })}
+                  {...(inc && COST_KEYS.has(c.key) && c.key !== 'vCustoMedio' ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit!).toLowerCase() } : {})}>{c.key === 'vCustoMedio' && <CustoMarca res={sit} titulo={v.item} />}{cellVal(v, c)}</td>)}</tr> })}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
           </tbody>
@@ -306,7 +306,7 @@ export function EngenhariaCardapio() {
       </div>
       <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
         Custo de cada venda = receita e custo vigentes no dia da venda (média do período ponderada pela quantidade de cada dia).
-        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado).' : ''}
+        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado). Essa limitação não gera ícone por linha, mas continua considerada nos cálculos; o ícone aparece quando há outra condição.' : ''}
         {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
       </div>
 

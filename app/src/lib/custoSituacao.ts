@@ -34,7 +34,9 @@ export const COND_LABEL: Record<Cond, string> = {
 // ordem de gravidade (para o ícone e para a lista de detalhes)
 export const COND_ORDEM: Cond[] = ['alerta_elevado', 'alerta_moderado', 'parcial', 'sem_custo', 'estimado', 'herdado', 'sem_historico', 'receita_atual', 'rascunho', 'inativo']
 
-export type Nota = { cond: Cond; texto: string }
+// historica = a condição vem SÓ da falta de histórico antes de 10/12/2026 (fica registrada e entra nas análises;
+// a tela não mostra ícone por causa dela — a limitação é avisada no rodapé)
+export type Nota = { cond: Cond; texto: string; historica?: boolean }
 export type CustoRes = { valor: number; conds: Cond[]; notas: Nota[] }
 
 // custo teórico de um processado numa loja (tabela custo_teorico ou custo_teorico_historico)
@@ -56,6 +58,7 @@ export type SitCtx = {
   historico?: boolean                            // true = teórico é o vigente NA DATA (Engenharia/Curva ABC)
   inativos?: Set<string>                         // insumo_id inativo no cadastro (condição INFORMATIVA, independente do custo)
   custoMedioData?: (insumoId: string) => number  // custo médio do estoque NA DATA (linha do tempo pré-calculada); substitui custoMedioNaData
+  antesHistorico?: boolean                       // a data é anterior ao início do histórico (10/12/2026)
 }
 
 // combos/meia porção: qual ficha representa o produto? prefere ATIVA, depois RASCUNHO; ARQUIVADA só se for a única
@@ -93,16 +96,18 @@ function insDe(insumos: InsumoLike[] | undefined, id: string): InsumoLike | unde
 class Acc {
   conds = new Set<Cond>()
   notas: Nota[] = []
-  private vistos = new Set<string>()
-  add(cond: Cond, texto: string) {
+  private vistos = new Map<string, Nota>()
+  add(cond: Cond, texto: string, historica = false) {
     this.conds.add(cond)
     const k = cond + '§' + texto
-    if (!this.vistos.has(k)) { this.vistos.add(k); this.notas.push({ cond, texto }) }
+    const ja = this.vistos.get(k)
+    if (!ja) { const n: Nota = historica ? { cond, texto, historica: true } : { cond, texto }; this.vistos.set(k, n); this.notas.push(n) }
+    else if (ja.historica && !historica) delete ja.historica   // ocorreu também FORA do período sem histórico → é real
   }
-  merge(o: { conds: Cond[]; notas: Nota[] }) { o.notas.forEach((n) => this.add(n.cond, n.texto)); o.conds.forEach((c) => this.conds.add(c)) }
+  merge(o: { conds: Cond[]; notas: Nota[] }) { o.notas.forEach((n) => this.add(n.cond, n.texto, !!n.historica)); o.conds.forEach((c) => this.conds.add(c)) }
   res(valor: number): CustoRes {
     const conds = COND_ORDEM.filter((c) => this.conds.has(c))
-    const notas = [...this.notas].sort((a, b) => COND_ORDEM.indexOf(a.cond) - COND_ORDEM.indexOf(b.cond))
+    const notas = this.notas.map((n) => ({ ...n })).sort((a, b) => COND_ORDEM.indexOf(a.cond) - COND_ORDEM.indexOf(b.cond))
     return { valor, conds, notas }
   }
 }
@@ -151,22 +156,24 @@ function baseProcessadoLoja(insumoId: string, loja: string, ctx: SitCtx, acc: Ac
     return +(t.custo_kg_parcial || 0)
   }
   // sem teórico utilizável → referência SEMPRE marcada
-  if (ctx.historico) acc.add('sem_historico', `${nome}: sem custo teórico registrado na data (histórico começa em 10/12/2026)`)
+  // h = a estimativa decorre SÓ da data ser anterior ao histórico (nenhum teórico registrado ainda)
+  const h = !!ctx.historico && !!ctx.antesHistorico && !t
+  if (ctx.historico) acc.add('sem_historico', `${nome}: sem custo teórico registrado na data (histórico começa em 10/12/2026)`, h)
   const motivo = t && t.situacao === 'invalido' ? `custo teórico inválido${mot ? ` (${mot})` : ''}` : 'sem custo teórico'
   const b = ctx.base
   if (ctx.historico) {
     const c = ctx.custoMedioData ? ctx.custoMedioData(insumoId) : (b.dataLimite && (b.entradas || b.saidas) ? custoMedioNaData(insumoId, b.dataLimite, b).custo : 0)
-    if (c > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o custo médio do estoque na data`); return c }
+    if (c > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o custo médio do estoque na data`, h); return c }
   }
   const sal = saldoLoja(b.saldos as SaldoLike[] | undefined, loja, insumoId)
   if (sal > 0) {
-    acc.add('estimado', `${nome}: ${motivo} — usa o custo oficial do estoque como referência`)
+    acc.add('estimado', `${nome}: ${motivo} — usa o custo oficial do estoque como referência`, h)
     if (ctx.herdados?.has(chave(loja, insumoId))) acc.add('herdado', `${nome}: o custo oficial foi gravado pela ficha antiga e não é validado`)
     return sal
   }
   const ins = insDe(b.insumos, insumoId)
   const pc = ins && +(ins.preco_compra || 0) > 0 ? +(ins.preco_compra || 0) : 0
-  if (pc > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o preço do cadastro como referência`); return pc }
+  if (pc > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o preço do cadastro como referência`, h); return pc }
   acc.add('sem_custo', `${nome}: ${motivo} e sem custo de referência`); acc.add('parcial', `${nome}: sem custo disponível`)
   return 0
 }
@@ -259,4 +266,6 @@ export function juntarSituacoes(partes: (CustoRes | null | undefined)[], valor: 
 
 // indicadores (CMV, margem, markup) carregam a condição do custo — só as que mudam o número
 export const indicadorIncerto = (r: CustoRes) => r.conds.some((c) => c === 'parcial' || c === 'sem_custo' || c === 'estimado' || c === 'sem_historico' || c === 'receita_atual')
+// condições que merecem ÍCONE na linha (as só-históricas ficam no rodapé)
+export const notasVisiveis = (r: CustoRes) => r.notas.filter((n) => !n.historica)
 export const textoCondicoes = (r: CustoRes) => r.conds.map((c) => COND_LABEL[c]).join(' · ')

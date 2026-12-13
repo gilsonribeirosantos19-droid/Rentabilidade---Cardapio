@@ -326,7 +326,7 @@ export function FichasTecnicas() {
                     <td>{f.nome}</td>
                     <td style={{ color: '#475569' }}>{f.categoria || '—'}</td>
                     <td style={{ color: '#64748b', fontSize: 12 }}>{f.rendimento_porcoes || 1} un</td>
-                    <td className="r mono">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={sit} titulo={f.nome} /></td>
+                    <td className="r mono"><CustoMarca res={sit} titulo={f.nome} />{custo > 0 ? brl(custo) : '—'}</td>
                     <td className="r mono">{pv > 0 ? brl(pv) : '—'}</td>
                     <td className="r mono" {...inc}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</td>
                     <td className="r mono" {...inc}>{margem !== null ? margem.toFixed(1) + '%' : '—'}</td>
@@ -532,7 +532,7 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
   const rendProcG = ficha.insumo_vinculado_id && Number(ficha.rendimento_receita_g) > 0 ? Number(ficha.rendimento_receita_g) : 0
   const finCards = (
     <div className="fin-grid">
-      <div className="fin-card"><div className="l">{rendProcG ? 'Custo/kg (teórico)' : 'Custo/un (teórico)'}</div><div className="v">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={m.sit} titulo={ficha.nome} /></div></div>
+      <div className="fin-card"><div className="l">{rendProcG ? 'Custo/kg (teórico)' : 'Custo/un (teórico)'}</div><div className="v"><CustoMarca res={m.sit} titulo={ficha.nome} />{custo > 0 ? brl(custo) : '—'}</div></div>
       <div className="fin-card"><div className="l">Preço de venda</div><div className="v">{pv > 0 ? brl(pv) : '—'}</div></div>
       <div className="fin-card"><div className="l">CMV%</div><div className="v" style={{ color: cmvColor, ...incV }}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</div></div>
       <div className="fin-card"><div className="l">Margem (R$)</div><div className="v">{margemRs !== null ? brl(margemRs) : '—'}</div></div>

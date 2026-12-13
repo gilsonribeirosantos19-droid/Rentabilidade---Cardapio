@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { custoFichaPorcao, custoMedioNaData, type CostCtx, type FichasByProduto } from './cost'
 import { linhaDoTempoCusto } from './custoLinhaTempo'
-import { chave, custoFichaSituacao, custoBaseSituacao, indicadorIncerto, escolherFichaPorProduto, type SitCtx, type TeoricoLinha, type AlertaLinha } from './custoSituacao'
+import { chave, custoFichaSituacao, custoBaseSituacao, indicadorIncerto, notasVisiveis, juntarSituacoes, escolherFichaPorProduto, type SitCtx, type TeoricoLinha, type AlertaLinha } from './custoSituacao'
 
 const insumos = [
   { id: 'salmao', preco_compra: 70, unidade_medida: 'kg', rendimento_pct: 80 },
@@ -165,4 +165,25 @@ it('combo com ficha em RASCUNHO recebe sinalização específica (sem esconder o
   const r = custoFichaSituacao([{ produto_id: 'P3', quantidade_g: 1 }], 1, ['L1'], vazio(), fbp)
   expect(r.valor).toBeGreaterThan(0)
   expect(r.conds).toContain('rascunho')
+})
+
+// opção B (dono 13/12): antes de 10/12 a estimativa só-histórica fica registrada, mas sem ícone na linha
+const pratoShari = [{ insumo_id: 'shari', quantidade_g: 150 }]
+it('antes do histórico: estimado REGISTRADO, porém marcado histórico (sem ícone)', () => {
+  const r = custoFichaSituacao(pratoShari, 1, ['L1'], vazio({ processados: new Set(['shari']), historico: true, antesHistorico: true }))
+  expect(r.conds).toEqual(expect.arrayContaining(['sem_historico', 'estimado']))
+  expect(indicadorIncerto(r)).toBe(true)
+  expect(notasVisiveis(r)).toHaveLength(0)
+})
+it('antes do histórico + outra condição: o ícone continua (só a outra fica visível)', () => {
+  const hist = custoFichaSituacao(pratoShari, 1, ['L1'], vazio({ processados: new Set(['shari']), historico: true, antesHistorico: true }))
+  const r = juntarSituacoes([hist, { valor: 0, conds: ['parcial', 'sem_custo'], notas: [{ cond: 'sem_custo', texto: 'X: sem custo' }, { cond: 'parcial', texto: 'X: sem custo' }] }], hist.valor)
+  expect(notasVisiveis(r).map((n) => n.cond)).toEqual(expect.arrayContaining(['parcial', 'sem_custo']))
+  expect(notasVisiveis(r).some((n) => n.cond === 'estimado')).toBe(false)
+})
+it('mesma estimativa também em dia COM histórico: deixa de ser só-histórica', () => {
+  const antes = custoFichaSituacao(pratoShari, 1, ['L1'], vazio({ processados: new Set(['shari']), historico: true, antesHistorico: true }))
+  const depois = custoFichaSituacao(pratoShari, 1, ['L1'], vazio({ processados: new Set(['shari']), historico: true }))
+  const r = juntarSituacoes([antes, depois], antes.valor)
+  expect(notasVisiveis(r).some((n) => n.cond === 'estimado')).toBe(true)
 })

@@ -321,7 +321,7 @@ export function CurvaAbcVendas() {
             {!lista.length
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
-                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <><span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span><CustoMarca res={custoVendas.custoDe(v.codigo, v.lojaId, v.dias)} titulo={v.item} /></>) : cellVal(v, c)}</td>)}</tr>)}
+                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <><CustoMarca res={custoVendas.custoDe(v.codigo, v.lojaId, v.dias)} titulo={v.item} /><span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span></>) : cellVal(v, c)}</td>)}</tr>)}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
           </tbody>
@@ -333,7 +333,7 @@ export function CurvaAbcVendas() {
 
       <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
         Classe (Margem): cada venda custeada com a receita e o custo vigentes no dia da venda.
-        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado).' : ''}
+        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado). Essa limitação não gera ícone por linha, mas continua considerada nos cálculos; o ícone aparece quando há outra condição.' : ''}
         {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '8px 2px', flexWrap: 'wrap', fontSize: 11, color: '#64748b' }}>

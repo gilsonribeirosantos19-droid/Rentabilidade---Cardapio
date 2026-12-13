@@ -3,30 +3,34 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, CircleDashed } from 'lucide-react'
-import { COND_LABEL, textoCondicoes, type CustoRes } from '../lib/custoSituacao'
+import { COND_LABEL, notasVisiveis, type CustoRes } from '../lib/custoSituacao'
 
 export const AVISO_SEM_MARCA = 'Custos sem marca: nenhuma condição foi detectada pelas regras atuais — isso não é garantia de que o custo está correto.'
 
 export function CustoMarca({ res, titulo }: { res?: CustoRes | null; titulo?: string }) {
   const [aberto, setAberto] = useState(false)
   if (!res || !res.conds.length) return null
-  const alerta = res.conds.includes('alerta_elevado') ? 'elevado' : res.conds.includes('alerta_moderado') ? 'moderado' : null
+  const vis = notasVisiveis(res)
+  if (!vis.length) return null   // só a limitação do histórico (antes de 10/12) → aviso no rodapé, sem ícone
+  const visConds = new Set(vis.map((n) => n.cond))
+  const alerta = visConds.has('alerta_elevado') ? 'elevado' : visConds.has('alerta_moderado') ? 'moderado' : null
   const cor = alerta === 'elevado' ? 'var(--red, #ef4444)' : alerta === 'moderado' ? 'var(--amber, #f59e0b)' : '#94a3b8'
   const Ico = alerta ? AlertTriangle : CircleDashed
   // mesma observação com várias condições (ex.: incompleto + ingrediente sem custo) = UMA linha, condições juntas
   const porTexto = new Map<string, string[]>()
-  for (const n of res.notas) { const l = porTexto.get(n.texto) || []; if (!l.includes(COND_LABEL[n.cond])) l.push(COND_LABEL[n.cond]); porTexto.set(n.texto, l) }
+  for (const n of res.notas) { if (n.historica) continue; const l = porTexto.get(n.texto) || []; if (!l.includes(COND_LABEL[n.cond])) l.push(COND_LABEL[n.cond]); porTexto.set(n.texto, l) }
   const agrupadas: [string, string][] = [...porTexto].map(([texto, labels]) => [labels.join(' · '), texto])
   const rows: [string, string][] = [
     ...agrupadas.slice(0, 40),
     ...(agrupadas.length > 40 ? [['…', `mais ${agrupadas.length - 40} observação(ões)`] as [string, string]] : []),
+    ...(res.notas.some((n) => n.historica) ? [['Período anterior a 10/12/2026', 'Parte dos dias usa receita atual / custo estimado por falta de histórico (ver rodapé)'] as [string, string]] : []),
     ['Observação', 'As condições são informativas e não alteram o custo do estoque. Correções seguem pela origem (Frente 4).'],
   ]
   return (
     <>
-      <button type="button" className="custo-marca" title={textoCondicoes(res) + ' — clique para ver os detalhes'}
+      <button type="button" className="custo-marca" title={[...new Set(vis.map((n) => COND_LABEL[n.cond]))].join(' · ') + ' — clique para ver os detalhes'}
         onClick={(e) => { e.stopPropagation(); setAberto(true) }}
-        style={{ background: 'none', border: 0, padding: 0, marginLeft: 4, cursor: 'pointer', verticalAlign: '-2px', lineHeight: 0 }}>
+        style={{ background: 'none', border: 0, padding: 0, marginRight: 5, cursor: 'pointer', verticalAlign: '-2px', lineHeight: 0 }}>
         <Ico size={13} strokeWidth={1.9} color={cor} aria-hidden />
       </button>
       {aberto && createPortal(
