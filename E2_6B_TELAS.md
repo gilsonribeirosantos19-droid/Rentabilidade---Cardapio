@@ -55,3 +55,22 @@ Diferença de cadastro: Fichas Técnicas e Precificação carregam só insumos a
 ## 5. Limitação aceita (dono, 13/12/2026)
 
 Custo oficial dos processados fica parado no último valor gravado pela ficha antiga (identificado como herdado, não validado) até movimentação legítima ou regularização pelo motor com permissão, justificativa e auditoria. Inventário não altera custo unitário só por existir contagem. Temporário até o PCP.
+
+## 6. Testes no Ambiente de Testes (13/12/2026)
+
+| Teste | Resultado |
+|---|---|
+| T1 impressão digital antes | saldo_estoque 15 linhas `a579773d…` · insumos 270 linhas `5d75cdc0…` · trava P2 = 0 · funções que gravam custo: só motor (`aplicar_recalc_custo_medio`, `estoque_movimentar`, `transferir_estoque`) |
+| Ação | Ficha de processado "Shari" criada e editada/salva no preview (tenant 0001), 01:22 |
+| T2 impressão digital depois | **Idêntica** ao T1 (15 `a579773d…` · 270 `5d75cdc0…`) · trava P2 = 0 → salvar ficha não grava custo |
+| Testes automáticos | 226/226 (14 do custo com situação) · build OK |
+
+## 7. Comparação antes × depois — custo/kg dos processados por loja (T3, somente leitura)
+
+| Empresa | Igual (≤5%) | 5–30% | >30% | Sem custo oficial antes |
+|---|---|---|---|---|
+| Sushi PN | 34 | 41 | 20 | 22 |
+| Mori | — | 2 | 1 | 9 |
+| Joya | 5 | 2 | — | — |
+
+Maiores diferenças: Empanação Hot R$ 13,00 → ~R$ 2,00–3,02 em 8 lojas (−77% a −85%; achado já conhecido da E2.6a); molhos sobem (Molho Ceviche +32% a +50%, Geleia Maracujá +32% a +63%, Molho Spice +73% parcial); Shimeji Refogado −44%, Crispy Couve −32%, Chassu (Mori) −40%. Shari na Matriz (CD) R$ 1,15 → R$ 0,10 parcial — CD fica fora do custo dos pratos. Comparação é por kg do processado; o efeito no prato depende da gramagem usada.

@@ -65,7 +65,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | V4a — conferência noturna, agendador, alertas | Conferência sem falha | ✅ concluída 13/12 (conferência 12/12 03:15: 3.069 itens, 0 falhas; fila 436/436 com sucesso; 2 alterações da conferência explicadas — só contagem de compras, sem efeito) |
 | V4b — validação prática da fila | Toda alteração real de custo médio reavaliada | ✅ concluída 13/12 (128 de 128 itens reavaliados, 154 mudanças reais, 0 falhas) |
 | V5 — registro da validação | Script recusa se algo faltar; idempotente | ✅ concluída 13/12 00:52 (pré-verificação 8/8 OK; trava P2 = 0) |
-| Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | 🔧 preparado em preview 13/12 (E2_6B_TELAS.md) — falta teste no tenant 0001 + conferência |
+| Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | 🔧 preparado em preview 13/12 (E2_6B_TELAS.md) — testes T1–T3 OK 13/12 (salvar ficha não grava custo); falta conferência visual do dono |
 | Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | 📋 |
 
 ### Bloco B — Recebimento de notas
