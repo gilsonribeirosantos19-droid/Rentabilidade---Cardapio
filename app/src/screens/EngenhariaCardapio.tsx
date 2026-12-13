@@ -3,7 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { useLoja } from '../lib/loja'
 import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/db'
-import { custoFichaPorcao } from '../lib/cost'
+import { useCustoVendas } from '../lib/useCustoVendas'
+import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
+import { indicadorIncerto, textoCondicoes } from '../lib/custoSituacao'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './faturamento.css'
@@ -190,39 +192,13 @@ export function EngenhariaCardapio() {
     }
   }
 
-  // ── custo da ficha por produto (de-para código PDV → produto → ficha), POR LOJA ──
-  const { data: engProdutos = [] } = useQuery({ queryKey: ['eng-prod', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; codigo_pdv?: string }>((f, t) => supabase.from('produtos').select('id,codigo_pdv').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engFichas = [] } = useQuery({ queryKey: ['eng-fichas', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<FichaEng>((f, t) => supabase.from('fichas_tecnicas').select('id,produto_id,rendimento_porcoes,status,insumo_vinculado_id,rendimento_receita_g,itens_ficha(insumo_id,produto_id,quantidade_g)').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engInsumos = [] } = useQuery({ queryKey: ['eng-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }>((f, t) => supabase.from('insumos').select('id,preco_compra,rendimento_pct,unidade_medida,unidade_compra').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engSaldos = [] } = useQuery({ queryKey: ['eng-sld', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ insumo_id: string; custo_medio?: number; loja_id?: string }>((f, t) => supabase.from('saldo_estoque').select('insumo_id,custo_medio,loja_id').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  // histórico de movimentos ATÉ o fim do período → custo médio reconstruído NA DATA (custo do mês, não o de hoje)
-  const { data: engEntradas = [] } = useQuery({ queryKey: ['eng-ent', tenantId, ate], enabled: !!tenantId && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque').select('insumo_id,quantidade,custo_unitario,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
-  const { data: engSaidas = [] } = useQuery({ queryKey: ['eng-sai', tenantId, ate], enabled: !!tenantId && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
-  const prodByCod = useMemo(() => { const m = new Map<string, string>(); engProdutos.forEach((p) => { const c = (p.codigo_pdv || '').trim(); if (c) m.set(c, p.id) }); return m }, [engProdutos])
-  const fichaByProduto = useMemo(() => { const m = new Map<string, FichaEng>(); engFichas.forEach((f) => { if (f.produto_id) m.set(f.produto_id, f) }); return m }, [engFichas])
-  // mapa produto_id -> ficha base, p/ combos/meia porção descerem no custo (custoFichaPorcao recursivo)
-  // só fichas não arquivadas; semi-acabado (insumo_vinculado + rendimento_receita_g) é custeado POR KG (igual à Ficha Técnica)
-  const fichasCostMap = useMemo(() => { const m = new Map<string, { itens: { insumo_id?: string; produto_id?: string | null; quantidade_g?: number }[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null }>(); engFichas.forEach((f) => { if (f.produto_id && (f.status || 'ativa') !== 'arquivada') m.set(f.produto_id, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes || 1, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g }) }); return m }, [engFichas])
-  // movimentos por loja (p/ reconstruir o custo médio na data, por loja)
-  const engEntByLoja = useMemo(() => { const m: Record<string, Mov[]> = {}; engEntradas.forEach((e) => { const k = e.loja_id || ''; (m[k] = m[k] || []).push(e) }); return m }, [engEntradas])
-  const engSaiByLoja = useMemo(() => { const m: Record<string, Mov[]> = {}; engSaidas.forEach((s) => { const k = s.loja_id || ''; (m[k] = m[k] || []).push(s) }); return m }, [engSaidas])
-  // custo unitário da ficha por loja, RECONSTRUÍDO na data final do período (custo do MÊS) → cache por (loja, produto)
-  const rowsComCusto = useMemo(() => {
-    const cache = new Map<string, number>()
-    return rows.map((v) => {
-      const pid = prodByCod.get(String(v.codigo).trim())
-      const ficha = pid ? fichaByProduto.get(pid) : undefined
-      if (!ficha || !(ficha.itens_ficha || []).length) return v
-      const key = (v.lojaId || '') + '|' + pid
-      let custoUnit = cache.get(key)
-      if (custoUnit == null) {
-        const ctxL = { entradas: engEntByLoja[v.lojaId || ''] || [], saidas: engSaiByLoja[v.lojaId || ''] || [], insumos: engInsumos, saldos: engSaldos, dataLimite: ate, strictLoja: true }
-        custoUnit = custoFichaPorcao(ficha.itens_ficha || [], ficha.rendimento_porcoes || 1, v.lojaId || null, ctxL, fichasCostMap, new Set())
-        cache.set(key, custoUnit)
-      }
-      return custoUnit > 0 ? { ...v, vCustoMedio: custoUnit } : v
-    })
-  }, [rows, prodByCod, fichaByProduto, fichasCostMap, engEntByLoja, engSaiByLoja, engInsumos, engSaldos, ate])
+  // ── custo da ficha por produto (código PDV → produto → ficha), POR LOJA, NA DATA FINAL do período ──
+  // E2.6b: fonte única lib/useCustoVendas (receita e custo teórico vigentes na data; sem custo de hoje no passado)
+  const custoVendas = useCustoVendas(tenantId, de, ate)
+  const rowsComCusto = useMemo(() => rows.map((v) => {
+    const r = custoVendas.custoDe(v.codigo, v.lojaId)
+    return r && r.valor > 0 ? { ...v, vCustoMedio: r.valor } : v
+  }), [rows, custoVendas])
 
   const preLista = useMemo(() => {
     const q = norm(busca.trim())
@@ -317,7 +293,8 @@ export function EngenhariaCardapio() {
             {!lista.length
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
-                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{cellVal(v, c)}</td>)}</tr>)}
+                {lista.map((v) => { const sit = v.vCustoMedio ? custoVendas.custoDe(v.codigo, v.lojaId) : null; const inc = sit && indicadorIncerto(sit); return <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}
+                  {...(inc && COST_KEYS.has(c.key) && c.key !== 'vCustoMedio' ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit!).toLowerCase() } : {})}>{cellVal(v, c)}{c.key === 'vCustoMedio' && <CustoMarca res={sit} titulo={v.item} />}</td>)}</tr> })}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
           </tbody>
@@ -325,6 +302,11 @@ export function EngenhariaCardapio() {
             <tr>{visCols.map((c, i) => <td key={c.key} className={c.cls}>{c.sum ? fmt(tot[c.key] || 0, c.fmt) : (i === 0 ? `${lista.length} itens` : '')}</td>)}</tr>
           </tfoot>}
         </table>
+      </div>
+      <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
+        Custo do período = custo na data final ({ate ? ate.split('-').reverse().join('/') : '—'}): receita e custo teórico vigentes na data.
+        {custoVendas.antesDoHistorico ? ' Período anterior a 10/12/2026: sem histórico de receitas e de custo teórico — processados usam o custo médio do estoque na data (estimado).' : ''}
+        {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
       </div>
 
       {colsOpen && <>

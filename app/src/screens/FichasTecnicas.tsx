@@ -6,7 +6,10 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
-import { custoDoInsumo } from '../lib/cost'
+import { type FichasByProduto } from '../lib/cost'
+import { custoBaseSituacao, custoFichaSituacao, custoIngredienteSituacao, indicadorIncerto, textoCondicoes, type CustoRes, type SitCtx } from '../lib/custoSituacao'
+import { useCustoSituacaoAtual } from '../lib/useCustoSituacao'
+import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
 import { FichaModal } from './FichaModal'
 import { brlCur as brl } from '../lib/format'
 import { imprimirFichaOperacional, ehReferencia, montarLinhasPar, type OpOpcoes } from '../lib/fichaOperacional'
@@ -32,7 +35,7 @@ const uniq = (a: (string | undefined)[]) => [...new Set(a.filter(Boolean) as str
 type PrintCtx = {
   insMap: Record<string, Insumo>; produtoById: Record<string, ProdutoMin>; processadoIds: Set<string>
   custoItem: (it: Item) => number; custoBase: (ins: Insumo) => number
-  metricas: (f: Ficha) => { custo: number; pv: number; cmv: number | null; margem: number | null }
+  metricas: (f: Ficha) => { custo: number; pv: number; cmv: number | null; margem: number | null; sit?: CustoRes }
   codigo: (f: Ficha) => string; statusText: (f: Ficha) => string
 }
 const _esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => (({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' } as Record<string, string>)[c]))
@@ -161,50 +164,53 @@ export function FichasTecnicas() {
   // insumos que SÃO processados (têm ficha vinculada) → "Produto Intermediário"; o resto = "Matéria Prima"
   const processadoIds = useMemo(() => new Set(fichas.filter((f) => f.insumo_vinculado_id).map((f) => f.insumo_vinculado_id as string)), [fichas])
 
-  // ── custo ── FONTE ÚNICA: usa `custoDoInsumo` (lib/cost.ts) em modo ESTRITO POR LOJA.
-  //   Regra: custo médio da loja (Ponta Negra p/ ficha) → preço de compra do insumo → zero.
-  //   NÃO usa custo de outra loja / média geral (o strictLoja garante isso). Mesma função do resto do app.
+  // ── custo ── E2.6b (13/12/2026): FONTE ÚNICA = lib/custoSituacao (espelho de custoFichaPorcao, modo ESTRITO POR LOJA).
+  //   Insumo comprado: custo médio da loja (Ponta Negra em "Todas") → cadastro (ESTIMADO) → sem custo (PARCIAL).
+  //   Insumo PROCESSADO: custo TEÓRICO da loja (E2.6a); sem teórico → referência marcada (nunca em silêncio).
+  //   Cada custo carrega sua SITUAÇÃO (parcial / estimado / herdado / suspeita) — as condições coexistem.
   const costCtx = useMemo(() => ({ saldos, insumos, strictLoja: true }), [saldos, insumos])
-  const custoBase = (ins: Insumo) => custoDoInsumo(ins.id, lojaCusto || null, costCtx)
-  const custoIngrediente = (ins: Insumo, qtdG: number) => {
-    const cb = custoBase(ins)
-    const um = (ins.unidade_medida || ins.unidade_compra || 'g').toLowerCase()
-    if (um === 'un' || um === 'pct' || um === 'cx') return cb * qtdG
-    return cb / ((ins.rendimento_pct || 100) / 100) / 1000 * qtdG
+  const sitDados = useCustoSituacaoAtual(tenantId)
+  const sitCtx: SitCtx = useMemo(() => ({
+    base: costCtx, processados: processadoIds, teorico: sitDados.teorico, alertas: sitDados.alertas, herdados: sitDados.herdados,
+    nomes: Object.fromEntries(insumos.map((i) => [i.id, i.nome || 'ingrediente'])),
+  }), [costCtx, processadoIds, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos])
+  const lojasCusto = useMemo(() => [lojaCusto || ''], [lojaCusto])
+  // combos/meia porção descem para a ficha do produto NÃO arquivada (mesma regra da Precificação / lib/cost)
+  const fbp: FichasByProduto = useMemo(() => new Map(fichas.filter((f) => f.produto_id && (f.status || 'ativa') !== 'arquivada').map((f) => [f.produto_id!, {
+    itens: (f.itens_ficha || []).map((it) => ({ insumo_id: it.insumo_id || undefined, produto_id: it.produto_id, quantidade_g: it.quantidade_g })),
+    rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g,
+  }])), [fichas])
+  const nomesProd = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p.nome || 'produto'])), [produtos])
+  // custo de 1 porção (ou 1 kg/L, se for processado) com situação — cache por ficha
+  const sitCache = useMemo(() => new Map<string, CustoRes>(), [sitCtx, fbp, lojasCusto, nomesProd])
+  const sitFicha = (f: Ficha): CustoRes => {
+    const hit = sitCache.get(f.id); if (hit) return hit
+    const itens = (f.itens_ficha || []).map((it) => ({ insumo_id: it.insumo_id || undefined, produto_id: it.produto_id, quantidade_g: it.quantidade_g }))
+    const semi = !!f.insumo_vinculado_id && Number(f.rendimento_receita_g) > 0
+    const seen = new Set<string>(f.produto_id ? [f.produto_id] : [])
+    const r = custoFichaSituacao(itens, semi ? 1 : (Number(f.rendimento_porcoes) > 0 ? Number(f.rendimento_porcoes) : 1), lojasCusto, sitCtx, fbp, seen, nomesProd)
+    const out = semi ? { ...r, valor: r.valor / (Number(f.rendimento_receita_g) / 1000) } : r
+    sitCache.set(f.id, out); return out
   }
-  // mesmo cálculo, mas PARA UMA LOJA específica — usado ao salvar um processado com custo POR LOJA.
-  const custoIngLoja = (ins: Insumo, qtdG: number, lojaId: string) => {
-    const cb = custoDoInsumo(ins.id, lojaId || null, costCtx)
-    const um = (ins.unidade_medida || ins.unidade_compra || 'g').toLowerCase()
-    if (um === 'un' || um === 'pct' || um === 'cx') return cb * qtdG
-    return cb / ((ins.rendimento_pct || 100) / 100) / 1000 * qtdG
-  }
-  const custoProduto = (pid: string, seen: Set<string>): number => {
-    if (seen.has(pid)) return 0                    // ciclo real (pid já está no caminho atual)
-    const s2 = new Set(seen); s2.add(pid)          // clone POR RAMO: não deduplica irmãos legítimos (combo com o mesmo produto 2x / sub-produto compartilhado)
-    const f = fichaByProduto[pid]
-    return f ? custoFicha(f, s2) : 0
-  }
-  const custoItem = (it: Item, seen: Set<string>): number => {
+  const custoBase = (ins: Insumo) => custoBaseSituacao(ins.id, lojasCusto, sitCtx).valor
+  const custoIngSit = (ins: Insumo, qtdG: number) => custoIngredienteSituacao(ins, qtdG, lojasCusto, sitCtx)
+  const custoIngrediente = (ins: Insumo, qtdG: number) => custoIngSit(ins, qtdG).valor
+  const custoProdutoSit = (pid: string): CustoRes => { const f = fichaByProduto[pid]; return f ? sitFicha(f) : { valor: 0, conds: ['parcial'], notas: [{ cond: 'parcial', texto: (nomesProd[pid] || 'produto') + ': sem ficha técnica — não entra no custo' }] } }
+  const custoItem = (it: Item, _seen?: Set<string>): number => {
     const q = Number(it.quantidade_g) || 0
-    if (it.produto_id) return custoProduto(it.produto_id, seen) * q
+    if (it.produto_id) return custoProdutoSit(it.produto_id).valor * q
     const ins = insMap[it.insumo_id || '']
     return ins ? custoIngrediente(ins, q) : 0
   }
-  const custoTotal = (f: Ficha, seen = new Set<string>()) => (f.itens_ficha || []).reduce((a, it) => a + custoItem(it, seen), 0)
-  function custoFicha(f: Ficha, seen = new Set<string>()): number {
-    if (f.insumo_vinculado_id && Number(f.rendimento_receita_g) > 0) return custoTotal(f, seen) / (Number(f.rendimento_receita_g) / 1000)
-    const por = Number(f.rendimento_porcoes) > 0 ? Number(f.rendimento_porcoes) : 1
-    return custoTotal(f, seen) / por
-  }
 
   const metricas = (f: Ficha) => {
-    const custo = custoFicha(f)
+    const sit = sitFicha(f)
+    const custo = sit.valor
     // preço de venda: o da ficha se tiver; senão vem do PRODUTO cadastrado (fallback automático)
     const pv = Number(f.preco_venda) || Number(f.produto_id ? produtoById[f.produto_id]?.preco_venda : 0) || 0
     const cmv = custo > 0 && pv > 0 ? (custo / pv) * 100 : null
     const margem = custo > 0 && pv > 0 ? ((pv - custo) / pv) * 100 : null
-    return { custo, pv, cmv, margem }
+    return { custo, pv, cmv, margem, sit }
   }
   const statusPill = (f: Ficha, cmv: number | null, pv: number) => {
     if (f.status === 'rascunho') return { t: 'Rascunho', bg: '#f1f5f9', c: '#64748b' }
@@ -303,18 +309,19 @@ export function FichasTecnicas() {
             {isLoading ? <tr><td colSpan={10} className="empty">Carregando…</td></tr>
               : filtrada.length === 0 ? <tr><td colSpan={10} className="empty" style={{ height: 70 }}>Nenhuma ficha encontrada</td></tr>
               : filtrada.map((f) => {
-                const { custo, pv, cmv, margem } = metricas(f)
+                const { custo, pv, cmv, margem, sit } = metricas(f)
                 const st = statusPill(f, cmv, pv)
+                const inc = indicadorIncerto(sit) ? { style: { color: '#334155', ...INCERTO_STYLE }, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : { style: { color: '#334155' } }
                 return (
                   <tr key={f.id} onClick={() => setVer(f)}>
                     <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fichaCodigo(f)}</td>
                     <td>{f.nome}</td>
                     <td style={{ color: '#475569' }}>{f.categoria || '—'}</td>
                     <td style={{ color: '#64748b', fontSize: 12 }}>{f.rendimento_porcoes || 1} un</td>
-                    <td className="r mono">{custo > 0 ? brl(custo) : '—'}</td>
+                    <td className="r mono">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={sit} titulo={f.nome} /></td>
                     <td className="r mono">{pv > 0 ? brl(pv) : '—'}</td>
-                    <td className="r mono" style={{ color: '#334155' }}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</td>
-                    <td className="r mono" style={{ color: '#334155' }}>{margem !== null ? margem.toFixed(1) + '%' : '—'}</td>
+                    <td className="r mono" {...inc}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</td>
+                    <td className="r mono" {...inc}>{margem !== null ? margem.toFixed(1) + '%' : '—'}</td>
                     <td style={{ color: '#64748b' }}>{st.t}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'center' }} onClick={(e) => e.stopPropagation()}>
                       {canEdit
@@ -328,7 +335,7 @@ export function FichasTecnicas() {
         </table>
       </div></div>
 
-      <div className="fic-foot">{filtrada.length} fichas</div>
+      <div className="fic-foot">{filtrada.length} fichas<span style={{ marginLeft: 12, color: '#94a3b8' }}>· Custo teórico{lojaId ? '' : ' (loja de referência: Ponta Negra)'}{sitDados.erro ? ' · situação do custo indisponível' : ''}. {AVISO_SEM_MARCA}</span></div>
 
       {menu && (<>
         <div className="kebab-backdrop" onClick={() => setMenu(null)} />
@@ -356,7 +363,7 @@ export function FichasTecnicas() {
         const pid = (!dup && editing !== 'new') ? (editing as Ficha).produto_id : null
         const prodList = (pid && !ativos.some((p) => p.id === pid)) ? (() => { const ex = produtos.find((p) => p.id === pid); return ex ? [...ativos, ex] : ativos })() : ativos
         const fecha = () => { setEditing(null); setDup(null) }
-        return <FichaModal ficha={src} titulo={dup ? 'Duplicar Ficha Técnica' : undefined} produtos={prodList} insumos={insumos} insMap={insMap} custoIng={custoIngrediente} custoIngLoja={custoIngLoja} custoProduto={(pid: string) => { const f = fichaByProduto[pid]; return f ? custoFicha(f) : 0 }} semiAcabadoDe={(pid: string) => { const f = fichaByProduto[pid]; return f && f.insumo_vinculado_id && Number(f.rendimento_receita_g) > 0 ? { insumoId: f.insumo_vinculado_id, rendG: Number(f.rendimento_receita_g) } : null }} lojas={lojas} tenantId={tenantId} onClose={fecha} onSaved={fecha} />
+        return <FichaModal ficha={src} titulo={dup ? 'Duplicar Ficha Técnica' : undefined} produtos={prodList} insumos={insumos} insMap={insMap} custoIng={custoIngrediente} custoProduto={(pid: string) => custoProdutoSit(pid).valor} custoIngSit={custoIngSit} custoProdutoSit={custoProdutoSit} semiAcabadoDe={(pid: string) => { const f = fichaByProduto[pid]; return f && f.insumo_vinculado_id && Number(f.rendimento_receita_g) > 0 ? { insumoId: f.insumo_vinculado_id, rendG: Number(f.rendimento_receita_g) } : null }} lojas={lojas} tenantId={tenantId} onClose={fecha} onSaved={fecha} />
       })()}
     </div>
   )
@@ -403,7 +410,7 @@ function OpModal({ fichas, todas, onClose, onPrint }: { fichas: Ficha[]; todas: 
 
 function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, produtoById, params, tenantId, lojaId, canEdit = true, onClose, onEdit, onOperacional }: {
   ficha: Ficha
-  m: { custo: number; pv: number; cmv: number | null; margem: number | null }
+  m: { custo: number; pv: number; cmv: number | null; margem: number | null; sit?: CustoRes }
   st: { t: string; bg: string; c: string }
   insMap: Record<string, Insumo>
   custoItem: (it: Item) => number
@@ -512,14 +519,15 @@ function VerFicha({ ficha, m, st, insMap, custoItem, custoBase, processadoIds, p
     setTimeout(() => w.print(), 300)
   }
 
+  const incV = m.sit && indicadorIncerto(m.sit) ? INCERTO_STYLE : undefined
   const finCards = (
     <div className="fin-grid">
-      <div className="fin-card"><div className="l">Custo/un</div><div className="v">{custo > 0 ? brl(custo) : '—'}</div></div>
+      <div className="fin-card"><div className="l">Custo/un (teórico)</div><div className="v">{custo > 0 ? brl(custo) : '—'}<CustoMarca res={m.sit} titulo={ficha.nome} /></div></div>
       <div className="fin-card"><div className="l">Preço de venda</div><div className="v">{pv > 0 ? brl(pv) : '—'}</div></div>
-      <div className="fin-card"><div className="l">CMV%</div><div className="v" style={{ color: cmvColor }}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</div></div>
+      <div className="fin-card"><div className="l">CMV%</div><div className="v" style={{ color: cmvColor, ...incV }}>{cmv !== null ? cmv.toFixed(1) + '%' : '—'}</div></div>
       <div className="fin-card"><div className="l">Margem (R$)</div><div className="v">{margemRs !== null ? brl(margemRs) : '—'}</div></div>
-      <div className="fin-card"><div className="l">Margem%</div><div className="v">{margemPct !== null ? margemPct.toFixed(1) + '%' : '—'}</div></div>
-      <div className="fin-card"><div className="l">Markup</div><div className="v">{markup !== null ? markup.toFixed(2) + 'x' : '—'}</div></div>
+      <div className="fin-card"><div className="l">Margem%</div><div className="v" style={incV}>{margemPct !== null ? margemPct.toFixed(1) + '%' : '—'}</div></div>
+      <div className="fin-card"><div className="l">Markup</div><div className="v" style={incV}>{markup !== null ? markup.toFixed(2) + 'x' : '—'}</div></div>
       <div className="fin-card salao"><div className="l">Margem Salão</div><div className="v" style={{ color: corMarg(margSalao) }}>{margSalao !== null ? margSalao.toFixed(1) + '%' : '—'}</div></div>
       <div className="fin-card deliv"><div className="l">Margem Delivery</div><div className="v" style={{ color: corMarg(margDeliv) }}>{margDeliv !== null ? margDeliv.toFixed(1) + '%' : '—'}</div></div>
     </div>

@@ -3,7 +3,10 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
-import { custoFichaPorcao, type CostCtx, type FichasByProduto, type FichaItem } from '../lib/cost'
+import { type CostCtx, type FichasByProduto, type FichaItem } from '../lib/cost'
+import { custoFichaSituacao, indicadorIncerto, textoCondicoes, type SitCtx } from '../lib/custoSituacao'
+import { useCustoSituacaoAtual } from '../lib/useCustoSituacao'
+import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
 import { downloadXlsx } from '../lib/excel'
 import { brlCur as brl } from '../lib/format'
 import './precificacao.css'
@@ -22,7 +25,7 @@ type Ficha = {
   insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null   // ficha de semi-acabado (processado)
 }
 type Produto = { id: string; nome?: string; grupo?: string; categoria?: string; preco_venda?: number | null; codigo_pdv?: string }
-type Insumo = { id: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }
+type Insumo = { id: string; nome?: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }
 type Saldo = { insumo_id: string; custo_medio?: number; loja_id?: string }
 type Params = { txCar: number; txIfood: number; txImp: number; margMin: number }
 
@@ -40,12 +43,14 @@ const to90 = (v: number) => {
   return +best.toFixed(2)
 }
 
+// indicador calculado sobre custo parcial/estimado: itálico pontilhado + explicação no título
+const incP = (sit: Parameters<typeof indicadorIncerto>[0]) => indicadorIncerto(sit) ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit).toLowerCase() } : {}
+
 export function Precificacao() {
   const { tenantId } = useAuth()
   const { lojaId, cdIds } = useLoja()
   // custo por loja: respeita a loja global selecionada. Em "Todas" → MÉDIA entre as lojas.
   const isTodas = !lojaId
-  const custoLoja = isTodas ? '__all__' : lojaId
 
   const [tab, setTab] = useState<'cmv' | 'trad'>('cmv')
   const [q, setQ] = useState('')
@@ -72,7 +77,7 @@ export function Precificacao() {
   })
   const { data: insumos = [] } = useQuery({
     queryKey: ['insumos-min', tenantId], enabled: !!tenantId,
-    queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,preco_compra,rendimento_pct,unidade_medida,unidade_compra').eq('tenant_id', tenantId).eq('ativo', true).order('id').range(f, t)),
+    queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,preco_compra,rendimento_pct,unidade_medida,unidade_compra,codigo_interno').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)),
   })
   const { data: saldos = [] } = useQuery({
     queryKey: ['saldos', tenantId], enabled: !!tenantId,
@@ -99,30 +104,32 @@ export function Precificacao() {
     fichas.forEach((f) => { if (f.produto_id && (f.status || 'ativa') !== 'arquivada') m.set(f.produto_id, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g }) })
     return m as FichasByProduto
   }, [fichas])
-  // em "Todas": média do custo médio de cada insumo entre as unidades de VENDA (onde tem custo > 0).
-  // Unidade CD fica fora do custo dos pratos (regra por finalidade, 10/12).
-  const avgSaldos = useMemo(() => {
-    const acc = new Map<string, { sum: number; n: number }>()
-    saldos.forEach((s) => { const cm = Number(s.custo_medio) || 0; if (cm > 0 && !cdIds.has(s.loja_id || '')) { const a = acc.get(s.insumo_id) || { sum: 0, n: 0 }; a.sum += cm; a.n++; acc.set(s.insumo_id, a) } })
-    return [...acc.entries()].map(([insumo_id, a]) => ({ insumo_id, custo_medio: a.sum / a.n, loja_id: '__all__' }))
-  }, [saldos, cdIds])
-  const costCtx: CostCtx = useMemo(() => ({ saldos: isTodas ? avgSaldos : saldos, insumos, strictLoja: true }), [isTodas, avgSaldos, saldos, insumos])
+  // E2.6b: custo com SITUAÇÃO. Uma loja → custo da loja. "Todas" → média das lojas de venda (CD fora), por insumo
+  // (cru: média do custo médio das lojas com custo — mesma regra de antes; processado: média do custo TEÓRICO das lojas).
+  const costCtx: CostCtx = useMemo(() => ({ saldos, insumos, strictLoja: true }), [saldos, insumos])
+  const lojasCusto = useMemo(() => isTodas ? [...new Set(saldos.map((s) => s.loja_id || '').filter((l) => l && !cdIds.has(l)))] : [lojaId as string], [isTodas, saldos, cdIds, lojaId])
+  const sitDados = useCustoSituacaoAtual(tenantId)
+  const processados = useMemo(() => new Set(fichas.filter((f) => f.insumo_vinculado_id).map((f) => f.insumo_vinculado_id as string)), [fichas])
+  const sitCtx: SitCtx = useMemo(() => ({ base: costCtx, processados, teorico: sitDados.teorico, alertas: sitDados.alertas, herdados: sitDados.herdados,
+    nomes: Object.fromEntries(insumos.map((i) => [i.id, i.nome || 'ingrediente'])) }), [costCtx, processados, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos])
+  const nomesProd = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p.nome || 'produto'])), [produtos])
 
   // base: fichas vendáveis (vinculadas a um produto) e não arquivadas — custo e preço atual
   const base = useMemo(() => {
     return fichas
       .filter((f) => f.produto_id && (f.status || 'ativa') !== 'arquivada')
       .map((f) => {
-        const custo = custoFichaPorcao((f.itens_ficha || []) as FichaItem[], f.rendimento_porcoes || 1, custoLoja, costCtx, fichasByProduto)
+        const sit = custoFichaSituacao((f.itens_ficha || []) as FichaItem[], f.rendimento_porcoes || 1, lojasCusto, sitCtx, fichasByProduto, new Set([f.produto_id as string]), nomesProd)
+        const custo = sit.valor
         const prod = f.produto_id ? produtoById[f.produto_id] : undefined
         const precoAtual = Number(f.preco_venda) || Number(prod?.preco_venda) || 0
         // categoria: usa o GRUPO do produto (campo completo e correto — ~20 categorias);
         // a categoria da ficha às vezes está torta e a categoria do produto é genérica/mal preenchida
         const cat = prod?.grupo || f.categoria || '—'
-        return { id: f.id, nome: f.nome || '—', cat, custo, precoAtual }
+        return { id: f.id, nome: f.nome || '—', cat, custo, precoAtual, sit }
       })
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
-  }, [fichas, produtoById, costCtx, fichasByProduto, custoLoja])
+  }, [fichas, produtoById, sitCtx, fichasByProduto, lojasCusto, nomesProd])
 
   const categorias = useMemo(() => uniq(base.map((r) => r.cat)), [base])
 
@@ -231,6 +238,7 @@ export function Precificacao() {
         {tab === 'cmv'
           ? <>Edite o <b>Novo preço</b> (coluna laranja) e veja o <b>CMV, markup e margem</b> novos. Margem % = (preço − custo) ÷ preço.</>
           : <><b>Preço = Custo ÷ [1 − (DV+DF+ML)]</b>. DV variáveis (canal+imposto) · DF fixas · ML lucro. “Aplicar aos visíveis” joga o padrão no grupo filtrado.</>}
+        <div style={{ marginTop: 3, color: '#94a3b8' }}>Custo teórico {isTodas ? '(média das lojas de venda, sem o CD)' : 'da loja selecionada'}{sitDados.erro ? ' · situação do custo indisponível' : ''}. Indicadores em <i>itálico pontilhado</i> usam custo estimado ou incompleto. {AVISO_SEM_MARCA}</div>
       </div>
 
       <div className="prec-tblwrap">
@@ -247,17 +255,17 @@ export function Precificacao() {
                   <tr key={r.id}>
                     <td className="l nm">{r.nome}</td>
                     <td className="l cat">{r.cat}</td>
-                    <td className="num val">{n2(r.custo)}</td>
+                    <td className="num val">{n2(r.custo)}<CustoMarca res={r.sit} titulo={r.nome} /></td>
                     <td className="num val">{n2(r.precoAtual)}</td>
-                    <td className={'num cmv ' + cls(r.cmv)}>{r.precoAtual > 0 ? pct(r.cmv) : '—'}</td>
-                    <td className="num mk">{r.precoAtual > 0 ? r.mk.toFixed(2) + 'x' : '—'}</td>
-                    <td className="num marg">{n2(r.mg)}</td>
-                    <td className="num marg">{r.precoAtual > 0 ? pct(r.mgp) : '—'}</td>
+                    <td className={'num cmv ' + cls(r.cmv)} {...incP(r.sit)}>{r.precoAtual > 0 ? pct(r.cmv) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit)}>{r.precoAtual > 0 ? r.mk.toFixed(2) + 'x' : '—'}</td>
+                    <td className="num marg" {...incP(r.sit)}>{n2(r.mg)}</td>
+                    <td className="num marg" {...incP(r.sit)}>{r.precoAtual > 0 ? pct(r.mgp) : '—'}</td>
                     <td className="sepL"><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.10" value={r.novo} onChange={(e) => setNovoById((p) => ({ ...p, [r.id]: parseFloat(e.target.value) || 0 }))} /></td>
-                    <td className={'num cmv ' + cls(r.ncmv)}>{r.novo > 0 ? pct(r.ncmv) : '—'}</td>
-                    <td className="num mk">{r.novo > 0 ? r.nmk.toFixed(2) + 'x' : '—'}</td>
-                    <td className="num marg">{n2(r.nmg)}</td>
-                    <td className="num marg">{r.novo > 0 ? pct(r.nmgp) : '—'}</td>
+                    <td className={'num cmv ' + cls(r.ncmv)} {...incP(r.sit)}>{r.novo > 0 ? pct(r.ncmv) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit)}>{r.novo > 0 ? r.nmk.toFixed(2) + 'x' : '—'}</td>
+                    <td className="num marg" {...incP(r.sit)}>{n2(r.nmg)}</td>
+                    <td className="num marg" {...incP(r.sit)}>{r.novo > 0 ? pct(r.nmgp) : '—'}</td>
                   </tr>
                 ))}
               </tbody>
@@ -274,15 +282,15 @@ export function Precificacao() {
                   <tr key={r.id} className={r.tOk ? '' : 'bad'}>
                     <td className="l nm">{r.nome}</td>
                     <td className="l cat">{r.cat}</td>
-                    <td className="num val">{n2(r.custo)}</td>
+                    <td className="num val">{n2(r.custo)}<CustoMarca res={r.sit} titulo={r.nome} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.dv} onChange={(e) => setTrad(r.id, 'dv', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.df} onChange={(e) => setTrad(r.id, 'df', parseFloat(e.target.value) || 0, r)} /></td>
                     <td><NumInput estrito={NUM_ESTRITO} eco={false} className="cin hot num" step="0.1" value={r.tp.ml} onChange={(e) => setTrad(r.id, 'ml', parseFloat(e.target.value) || 0, r)} /></td>
-                    <td className="num preco sepL">{r.tOk ? brl(r.tPreco) : '—'}</td>
-                    <td className="num mk">{r.tOk ? r.tMk.toFixed(2) + 'x' : '—'}</td>
-                    <td className={'num cmv ' + cls(r.tCmv)}>{r.tOk ? pct(r.tCmv) : '—'}</td>
-                    <td className="num marg">{r.tOk ? pct(r.tMgp) : '—'}</td>
-                    <td className="num marg">{r.tOk ? brl(r.tLuc) : '—'}</td>
+                    <td className="num preco sepL" {...incP(r.sit)}>{r.tOk ? brl(r.tPreco) : '—'}</td>
+                    <td className="num mk" {...incP(r.sit)}>{r.tOk ? r.tMk.toFixed(2) + 'x' : '—'}</td>
+                    <td className={'num cmv ' + cls(r.tCmv)} {...incP(r.sit)}>{r.tOk ? pct(r.tCmv) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit)}>{r.tOk ? pct(r.tMgp) : '—'}</td>
+                    <td className="num marg" {...incP(r.sit)}>{r.tOk ? brl(r.tLuc) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

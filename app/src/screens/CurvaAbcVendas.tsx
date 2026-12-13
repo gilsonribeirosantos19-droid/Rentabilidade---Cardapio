@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useLoja } from '../lib/loja'
 import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/db'
-import { custoFichaPorcao } from '../lib/cost'
+import { useCustoVendas } from '../lib/useCustoVendas'
+import { CustoMarca, AVISO_SEM_MARCA } from '../components/CustoMarca'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './faturamento.css'
@@ -191,36 +192,13 @@ export function CurvaAbcVendas() {
     else { setDe(''); setAte('') }
   }
 
-  // ── custo da ficha por produto (de-para código PDV → produto → ficha), POR LOJA — mesmas queries/chaves da Engenharia (compartilha cache) ──
-  const { data: engProdutos = [] } = useQuery({ queryKey: ['eng-prod', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; codigo_pdv?: string }>((f, t) => supabase.from('produtos').select('id,codigo_pdv').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engFichas = [] } = useQuery({ queryKey: ['eng-fichas', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<FichaEng>((f, t) => supabase.from('fichas_tecnicas').select('id,produto_id,rendimento_porcoes,status,insumo_vinculado_id,rendimento_receita_g,itens_ficha(insumo_id,produto_id,quantidade_g)').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engInsumos = [] } = useQuery({ queryKey: ['eng-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ id: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }>((f, t) => supabase.from('insumos').select('id,preco_compra,rendimento_pct,unidade_medida,unidade_compra').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engSaldos = [] } = useQuery({ queryKey: ['eng-sld', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<{ insumo_id: string; custo_medio?: number; loja_id?: string }>((f, t) => supabase.from('saldo_estoque').select('insumo_id,custo_medio,loja_id').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: engEntradas = [] } = useQuery({ queryKey: ['eng-ent', tenantId, ate], enabled: !!tenantId && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque').select('insumo_id,quantidade,custo_unitario,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
-  const { data: engSaidas = [] } = useQuery({ queryKey: ['eng-sai', tenantId, ate], enabled: !!tenantId && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
-  const prodByCod = useMemo(() => { const m = new Map<string, string>(); engProdutos.forEach((p) => { const c = (p.codigo_pdv || '').trim(); if (c) m.set(c, p.id) }); return m }, [engProdutos])
-  const fichaByProduto = useMemo(() => { const m = new Map<string, FichaEng>(); engFichas.forEach((f) => { if (f.produto_id) m.set(f.produto_id, f) }); return m }, [engFichas])
-  // só fichas não arquivadas; semi-acabado (insumo_vinculado + rendimento_receita_g) é custeado POR KG (igual à Ficha Técnica)
-  const fichasCostMap = useMemo(() => { const m = new Map<string, { itens: { insumo_id?: string; produto_id?: string | null; quantidade_g?: number }[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null }>(); engFichas.forEach((f) => { if (f.produto_id && (f.status || 'ativa') !== 'arquivada') m.set(f.produto_id, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes || 1, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g }) }); return m }, [engFichas])
-  const engEntByLoja = useMemo(() => { const m: Record<string, Mov[]> = {}; engEntradas.forEach((e) => { const k = e.loja_id || ''; (m[k] = m[k] || []).push(e) }); return m }, [engEntradas])
-  const engSaiByLoja = useMemo(() => { const m: Record<string, Mov[]> = {}; engSaidas.forEach((s) => { const k = s.loja_id || ''; (m[k] = m[k] || []).push(s) }); return m }, [engSaidas])
-  // custo unitário da ficha por loja, reconstruído na data final do período → cache por (loja, produto)
-  const rowsComCusto = useMemo(() => {
-    const cache = new Map<string, number>()
-    return rows.map((v) => {
-      const pid = prodByCod.get(String(v.codigo).trim())
-      const ficha = pid ? fichaByProduto.get(pid) : undefined
-      if (!ficha || !(ficha.itens_ficha || []).length) return v
-      const key = (v.lojaId || '') + '|' + pid
-      let custoUnit = cache.get(key)
-      if (custoUnit == null) {
-        const ctxL = { entradas: engEntByLoja[v.lojaId || ''] || [], saidas: engSaiByLoja[v.lojaId || ''] || [], insumos: engInsumos, saldos: engSaldos, dataLimite: ate, strictLoja: true }
-        custoUnit = custoFichaPorcao(ficha.itens_ficha || [], ficha.rendimento_porcoes || 1, v.lojaId || null, ctxL, fichasCostMap, new Set())
-        cache.set(key, custoUnit)
-      }
-      return custoUnit > 0 ? { ...v, vCustoMedio: custoUnit } : v
-    })
-  }, [rows, prodByCod, fichaByProduto, fichasCostMap, engEntByLoja, engSaiByLoja, engInsumos, engSaldos, ate])
+  // ── custo da ficha por produto (código PDV → produto → ficha), POR LOJA, NA DATA FINAL do período ──
+  // E2.6b: fonte única lib/useCustoVendas (receita e custo teórico vigentes na data; sem custo de hoje no passado)
+  const custoVendas = useCustoVendas(tenantId, de, ate)
+  const rowsComCusto = useMemo(() => rows.map((v) => {
+    const r = custoVendas.custoDe(v.codigo, v.lojaId)
+    return r && r.valor > 0 ? { ...v, vCustoMedio: r.valor } : v
+  }), [rows, custoVendas])
 
   // 1) filtra; 2) ordena V.Líquida desc; 3) ABC por FATURAMENTO + ABC por MARGEM (contribuição)
   const enriched = useMemo(() => {
@@ -342,7 +320,7 @@ export function CurvaAbcVendas() {
             {!lista.length
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
-                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span>) : cellVal(v, c)}</td>)}</tr>)}
+                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <><span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span><CustoMarca res={custoVendas.custoDe(v.codigo, v.lojaId)} titulo={v.item} /></>) : cellVal(v, c)}</td>)}</tr>)}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
           </tbody>
@@ -352,6 +330,11 @@ export function CurvaAbcVendas() {
         </table>
       </div>
 
+      <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
+        Classe (Margem) usa o custo na data final do período ({ate ? ate.split('-').reverse().join('/') : '—'}): receita e custo teórico vigentes na data.
+        {custoVendas.antesDoHistorico ? ' Período anterior a 10/12/2026: sem histórico de receitas e de custo teórico — processados usam o custo médio do estoque na data (estimado).' : ''}
+        {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '8px 2px', flexWrap: 'wrap', fontSize: 11, color: '#64748b' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: '#e11d48', display: 'inline-block' }} />A — até 80% do faturamento <b style={{ color: '#0f172a' }}>({nA})</b></div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f97316', display: 'inline-block' }} />B — de 80% a 95% <b style={{ color: '#0f172a' }}>({nB})</b></div>

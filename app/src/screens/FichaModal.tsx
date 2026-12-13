@@ -9,6 +9,8 @@ import { NumInput } from '../components/NumInput'
 import { parseQtdBR } from '../lib/format'
 import { enviarFotoFicha } from '../lib/fichaOperacional'
 import { NUM_ESTRITO, lerNumEstrito } from '../lib/qtd'
+import { CustoMarca } from '../components/CustoMarca'
+import { juntarSituacoes, type CustoRes } from '../lib/custoSituacao'
 
 type Ins = { id: string; nome?: string; categoria?: string; preco_compra?: number; rendimento_pct?: number; unidade_medida?: string; unidade_compra?: string }
 type Prod = { id: string; nome?: string; grupo?: string; categoria?: string; preco_venda?: number | null }
@@ -28,19 +30,22 @@ const nq = (s?: string) => { const n = parseFloat(String(s ?? '').replace(',', '
 // exibe a quantidade com casas claras: peso/volume (kg/L) SEMPRE com 3 casas (0,200) e vírgula BR
 const showQ = (s: string | undefined, weight: boolean) => nq(s).toLocaleString('pt-BR', weight ? { minimumFractionDigits: 3, maximumFractionDigits: 3 } : { maximumFractionDigits: 3 })
 
-export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng, custoIngLoja, custoProduto, semiAcabadoDe, lojas, tenantId, onClose, onSaved }: {
+export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng, custoProduto, custoIngSit, custoProdutoSit, semiAcabadoDe, tenantId, onClose, onSaved }: {
   ficha: FichaIn | null
   titulo?: string
   produtos: Prod[]
   insumos: Ins[]
   insMap: Record<string, Ins>
   custoIng: (ins: Ins, qtdG: number) => number
-  custoIngLoja: (ins: Ins, qtdG: number, lojaId: string) => number
+  custoIngLoja?: (ins: Ins, qtdG: number, lojaId: string) => number   // E2.6b: não usado (a ficha não grava mais custo no estoque)
+  // E2.6b — situação do custo (teórico/estimado/parcial/suspeita) de cada linha; opcional (sem isso, sem marcas)
+  custoIngSit?: (ins: Ins, qtdG: number) => CustoRes
+  custoProdutoSit?: (produtoId: string) => CustoRes
   custoProduto: (produtoId: string) => number   // custo de 1 porção do produto (p/ meia porção / combo)
   // produto é SEMI-ACABADO (ficha de processado)? → devolve o insumo vinculado e o rendimento do lote (g). Usado p/ AVISAR
   // quem pôs o semi-acabado como produto (o certo é lançar o insumo em gramas — caso Shari nos bentôs, 2026-11).
   semiAcabadoDe?: (produtoId: string) => { insumoId: string; rendG: number } | null
-  lojas: { id: string; nome?: string }[]
+  lojas?: { id: string; nome?: string }[]
   tenantId: string | null
   onClose: () => void
   onSaved: () => void
@@ -157,6 +162,13 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
   }
 
   const total = itens.reduce((a, r) => a + custoRow(r), 0)
+  // E2.6b — situação somada de todas as linhas (as condições coexistem; nenhuma esconde a outra)
+  const sitRow = (r: ItemRow): CustoRes | null => {
+    if (r.produto_id) return custoProdutoSit ? custoProdutoSit(r.produto_id) : null
+    const ins = insMap[r.insumo_id || '']; if (!ins || !custoIngSit) return null
+    return custoIngSit(ins, isW(umOf(ins)) ? (Number(r.qtd) || 0) * 1000 : (Number(r.qtd) || 0))
+  }
+  const sitTotal = (custoIngSit || custoProdutoSit) ? juntarSituacoes(itens.map(sitRow), total) : null
   const por = Number(porcoes) > 0 ? Number(porcoes) : 1
   const rendReceitaG = vincId && rendVal ? (rendUnid === 'kg' || rendUnid === 'L' ? Number(rendVal) * 1000 : Number(rendVal)) : null
   const custoUnit = vincId && rendReceitaG ? total / (rendReceitaG / 1000) : total / por
@@ -210,21 +222,10 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
       // se falhar, a ficha NÃO fica sem ingredientes (antes o delete/insert era separado)
       const r3 = await supabase.rpc('replace_itens_ficha', { p_ficha_id: fid, p_itens: rows })
       if (r3.error) throw r3.error
-      if (vincId && rendReceitaG && rendReceitaG > 0) {
-        // custo do processado POR LOJA → grava em saldo_estoque (fonte da regra por-loja).
-        const agora = new Date().toISOString()
-        const linhas = (lojas || []).map((lj) => {
-          const tot = rows.reduce((a, r) => { const ins = r.insumo_id ? insMap[r.insumo_id] : undefined; return a + (ins ? custoIngLoja(ins, r.quantidade_g, lj.id) : 0) }, 0)
-          // NÃO enviar 'quantidade': o upsert só atualiza as colunas presentes → preserva o saldo físico
-          // existente (coluna tem DEFAULT 0, então em insert novo nasce 0). Evita zerar estoque de processado.
-          return { tenant_id: tenantId, insumo_id: vincId, loja_id: lj.id, custo_medio: Number((tot / (rendReceitaG / 1000)).toFixed(6)), atualizado_em: agora }
-        }).filter((l) => l.custo_medio > 0)
-        if (linhas.length) { const { error } = await supabase.from('saldo_estoque').upsert(linhas, { onConflict: 'tenant_id,insumo_id,loja_id' }); if (error) throw error }
-        // preço de compra = reserva GLOBAL (custo de referência da loja atual); NUNCA grava zero.
-        const totRef = rows.reduce((a, r) => { const ins = r.insumo_id ? insMap[r.insumo_id] : undefined; return a + (ins ? custoIng(ins, r.quantidade_g) : 0) }, 0)
-        const custoKgRef = totRef / (rendReceitaG / 1000)
-        if (custoKgRef > 0) await supabase.from('insumos').update({ preco_compra: Number(custoKgRef.toFixed(4)) }).eq('id', vincId).eq('tenant_id', tenantId)
-      }
+      // E2.6b (13/12/2026): salvar a ficha NÃO grava mais o custo do processado no estoque
+      // (saldo_estoque.custo_medio) nem no cadastro (insumos.preco_compra). O custo da receita é o
+      // CUSTO TEÓRICO, recalculado pelo banco a partir da ficha (E2.6a). O custo oficial do estoque só muda
+      // por movimentação real ou regularização autorizada pelo motor (corrigir pela origem).
       // ficha operacional: foto + peso (colunas novas). Vai separado: se o SQL ainda não rodou, a ficha salva normal.
       const pesoG = pesoTxt.trim() ? parseQtdBR(pesoTxt) : null
       const mudouOp = !!fotoArq || fotoUrl !== (ficha?.foto_url || null) || (pesoG ?? null) !== (ficha?.peso_aprox_g ?? null)
@@ -322,7 +323,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                           <div className="r">{showQ(r.qtd, false)}</div>
                           <div className="r muted">—</div>
                           <div className="r mono">{brl(cu)}</div>
-                          <div className="r bold mono">{brl(ct)}</div>
+                          <div className="r bold mono">{brl(ct)}<CustoMarca res={custoProdutoSit?.(r.produto_id)} titulo={p?.nome} /></div>
                           <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                         </div>
                         {semi && (
@@ -345,7 +346,7 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
                       <div className="r">{showQ(r.qtd, isW(um))}</div>
                       <div className="r muted">{ins ? (ins.rendimento_pct || 100) + '%' : '—'}</div>
                       <div className="r mono">{ins ? brl(cu) : '—'}</div>
-                      <div className="r bold mono">{ins ? brl(ct) : '—'}</div>
+                      <div className="r bold mono">{ins ? brl(ct) : '—'}{ins && <CustoMarca res={custoIngSit?.(ins, qtdG)} titulo={ins.nome} />}</div>
                       <div className="c"><button className="ing2-del" title="Remover" onClick={() => setItens((a) => a.filter((_, i) => i !== idx))}><Trash2 {...ICO} /></button></div>
                     </div>
                   )
@@ -357,7 +358,8 @@ export function FichaModal({ ficha, titulo, produtos, insumos, insMap, custoIng,
           <div style={{ display: 'flex', gap: 12, marginTop: 14, marginBottom: 16 }}>
             <div style={{ flex: 1, background: '#f8fafc', border: '1px solid #eef1f5', borderRadius: 10, padding: '9px 14px' }}>
               <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em' }}>Custo {vincId ? 'por unidade (kg/L)' : 'unitário da receita'}</div>
-              <div style={{ fontSize: 19, fontWeight: 400, fontFamily: 'var(--font-num)', marginTop: 2, color: '#1e293b' }}>{brl(custoUnit)}</div>
+              <div style={{ fontSize: 19, fontWeight: 400, fontFamily: 'var(--font-num)', marginTop: 2, color: '#1e293b' }}>{brl(custoUnit)}<CustoMarca res={sitTotal} titulo="Situação do custo da receita" /></div>
+              <div style={{ fontSize: 10.5, color: '#94a3b8', marginTop: 2 }}>Custo teórico — não altera o custo do estoque</div>
             </div>
             <div style={{ flex: 1, background: '#eef4ff', border: '1px solid #dbe6ff', borderRadius: 10, padding: '9px 14px' }}>
               <div style={{ fontSize: 10.5, color: '#3b5bdb', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.05em' }}>Custo total da receita</div>
