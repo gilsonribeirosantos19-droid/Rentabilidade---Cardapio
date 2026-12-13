@@ -77,3 +77,22 @@ Custo oficial dos processados fica parado no último valor gravado pela ficha an
 | Joya | 5 | 2 | — | — |
 
 Maiores diferenças: Empanação Hot R$ 13,00 → ~R$ 2,00–3,02 em 8 lojas (−77% a −85%; achado já conhecido da E2.6a); molhos sobem (Molho Ceviche +32% a +50%, Geleia Maracujá +32% a +63%, Molho Spice +73% parcial); Shimeji Refogado −44%, Crispy Couve −32%, Chassu (Mori) −40%. Shari na Matriz (CD) R$ 1,15 → R$ 0,10 parcial — CD fica fora do custo dos pratos. Comparação é por kg do processado; o efeito no prato depende da gramagem usada.
+
+## 8. Teste reforçado T1b × T2b (13/12/2026, tenant 0001) — APROVADO
+
+Insumo vinculado: Abacate (saldo nas 2 lojas). Receita: Atum Nacional 500 g → 600 g + Açúcar 100 g; rendimento gravado 1.000 kg (unidade kg selecionada — custos /kg em escala 1/1000, sem efeito no que se prova).
+
+| Comprovação | T1b (01:37:44) | T2b |
+|---|---|---|
+| Abacate Loja 1 | 268,0000 · 1,626866 · alterado 09/10 01:06:40 | idêntico |
+| Abacate Loja 2 | 85,2000 · 8,000000 · alterado 10/12 11:42:33 | idêntico |
+| Preço de compra (zero gravado, não NULL) | 0,0000 | 0,0000 |
+| Impressão digital saldo / preço (NULL ≠ 0) | `d8e51224…` / `4fb1182a…` | idênticas |
+| Versões da receita | — | v1 11:34:47 (atum 500 g) · v2 11:43:22 (atum 600 g) |
+| Custo teórico Loja 1 (recálculo automático) | — | 0,0299 → 0,0358 /kg (completo; esperado 29,89 e 35,79 ÷ 1000) |
+| Custo teórico Loja 2 | — | parcial (ingredientes sem custo na loja) |
+| Entradas / saídas no tenant | — | 0 / 0 |
+| Auditoria | — | só fichas_tecnicas (2 INSERT, 2 UPDATE — inclui a 1ª tentativa ligada por engano ao produto "Uramaki Abacate 45446464") |
+| Trava Parte 2 | 0 | 0 |
+
+Observações para depois (sem implementar): (1) tela aceitou rendimento de 1.000 kg para 0,7 kg de ingredientes sem aviso — avaliar alerta de rendimento desproporcional; (2) `versao_atual` da ficha fica 1 enquanto `ficha_versoes` registra as versões — conferir na homologação qual número a tela mostra.
