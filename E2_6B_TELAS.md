@@ -113,4 +113,6 @@ Anterior = processado pelo custo oficial gravado pela ficha antiga; novo = custo
 
 \* CMV do Sushi PN inclui peças de rodízio (RS) com custo e sem faturamento próprio (ingresso) — não é CMV real.
 
+Participação dos incompletos (unidades vendidas em 30 dias): Sushi PN 25.440 ÷ 162.710 = **15,6%**; Mori 1.177 ÷ 3.813 = **30,9%**; Joya 714 ÷ 1.826 = **39,1%** (corrigido — a 1ª leitura citou "~14%" por engano). Viram pendência do saneamento (Frente 4), sem correção automática.
+
 Principais causas: Empanação Hot (−R$ 0,50 a −0,90 por peça Hot, todas as lojas do Sushi PN); Chassu (Mori, −R$ 2,50 por ramen); Molho Ponzu (+R$ 2,42 por karaage, CMV 17,5% → 25,5%) e Molho Nikiri Shoyu (+R$ 2,01 no Combinado Sushi) no Mori — a conferir na homologação (receita/rendimento desses molhos).

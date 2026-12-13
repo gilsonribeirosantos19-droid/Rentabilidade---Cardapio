@@ -84,6 +84,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 |---|---|
 | Levantamentos e preparação da metodologia (Konbu, Linguiça, Laranja, Empanação Hot/FP005, molhos Mori, Shimeji, Maionese, Massa Tempurá, inventários 30/09 e 31/10…) | 🔁 pode avançar em paralelo (só leitura) |
 | Saneamento definitivo | 📋 etapa própria, após soluções preventivas (R3/R4), com autorização caso a caso |
+| Pendências vindas da E2.6b (13/12) — **sem correção automática de ficha** | 📋 (1) processados com maior divergência oficial × teórico: Empanação Hot (R$ 13,00 igual nas 8 lojas × R$ 2,00–3,02), Molho Spice (+73%, parcial), Geleia Maracujá (+32% a +63%), Molho Ceviche (+32% a +50%), Shimeji Refogado (−44%), Crispy Couve (−32%), Massa Empanação (−34%), Shari Matriz/CD (parcial), Chassu Mori (−40%), Molho Ponzu e Molho Nikiri Shoyu Mori (alta no prato); 31 processados sem custo oficial (22 SPN, 9 Mori). (2) pratos com custo incompleto (30 dias): Sushi PN 426 pratos-loja / 25.440 un (15,6% das unidades); Mori 7 / 1.177 (30,9%); Joya 12 / 714 (39,1%). Consultas: `sql_avulso/e2_etapa6b_impacto_pratos.sql`, T3 em `E2_6B_TELAS.md` |
 
 ### Bloco D — PCP (após a base)
 
