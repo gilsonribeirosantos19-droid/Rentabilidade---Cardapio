@@ -1,5 +1,5 @@
 -- E2.6b · PARTE 2 · VALIDAÇÃO APÓS A INSTALAÇÃO (SOMENTE LEITURA)
--- Rodar depois de: (1) instalar a trava; (2) sql_avulso/e2_etapa6b_testes.sql (B01–B09 = true);
+-- Rodar depois de: (1) instalar a trava; (2) sql_avulso/e2_etapa6b_p2_testes.sql (B01–B09 = true);
 -- (3) sql_avulso/e2_etapa6a_testes.sql (regressão 19/19).
 with inst as (select instalada_em as t from public.implantacao_etapas where etapa = 'e2_6b_p2'),
 sem_mov as (
