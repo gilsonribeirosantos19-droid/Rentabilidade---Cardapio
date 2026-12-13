@@ -78,7 +78,7 @@ begin
   if session_user in ('authenticator', 'anon', 'authenticated')
      or nullif(current_setting('request.jwt.claims', true), '') is not null then return false; end if;
   insert into public.auditoria (tenant_id, usuario_id, usuario_nome, acao, entidade, registro_id, registro_desc, dados)
-  values (p_tenant, auth.uid(), coalesce((select coalesce(u.nome, u.email) from public.usuarios u where u.id = auth.uid()), current_user),
+  values (p_tenant, auth.uid(), coalesce((select coalesce(u.nome, u.email) from public.usuarios u where u.id = auth.uid()), session_user),
           'UPDATE', p_entidade || '.excecao_autorizada', p_registro, p_desc, p_dados || jsonb_build_object('motivo', v_exc));
   return true;
 end $$;
