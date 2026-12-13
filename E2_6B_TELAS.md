@@ -96,3 +96,21 @@ Insumo vinculado: Abacate (saldo nas 2 lojas). Receita: Atum Nacional 500 g → 
 | Trava Parte 2 | 0 | 0 |
 
 Observações para depois (sem implementar): (1) tela aceitou rendimento de 1.000 kg para 0,7 kg de ingredientes sem aviso — avaliar alerta de rendimento desproporcional; (2) `versao_atual` da ficha fica 1 enquanto `ficha_versoes` registra as versões — conferir na homologação qual número a tela mostra.
+
+## 9. Impacto nos pratos (consulta somente leitura, 30 dias até 13/12/2026)
+
+Anterior = processado pelo custo oficial gravado pela ficha antiga; novo = custo teórico. Insumos comprados e escolha de ficha iguais nos dois lados.
+
+| Empresa | Situação | Pratos-loja | Qtd 30d | Custo antes | Custo depois | Diferença | CMV antes → depois* |
+|---|---|---|---|---|---|---|---|
+| Sushi PN | completo | 2.639 | 133.334 | 824.984 | 814.433 | −10.551 (−1,3%) | 42,0% → 41,5% |
+| Sushi PN | estimado | 196 | 3.936 | 74.969 | 74.472 | −497 (−0,7%) | 39,1% → 38,9% |
+| Sushi PN | incompleto | 426 | 25.440 | 71.690 | 68.555 | −3.135 (−4,4%) | 47,3% → 45,3% |
+| Mori | completo | 46 | 2.636 | 27.732 | 29.445 | +1.713 (+6,2%) | 23,4% → 24,8% |
+| Mori | incompleto | 7 | 1.177 | 13.991 | 12.294 | −1.697 (−12,1%) | 21,5% → 18,9% |
+| Joya | completo | 20 | 1.112 | 18.279 | 18.303 | +24 (+0,1%) | 29,3% → 29,3% |
+| Joya | incompleto | 12 | 714 | 13.379 | 13.413 | +34 (+0,3%) | 32,9% → 32,9% |
+
+\* CMV do Sushi PN inclui peças de rodízio (RS) com custo e sem faturamento próprio (ingresso) — não é CMV real.
+
+Principais causas: Empanação Hot (−R$ 0,50 a −0,90 por peça Hot, todas as lojas do Sushi PN); Chassu (Mori, −R$ 2,50 por ramen); Molho Ponzu (+R$ 2,42 por karaage, CMV 17,5% → 25,5%) e Molho Nikiri Shoyu (+R$ 2,01 no Combinado Sushi) no Mori — a conferir na homologação (receita/rendimento desses molhos).
