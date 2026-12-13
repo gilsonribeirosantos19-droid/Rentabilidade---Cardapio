@@ -46,3 +46,41 @@ select 'C ' || coalesce(loja, '—') || ' · ' || insumo,
               case when ativo then 'ativo' else 'INATIVO' end, case when ja_vinculado then 'JÁ é processado' else 'livre' end)
   from sal
 order by 1;
+
+-- T1b · RETRATO ANTES (somente leitura) — insumo vinculado = Abacate (tem saldo e custo nas 2 lojas de teste)
+with t as (select '00000000-0000-0000-0000-000000000001'::uuid as tid),
+ab as (select i.id, i.preco_compra, i.ativo from public.insumos i, t where i.tenant_id = t.tid and i.nome = 'Abacate')
+select '0 início do teste (Manaus)' as item, to_char(now() at time zone 'America/Manaus', 'DD/MM/YYYY HH24:MI:SS') as valor
+union all
+select '1 Abacate · ' || coalesce(l.nome, '—'),
+       format('qtd %s · custo médio %s · atualizado %s', coalesce(s.quantidade::text, 'NULL'), coalesce(s.custo_medio::text, 'NULL'),
+              coalesce(to_char(s.atualizado_em at time zone 'America/Manaus', 'DD/MM/YYYY HH24:MI:SS'), 'NULL'))
+  from public.saldo_estoque s join t on s.tenant_id = t.tid join ab on ab.id = s.insumo_id left join public.lojas l on l.id = s.loja_id
+union all
+select '2 Abacate · cadastro', format('preço compra %s · %s · insumos com esse nome: %s',
+       coalesce((select preco_compra::text from ab limit 1), 'NULL'), (select case when ativo then 'ativo' else 'INATIVO' end from ab limit 1), (select count(*) from ab))
+union all
+select '3 impressão digital saldo_estoque (NULL ≠ 0)',
+       count(*)::text || ' linhas · ' || md5(coalesce(string_agg(s.insumo_id::text || '/' || s.loja_id::text || '/' || coalesce(s.quantidade::text, 'NULL') || '/' || coalesce(s.custo_medio::text, 'NULL'), '|' order by s.insumo_id, s.loja_id), ''))
+  from public.saldo_estoque s, t where s.tenant_id = t.tid
+union all
+select '4 impressão digital insumos.preco_compra (NULL ≠ 0)',
+       count(*)::text || ' linhas · ' || md5(coalesce(string_agg(i.id::text || '/' || coalesce(i.preco_compra::text, 'NULL'), '|' order by i.id), ''))
+  from public.insumos i, t where i.tenant_id = t.tid
+union all
+select '5 fichas vinculadas ao Abacate (esperado 0)', count(*)::text
+  from public.fichas_tecnicas f join t on f.tenant_id = t.tid join ab on ab.id = f.insumo_vinculado_id
+union all
+select '6 tenant de testes · versões de receita / custo teórico / histórico teórico',
+       (select count(*) from public.ficha_versoes v, t where v.tenant_id = t.tid) || ' / ' ||
+       (select count(*) from public.custo_teorico c, t where c.tenant_id = t.tid) || ' / ' ||
+       (select count(*) from public.custo_teorico_historico h, t where h.tenant_id = t.tid)
+union all
+select '7 tenant de testes · entradas / saídas / auditoria',
+       (select count(*) from public.entradas_estoque e, t where e.tenant_id = t.tid) || ' / ' ||
+       (select count(*) from public.saidas_estoque x, t where x.tenant_id = t.tid) || ' / ' ||
+       (select count(*) from public.auditoria a, t where a.tenant_id = t.tid)
+union all
+select '8 trava da Parte 2 instalada? (esperado 0)',
+       (select count(*)::text from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado'))
+order by 1;
