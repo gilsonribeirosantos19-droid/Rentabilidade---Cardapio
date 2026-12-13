@@ -3,7 +3,7 @@
 -- novo     = processado pelo custo TEÓRICO da loja (E2.6a); insumo comprado igual nos dois (custo médio da loja → cadastro)
 -- Mesma escolha de ficha nos dois lados (ativa > rascunho > arquivada) → a diferença isola o efeito dos processados.
 -- Pratos-loja com venda nos últimos 30 dias. CD não vende → fica fora.
-with params as (select current_date - 30 as de),
+with recursive params as (select current_date - 30 as de),
 emp as (select * from (values ('ad59e5f2-1c1f-4abb-b816-44a1c4f9cfb5'::uuid, 'Sushi PN'),
                               ('33e81daf-662f-43d1-8684-0702e959c4f9'::uuid, 'Mori'),
                               ('a9b68882-5e10-4999-8fa9-4cf104625c0d'::uuid, 'Joya')) v(tid, empresa)),
