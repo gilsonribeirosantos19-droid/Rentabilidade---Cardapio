@@ -139,3 +139,12 @@ Principais causas: Empanação Hot (−R$ 0,50 a −0,90 por peça Hot, todas as
 - Pré-verificação (leitura) 13/12: pré-requisitos sim·sim; trava 0; 35 processados (insumo × empresa) e 107 linhas de saldo com custo passam a ser protegidas (sem alteração de valor); nenhuma função grava preço de compra; nenhum gatilho de outra tabela grava saldo; RLS `tenant_policy [ALL]` (gravação direta possível → coberta pela trava).
 - Funções que o app chama e gravam saldo — todas são movimentação real registrada: `registrar_entrada_estoque` (entrada manual, qtd>0 e custo>0), `registrar_saida_estoque`, `registrar_perda`, `editar_saida_estoque`, `excluir_entrada_estoque`, `transferir_estoque`, `ajustar_estoque_loja` (só quantidade; custo mantido), `aplicar_recalc_custo_medio` (só a partir das movimentações; exige simulação + motivo ≥10 + competência aberta + log). Nenhuma é porta genérica.
 - Lacuna fora da trava: `ajustar_custo_medio` (ajuste explícito de custo via motor) aceita motivo vazio e não confere permissão no banco (só na tela) → complemento proposto: em processado, exigir motivo e permissão de administrador. Aguarda decisão do dono.
+
+## 13. Parte 2 (trava) — instalação e testes (13/12/2026)
+- Instalada 13/12 14:26:44 (o SQL Editor não manteve a tabela temporária da conferência; estrutura gravada sem a checagem final — dados comprovadamente intactos). Script corrigido para bloco atômico único (commit a3b1ad8).
+- Reforço antes da instalação: trava não confia na marca `aiko.motor` (só a pilha real de funções); exceção autorizada só fora da API do app.
+- Prova pelo lado do app: não cria funções, nenhuma função exposta mexe nas marcas, sem SQL dinâmico exposto, sem configuração fixa aiko.*.
+- Testes B01–B11: 11/11 true (bloqueios, operações legítimas, exceção só no SQL Editor, usuário não finge motor nem ativa exceção).
+- Regressão E2.6a: 19/19 true (T05 adaptado: gravação antiga do preço agora BLOQUEADA).
+- Validação final: travas 2 · processado alterado sem movimento 0 · preço de processado alterado 0 · exceções 0 · sobras de teste 0 · filas 3/3 e 3/3 · falhas 0 · pendências com erro 0.
+- Pendente: operação real (0 movimentos até a validação — domingo), conferências noturnas 03:15, verificação do log Postgres. Validação da P2 NÃO registrada (aguarda autorização do dono).
