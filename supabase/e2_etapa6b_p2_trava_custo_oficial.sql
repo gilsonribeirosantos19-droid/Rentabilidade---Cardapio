@@ -46,7 +46,7 @@ begin
   if array_length(v_falta, 1) > 0 then
     raise exception 'E2.6b parte 2 (trava) NÃO instalada — fora de ordem. Falta: %', array_to_string(v_falta, '; ');
   end if;
-end $;
+end $$;
 
 -- impressão digital dos dados ANTES (a instalação é só estrutura: não pode mudar nenhum dado)
 create temp table _e26b_p2_antes on commit drop as
@@ -140,7 +140,7 @@ revoke all on function public.trg_protege_custo_processado()                    
 revoke all on function public.trg_protege_preco_processado()                       from public, anon, authenticated;
 
 -- impressão digital DEPOIS: se qualquer dado mudou durante a instalação, desfaz TUDO
-do $
+do $$
 declare v_s text; v_p text;
 begin
   select md5(coalesce(string_agg(tenant_id::text || insumo_id::text || loja_id::text || coalesce(quantidade::text, 'N') || coalesce(custo_medio::text, 'N'), '|' order by tenant_id, insumo_id, loja_id), '')) into v_s from public.saldo_estoque;
@@ -148,7 +148,7 @@ begin
   if (select saldo from _e26b_p2_antes) is distinct from v_s or (select precos from _e26b_p2_antes) is distinct from v_p then
     raise exception 'E2.6b parte 2 NÃO instalada — dados mudaram durante a instalação (nada foi gravado).';
   end if;
-end $;
+end $$;
 
 insert into public.implantacao_etapas (etapa, instalada_em, validada_em, detalhe)
 values ('e2_6b_p2', now(), null, jsonb_build_object('arquivo', 'supabase/e2_etapa6b_p2_trava_custo_oficial.sql'))
