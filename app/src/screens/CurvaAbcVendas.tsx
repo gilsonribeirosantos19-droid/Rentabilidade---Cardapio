@@ -15,7 +15,7 @@ import './faturamento.css'
 // Agrega por produto e classifica: A = até 80% do valor, B = 80-95%, C = resto.
 // Filtro "Incluir itens com valor zerado": no rodízio os itens entram com R$ 0 — por padrão ocultos.
 
-type Prod = { id: string; lojaId: string; loja: string; item: string; codigo: string; grupo: string; qVenda: number; vBruta: number; vDesc: number; vCustoMedio: number }
+type Prod = { id: string; lojaId: string; loja: string; item: string; codigo: string; grupo: string; qVenda: number; vBruta: number; vDesc: number; vCustoMedio: number; dias: Record<string, number> }
 type Row = Prod & { rank: number; vLiquida: number; pct: number; acum: number; classe: 'A' | 'B' | 'C'; margem: number | null; margemClasse: 'A' | 'B' | 'C' | '—' }
 type FichaEng = { id: string; produto_id?: string; rendimento_porcoes?: number; status?: string; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; itens_ficha?: { insumo_id?: string; produto_id?: string | null; quantidade_g?: number }[] }
 type Mov = { insumo_id: string; quantidade?: number; custo_unitario?: number; loja_id?: string; criado_em?: string }
@@ -94,8 +94,9 @@ export function CurvaAbcVendas() {
     for (const r of data) {
       const key = `${r.loja_id}|${r.produto_id}`
       const ex = map.get(key)
-      if (ex) { ex.qVenda += Number(r.qtd) || 0; ex.vBruta += Number(r.faturado) || 0 }
-      else map.set(key, { id: key, lojaId: String(r.loja_id ?? ''), loja: lojaNome[r.loja_id as string] || '—', item: String(r.produto_nome || ''), codigo: String(r.produto_id ?? ''), grupo: String(r.grupo || ''), qVenda: Number(r.qtd) || 0, vBruta: Number(r.faturado) || 0, vDesc: 0, vCustoMedio: 0 })
+      const dia = String(r.data || '').slice(0, 10)
+      if (ex) { ex.qVenda += Number(r.qtd) || 0; ex.vBruta += Number(r.faturado) || 0; if (dia) ex.dias[dia] = (ex.dias[dia] || 0) + (Number(r.qtd) || 0) }
+      else map.set(key, { id: key, lojaId: String(r.loja_id ?? ''), loja: lojaNome[r.loja_id as string] || '—', item: String(r.produto_nome || ''), codigo: String(r.produto_id ?? ''), grupo: String(r.grupo || ''), qVenda: Number(r.qtd) || 0, vBruta: Number(r.faturado) || 0, vDesc: 0, vCustoMedio: 0, dias: dia ? { [dia]: Number(r.qtd) || 0 } : {} })
     }
     return [...map.values()]
   }
@@ -193,10 +194,10 @@ export function CurvaAbcVendas() {
   }
 
   // ── custo da ficha por produto (código PDV → produto → ficha), POR LOJA, NA DATA FINAL do período ──
-  // E2.6b: fonte única lib/useCustoVendas (receita e custo teórico vigentes na data; sem custo de hoje no passado)
+  // E2.6b: fonte única lib/useCustoVendas — cada DIA de venda custeado com a receita e o custo vigentes naquele dia
   const custoVendas = useCustoVendas(tenantId, de, ate)
   const rowsComCusto = useMemo(() => rows.map((v) => {
-    const r = custoVendas.custoDe(v.codigo, v.lojaId)
+    const r = custoVendas.custoDe(v.codigo, v.lojaId, v.dias)
     return r && r.valor > 0 ? { ...v, vCustoMedio: r.valor } : v
   }), [rows, custoVendas])
 
@@ -320,7 +321,7 @@ export function CurvaAbcVendas() {
             {!lista.length
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
-                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <><span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span><CustoMarca res={custoVendas.custoDe(v.codigo, v.lojaId)} titulo={v.item} /></>) : cellVal(v, c)}</td>)}</tr>)}
+                {lista.map((v) => <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}>{c.key === 'classe' ? <span className={'badge b-' + v.classe}>{v.classe}</span> : c.key === 'classeMargem' ? (v.margemClasse === '—' ? '—' : <><span className={'badge b-' + v.margemClasse}>{v.margemClasse}</span><CustoMarca res={custoVendas.custoDe(v.codigo, v.lojaId, v.dias)} titulo={v.item} /></>) : cellVal(v, c)}</td>)}</tr>)}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
           </tbody>
@@ -331,8 +332,8 @@ export function CurvaAbcVendas() {
       </div>
 
       <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
-        Classe (Margem) usa o custo na data final do período ({ate ? ate.split('-').reverse().join('/') : '—'}): receita e custo teórico vigentes na data.
-        {custoVendas.antesDoHistorico ? ' Período anterior a 10/12/2026: sem histórico de receitas e de custo teórico — processados usam o custo médio do estoque na data (estimado).' : ''}
+        Classe (Margem): cada venda custeada com a receita e o custo vigentes no dia da venda.
+        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado).' : ''}
         {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '8px 2px', flexWrap: 'wrap', fontSize: 11, color: '#64748b' }}>

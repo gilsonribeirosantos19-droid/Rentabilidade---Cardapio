@@ -7,7 +7,7 @@ import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
 import { type FichasByProduto } from '../lib/cost'
-import { custoBaseSituacao, custoFichaSituacao, custoIngredienteSituacao, indicadorIncerto, textoCondicoes, type CustoRes, type SitCtx } from '../lib/custoSituacao'
+import { custoBaseSituacao, custoFichaSituacao, escolherFichaPorProduto, custoIngredienteSituacao, indicadorIncerto, textoCondicoes, type CustoRes, type SitCtx } from '../lib/custoSituacao'
 import { useCustoSituacaoAtual } from '../lib/useCustoSituacao'
 import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
 import { FichaModal } from './FichaModal'
@@ -128,6 +128,11 @@ export function FichasTecnicas() {
     // fetchAll: vence o teto de 1000 do PostgREST (senão insumos somem e a ficha que os usa fica custo R$ 0)
     queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,preco_compra,rendimento_pct,unidade_medida,unidade_compra,codigo_interno').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)),
   })
+  // E2.6b: insumos INATIVOS só para o custo (não entram na lista de seleção) — inativo é condição informativa, não zera o custo
+  const { data: insumosInativos = [] } = useQuery({
+    queryKey: ['insumos-inativos', tenantId], enabled: !!tenantId,
+    queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,preco_compra,rendimento_pct,unidade_medida,unidade_compra,codigo_interno').eq('tenant_id', tenantId).eq('ativo', false).order('id').range(f, t)),
+  })
   const { data: produtos = [] } = useQuery({
     queryKey: ['produtos-min', tenantId], enabled: !!tenantId,
     // fetchAll: vence o teto de 1000 do PostgREST (senão produtos somem e o código da ficha fica "—")
@@ -148,7 +153,8 @@ export function FichasTecnicas() {
   })
   const params: PrecoParams = precoParams ?? { txDel: 27, txCar: 3, txImp: 6, txIfood: 27, margMin: 20 }
 
-  const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])), [insumos])
+  // inclui INATIVOS: ficha que ainda usa ingrediente inativo mostra o nome e o custo real (condição informativa)
+  const insMap = useMemo(() => Object.fromEntries([...insumos, ...insumosInativos].map((i) => [i.id, i])), [insumos, insumosInativos])
   const produtoById = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])) as Record<string, ProdutoMin>, [produtos])
   const { data: empresa } = useQuery({
     queryKey: ['fic-empresa', lojaCusto], enabled: !!lojaCusto,
@@ -160,7 +166,8 @@ export function FichasTecnicas() {
     const ci = f.insumo_vinculado_id ? insMap[f.insumo_vinculado_id]?.codigo_interno : undefined
     return ci != null ? String(ci).padStart(6, '0') : '—'
   }
-  const fichaByProduto = useMemo(() => Object.fromEntries(fichas.filter((f) => f.produto_id).map((f) => [f.produto_id!, f])), [fichas])
+  // ficha que representa o produto (combos / meia porção): prefere ATIVA, depois rascunho; arquivada só se for a única
+  const fichaByProduto = useMemo(() => Object.fromEntries(escolherFichaPorProduto(fichas)), [fichas]) as Record<string, Ficha>
   // insumos que SÃO processados (têm ficha vinculada) → "Produto Intermediário"; o resto = "Matéria Prima"
   const processadoIds = useMemo(() => new Set(fichas.filter((f) => f.insumo_vinculado_id).map((f) => f.insumo_vinculado_id as string)), [fichas])
 
@@ -168,18 +175,19 @@ export function FichasTecnicas() {
   //   Insumo comprado: custo médio da loja (Ponta Negra em "Todas") → cadastro (ESTIMADO) → sem custo (PARCIAL).
   //   Insumo PROCESSADO: custo TEÓRICO da loja (E2.6a); sem teórico → referência marcada (nunca em silêncio).
   //   Cada custo carrega sua SITUAÇÃO (parcial / estimado / herdado / suspeita) — as condições coexistem.
-  const costCtx = useMemo(() => ({ saldos, insumos, strictLoja: true }), [saldos, insumos])
+  const costCtx = useMemo(() => ({ saldos, insumos: [...insumos, ...insumosInativos], strictLoja: true }), [saldos, insumos, insumosInativos])
   const sitDados = useCustoSituacaoAtual(tenantId)
   const sitCtx: SitCtx = useMemo(() => ({
     base: costCtx, processados: processadoIds, teorico: sitDados.teorico, alertas: sitDados.alertas, herdados: sitDados.herdados,
-    nomes: Object.fromEntries(insumos.map((i) => [i.id, i.nome || 'ingrediente'])),
-  }), [costCtx, processadoIds, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos])
+    nomes: Object.fromEntries([...insumos, ...insumosInativos].map((i) => [i.id, i.nome || 'ingrediente'])),
+    inativos: new Set(insumosInativos.map((i) => i.id)),
+  }), [costCtx, processadoIds, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos, insumosInativos])
   const lojasCusto = useMemo(() => [lojaCusto || ''], [lojaCusto])
-  // combos/meia porção descem para a ficha do produto NÃO arquivada (mesma regra da Precificação / lib/cost)
-  const fbp: FichasByProduto = useMemo(() => new Map(fichas.filter((f) => f.produto_id && (f.status || 'ativa') !== 'arquivada').map((f) => [f.produto_id!, {
+  // combos/meia porção descem para a ficha escolhida do produto (ativa > rascunho > arquivada) — mesma regra da Precificação
+  const fbp: FichasByProduto = useMemo(() => new Map(Object.values(fichaByProduto).map((f) => [f.produto_id!, {
     itens: (f.itens_ficha || []).map((it) => ({ insumo_id: it.insumo_id || undefined, produto_id: it.produto_id, quantidade_g: it.quantidade_g })),
-    rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g,
-  }])), [fichas])
+    rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g, status: f.status,
+  }])), [fichaByProduto])
   const nomesProd = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p.nome || 'produto'])), [produtos])
   // custo de 1 porção (ou 1 kg/L, se for processado) com situação — cache por ficha
   const sitCache = useMemo(() => new Map<string, CustoRes>(), [sitCtx, fbp, lojasCusto, nomesProd])

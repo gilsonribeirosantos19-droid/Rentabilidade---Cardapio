@@ -38,7 +38,6 @@ export function useCustoSituacaoAtual(tenantId?: string | null) {
 export function useCustoSituacaoNaData(tenantId: string | null | undefined, de: string, ate: string) {
   const on = !!tenantId && !!ate
   const lim = ate ? ate + 'T23:59:59-04:00' : ''          // fim do dia em Manaus
-  const ini = de ? de + 'T00:00:00-04:00' : ''
   const hist = useQuery({
     queryKey: ['cs-teo-hist', tenantId, ate], enabled: on, staleTime: 60_000,
     queryFn: () => fetchAll<TeoRow>((f, t) => supabase.from('custo_teorico_historico')
@@ -51,17 +50,25 @@ export function useCustoSituacaoNaData(tenantId: string | null | undefined, de: 
       .select('ficha_id,versao,composicao,vigente_desde').eq('tenant_id', tenantId).lte('vigente_desde', lim)
       .order('vigente_desde').order('versao').order('id').range(f, t)),
   })
-  // último registro vigente até a data (ordenado asc → o último sobrescreve)
-  const teorico = useMemo(() => { const m = new Map<string, TeoricoLinha>(); (hist.data || []).forEach((r) => { if (r.insumo_id) m.set(chave(r.loja_id, r.insumo_id), r) }); return m }, [hist.data])
-  const versaoNaData = useMemo(() => { const m = new Map<string, Versao>(); (vers.data || []).forEach((v) => m.set(v.ficha_id, v)); return m }, [vers.data])
-  // receitas alteradas DENTRO do período (custo do período usa a versão do último dia — fica registrado)
-  const mudouNoPeriodo = useMemo(() => {
-    const s = new Set<string>(); if (!ini) return s
-    const porFicha = new Map<string, Versao[]>()
-    ;(vers.data || []).forEach((v) => { const a = porFicha.get(v.ficha_id) || []; a.push(v); porFicha.set(v.ficha_id, a) })
-    const iniMs = Date.parse(ini)
-    porFicha.forEach((vs, id) => { if (vs.some((v, i) => i > 0 && Date.parse(v.vigente_desde) > iniMs)) s.add(id) })
-    return s
-  }, [vers.data, ini])
-  return { teorico, versaoNaData, mudouNoPeriodo, carregando: hist.isLoading || vers.isLoading, erro: hist.error || vers.error }
+  // POR DIA: teórico e receita vigentes no FIM de cada dia (Manaus). Registros já vêm em ordem crescente →
+  // percorre uma vez e guarda um retrato por dia pedido (cache). Nada aqui grava.
+  const porDia = useMemo(() => {
+    const rows = hist.data || [], vs = vers.data || []
+    const cT = new Map<string, Map<string, TeoricoLinha>>(), cV = new Map<string, Map<string, Versao>>()
+    const fimDia = (dia: string) => Date.parse(dia + 'T23:59:59-04:00')
+    const teoricoDia = (dia: string) => {
+      let m = cT.get(dia); if (m) return m
+      m = new Map(); const lim = fimDia(dia)
+      for (const r of rows) { if (Date.parse(r.vigente_desde || '') > lim) break; if (r.insumo_id) m.set(chave(r.loja_id, r.insumo_id), r) }
+      cT.set(dia, m); return m
+    }
+    const versaoDia = (dia: string) => {
+      let m = cV.get(dia); if (m) return m
+      m = new Map(); const lim = fimDia(dia)
+      for (const v of vs) { if (Date.parse(v.vigente_desde) > lim) break; m.set(v.ficha_id, v) }
+      cV.set(dia, m); return m
+    }
+    return { teoricoDia, versaoDia }
+  }, [hist.data, vers.data])
+  return { teoricoDia: porDia.teoricoDia, versaoDia: porDia.versaoDia, carregando: hist.isLoading || vers.isLoading, erro: hist.error || vers.error }
 }

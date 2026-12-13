@@ -9,7 +9,7 @@ export type FichaItem = { insumo_id?: string; produto_id?: string | null; quanti
 // mapa produto_id -> ficha do prato base (p/ combos / meia porção descerem recursivamente)
 // insumo_vinculado_id + rendimento_receita_g preenchidos = ficha de SEMI-ACABADO (processado: receita de um LOTE
 // que rende X gramas, ex.: Shari = 11.700 g) → o produto vale POR KG, e a quantidade no item é em kg.
-export type FichaBase = { itens: FichaItem[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null }
+export type FichaBase = { itens: FichaItem[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; status?: string | null }
 export type FichasByProduto = Map<string, FichaBase>
 
 // ficha de semi-acabado (processado)? — mesma regra da Ficha Técnica (custoFicha em FichasTecnicas.tsx)

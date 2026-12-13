@@ -1,8 +1,9 @@
 // E2.6b — custo com situação. Garantias: (1) insumo comprado = MESMO valor de hoje (custoFichaPorcao);
 // (2) processado usa o teórico da loja; (3) referência nunca é silenciosa; (4) condições coexistem.
 import { describe, it, expect } from 'vitest'
-import { custoFichaPorcao, type CostCtx, type FichasByProduto } from './cost'
-import { chave, custoFichaSituacao, custoBaseSituacao, indicadorIncerto, type SitCtx, type TeoricoLinha, type AlertaLinha } from './custoSituacao'
+import { custoFichaPorcao, custoMedioNaData, type CostCtx, type FichasByProduto } from './cost'
+import { linhaDoTempoCusto } from './custoLinhaTempo'
+import { chave, custoFichaSituacao, custoBaseSituacao, indicadorIncerto, escolherFichaPorProduto, type SitCtx, type TeoricoLinha, type AlertaLinha } from './custoSituacao'
 
 const insumos = [
   { id: 'salmao', preco_compra: 70, unidade_medida: 'kg', rendimento_pct: 80 },
@@ -108,9 +109,53 @@ describe('E2.6b telas — regras adicionais', () => {
     const antes = custoFichaPorcao(prato, 1, '__all__', { insumos, saldos: avg, strictLoja: true })
     expect(custoFichaSituacao(prato, 1, ['L1', 'L2'], vazio()).valor).toBeCloseTo(antes, 10)
   })
-  it('ingrediente fora do cadastro (inativo) → marcado ESTIMADO, nunca silencioso', () => {
+  it('ingrediente NÃO encontrado no cadastro → INCOMPLETO (sem custo), nunca estimado nem silencioso', () => {
     const r = custoFichaSituacao([{ insumo_id: 'sumiu', quantidade_g: 10 }], 1, ['L1'], vazio())
-    expect(r.conds).toContain('estimado')
-    expect(r.notas.some((n) => n.texto.includes('fora do cadastro'))).toBe(true)
+    expect(r.valor).toBe(0)
+    expect(r.conds).toContain('parcial')
+    expect(r.conds).toContain('sem_custo')
+    expect(r.conds).not.toContain('estimado')
+  })
+  it('ingrediente INATIVO: condição informativa independente — mesmo custo, não deixa o indicador incerto', () => {
+    const ativo = custoFichaSituacao([{ insumo_id: 'salmao', quantidade_g: 100 }], 1, ['L1'], vazio())
+    const inat = custoFichaSituacao([{ insumo_id: 'salmao', quantidade_g: 100 }], 1, ['L1'], vazio({ inativos: new Set(['salmao']) }))
+    expect(inat.valor).toBeCloseTo(ativo.valor, 10)
+    expect(inat.conds).toEqual(['inativo'])
+    expect(indicadorIncerto(inat)).toBe(false)
+  })
+})
+
+describe('E2.6b telas — combos e histórico por dia', () => {
+  it('combo: prefere a ficha ATIVA; arquivada só se for a única (produto não perde o custo) e fica marcada', () => {
+    const fichas = [
+      { id: 'a', produto_id: 'P1', status: 'arquivada' }, { id: 'b', produto_id: 'P1', status: 'ativa' },
+      { id: 'c', produto_id: 'P2', status: 'arquivada' },
+    ]
+    const m = escolherFichaPorProduto(fichas)
+    expect(m.get('P1')!.id).toBe('b')
+    expect(m.get('P2')!.id).toBe('c')
+    const fbp: FichasByProduto = new Map([['P2', { itens: [{ insumo_id: 'salmao', quantidade_g: 100 }], rendimento_porcoes: 1, status: 'arquivada' }]])
+    const r = custoFichaSituacao([{ produto_id: 'P2', quantidade_g: 1 }], 1, ['L1'], vazio(), fbp)
+    expect(r.valor).toBeGreaterThan(0)
+    expect(r.conds).toContain('inativo')
+    expect(r.conds).not.toContain('parcial')
+  })
+  it('linha do tempo do custo médio = custoMedioNaData em qualquer data', () => {
+    const entradas = [
+      { insumo_id: 'x', quantidade: 10, custo_unitario: 50, criado_em: '2026-11-01T10:00:00' },
+      { insumo_id: 'x', quantidade: 10, custo_unitario: 70, criado_em: '2026-11-05T10:00:00' },
+      { insumo_id: 'x', quantidade: 0, custo_unitario: 65, criado_em: '2026-11-10T10:00:00' },   // ajuste de custo
+      { insumo_id: 'x', quantidade: 5, custo_unitario: 80, criado_em: '2026-11-20T10:00:00' },
+      { insumo_id: 'y', quantidade: 3, custo_unitario: 9, criado_em: '2026-11-02T08:00:00' },
+    ]
+    const saidas = [{ insumo_id: 'x', quantidade: 18, criado_em: '2026-11-08T12:00:00' }, { insumo_id: 'x', quantidade: 1, criado_em: '2026-11-20T10:00:00' }]
+    const f = linhaDoTempoCusto(entradas, saidas)
+    for (const d of ['2026-10-31', '2026-11-01', '2026-11-04', '2026-11-05', '2026-11-08', '2026-11-10', '2026-11-19', '2026-11-20', '2026-12-31']) {
+      for (const id of ['x', 'y', 'z']) expect(f(id, d)).toBeCloseTo(custoMedioNaData(id, d, { entradas, saidas }).custo, 10)
+    }
+  })
+  it('histórico: custo por dia usa a linha do tempo (custoMedioData) e não o saldo de hoje', () => {
+    const r = custoFichaSituacao([{ insumo_id: 'salmao', quantidade_g: 1000 }], 1, ['L1'], vazio({ historico: true, custoMedioData: () => 40 }))
+    expect(r.valor).toBeCloseTo(40 / 0.8, 10)
   })
 })

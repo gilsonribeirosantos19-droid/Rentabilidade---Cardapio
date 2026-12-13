@@ -17,7 +17,7 @@
 
 import { custoMedioNaData, type CostCtx, type FichaItem, type FichasByProduto, type InsumoLike } from './cost'
 
-export type Cond = 'parcial' | 'sem_custo' | 'estimado' | 'herdado' | 'alerta_elevado' | 'alerta_moderado' | 'sem_historico' | 'receita_atual'
+export type Cond = 'parcial' | 'sem_custo' | 'estimado' | 'herdado' | 'alerta_elevado' | 'alerta_moderado' | 'sem_historico' | 'receita_atual' | 'inativo'
 
 export const COND_LABEL: Record<Cond, string> = {
   parcial: 'Custo incompleto (parcial)',
@@ -28,9 +28,10 @@ export const COND_LABEL: Record<Cond, string> = {
   alerta_moderado: 'Suspeita moderada de inconsistência',
   sem_historico: 'Sem histórico de custo teórico na data',
   receita_atual: 'Receita da data não registrada — usa a receita atual',
+  inativo: 'Cadastro inativo ou ficha arquivada (informativo — não muda o custo)',
 }
 // ordem de gravidade (para o ícone e para a lista de detalhes)
-export const COND_ORDEM: Cond[] = ['alerta_elevado', 'alerta_moderado', 'parcial', 'sem_custo', 'estimado', 'herdado', 'sem_historico', 'receita_atual']
+export const COND_ORDEM: Cond[] = ['alerta_elevado', 'alerta_moderado', 'parcial', 'sem_custo', 'estimado', 'herdado', 'sem_historico', 'receita_atual', 'inativo']
 
 export type Nota = { cond: Cond; texto: string }
 export type CustoRes = { valor: number; conds: Cond[]; notas: Nota[] }
@@ -52,6 +53,18 @@ export type SitCtx = {
   herdados?: Set<string>                         // chave loja|insumo — retrato legado (custo oficial gravado pela ficha)
   nomes?: Record<string, string>                 // insumo_id → nome (para os detalhes)
   historico?: boolean                            // true = teórico é o vigente NA DATA (Engenharia/Curva ABC)
+  inativos?: Set<string>                         // insumo_id inativo no cadastro (condição INFORMATIVA, independente do custo)
+  custoMedioData?: (insumoId: string) => number  // custo médio do estoque NA DATA (linha do tempo pré-calculada); substitui custoMedioNaData
+}
+
+// combos/meia porção: qual ficha representa o produto? prefere ATIVA, depois RASCUNHO; ARQUIVADA só se for a única
+// (assim o produto que continua no combo nunca perde o custo; o uso de ficha arquivada fica marcado como informativo)
+const PRIORIDADE_STATUS: Record<string, number> = { ativa: 0, rascunho: 1, arquivada: 2 }
+export function prioridadeFicha(status?: string | null) { return PRIORIDADE_STATUS[status || 'ativa'] ?? 1 }
+export function escolherFichaPorProduto<T extends { produto_id?: string | null; status?: string | null }>(fichas: T[]): Map<string, T> {
+  const m = new Map<string, T>()
+  fichas.forEach((f) => { if (!f.produto_id) return; const at = m.get(f.produto_id); if (!at || prioridadeFicha(f.status) < prioridadeFicha(at.status)) m.set(f.produto_id, f) })
+  return m
 }
 
 export const chave = (loja: string, insumo: string) => loja + '|' + insumo
@@ -100,7 +113,8 @@ const lojaTxt = (lojas: string[]) => (lojas.length > 1 ? ' (média das lojas)' :
 // Insumo comprado: reproduz EXATAMENTE custoDoInsumo em modo strictLoja (mesmo valor de hoje).
 function baseCompradoLoja(insumoId: string, loja: string, ctx: SitCtx, acc: Acc): number {
   const b = ctx.base
-  if (b.dataLimite && (b.entradas || b.saidas)) {
+  if (ctx.custoMedioData) { const c = ctx.custoMedioData(insumoId); if (c > 0) return c }
+  else if (b.dataLimite && (b.entradas || b.saidas)) {
     const r = custoMedioNaData(insumoId, b.dataLimite, b)
     if (r.custo > 0) return r.custo
   }
@@ -139,9 +153,9 @@ function baseProcessadoLoja(insumoId: string, loja: string, ctx: SitCtx, acc: Ac
   if (ctx.historico) acc.add('sem_historico', `${nome}: sem custo teórico registrado na data (histórico começa em 10/12/2026)`)
   const motivo = t && t.situacao === 'invalido' ? `custo teórico inválido${mot ? ` (${mot})` : ''}` : 'sem custo teórico'
   const b = ctx.base
-  if (ctx.historico && b.dataLimite && (b.entradas || b.saidas)) {
-    const r = custoMedioNaData(insumoId, b.dataLimite, b)
-    if (r.custo > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o custo médio do estoque na data`); return r.custo }
+  if (ctx.historico) {
+    const c = ctx.custoMedioData ? ctx.custoMedioData(insumoId) : (b.dataLimite && (b.entradas || b.saidas) ? custoMedioNaData(insumoId, b.dataLimite, b).custo : 0)
+    if (c > 0) { acc.add('estimado', `${nome}: ${motivo} — usa o custo médio do estoque na data`); return c }
   }
   const sal = saldoLoja(b.saldos as SaldoLike[] | undefined, loja, insumoId)
   if (sal > 0) {
@@ -202,6 +216,7 @@ export function custoFichaSituacao(itens: FichaItem[], rendimentoPorcoes: number
       const base = fichasByProduto.get(it.produto_id)
       if (!base) { acc.add('parcial', `${nm}: produto sem ficha técnica — não entra no custo`); return }
       const s2 = new Set(seen || []); s2.add(it.produto_id)
+      if (base.status === 'arquivada') acc.add('inativo', `${nm}: usa a ficha ARQUIVADA (única ficha do produto)`)
       if (base.insumo_vinculado_id && Number(base.rendimento_receita_g) > 0) {
         const lote = custoFichaSituacao(base.itens || [], 1, lojas, ctx, fichasByProduto, s2, nomesProduto)
         acc.merge(lote)
@@ -214,7 +229,8 @@ export function custoFichaSituacao(itens: FichaItem[], rendimentoPorcoes: number
       return
     }
     const ins = insDe(insumos, it.insumo_id || '')
-    if (!ins) acc.add('estimado', `${nomeDe(ctx, it.insumo_id || '')}: ingrediente inativo ou fora do cadastro — custo calculado com unidade padrão (g)`)
+    if (!ins) { acc.add('sem_custo', `${nomeDe(ctx, it.insumo_id || '')}: ingrediente não encontrado no cadastro`); acc.add('parcial', `${nomeDe(ctx, it.insumo_id || '')}: ingrediente não encontrado no cadastro — não entra no custo`); return }
+    if (ctx.inativos?.has(ins.id)) acc.add('inativo', `${nomeDe(ctx, ins.id)}: ingrediente INATIVO no cadastro (custo calculado normalmente)`)
     const b = custoBaseSituacao(it.insumo_id || '', lojas, ctx)
     acc.merge(b)
     const um = umDe(ins)
@@ -227,7 +243,8 @@ export function custoFichaSituacao(itens: FichaItem[], rendimentoPorcoes: number
 
 // custo de um ingrediente (linha da ficha) com situação — usado na janela da ficha
 export function custoIngredienteSituacao(ins: InsumoLike, qtd: number, lojas: string[], ctx: SitCtx): CustoRes {
-  const b = custoBaseSituacao(ins.id, lojas, ctx)
+  let b = custoBaseSituacao(ins.id, lojas, ctx)
+  if (ctx.inativos?.has(ins.id)) b = juntarSituacoes([b, { valor: 0, conds: ['inativo'], notas: [{ cond: 'inativo', texto: `${nomeDe(ctx, ins.id)}: ingrediente INATIVO no cadastro (custo calculado normalmente)` }] }], b.valor)
   const um = umDe(ins)
   const v = UN.has(um) ? b.valor * qtd : b.valor / ((+(ins.rendimento_pct || 0) > 0 ? (ins.rendimento_pct as number) : 100) / 100) / 1000 * qtd
   return { ...b, valor: v }

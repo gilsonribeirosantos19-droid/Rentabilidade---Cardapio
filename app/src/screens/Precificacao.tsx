@@ -4,7 +4,7 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 import { type CostCtx, type FichasByProduto, type FichaItem } from '../lib/cost'
-import { custoFichaSituacao, indicadorIncerto, textoCondicoes, type SitCtx } from '../lib/custoSituacao'
+import { custoFichaSituacao, escolherFichaPorProduto, indicadorIncerto, textoCondicoes, type SitCtx } from '../lib/custoSituacao'
 import { useCustoSituacaoAtual } from '../lib/useCustoSituacao'
 import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
 import { downloadXlsx } from '../lib/excel'
@@ -98,20 +98,26 @@ export function Precificacao() {
 
   const produtoById = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p])) as Record<string, Produto>, [produtos])
   const fichasByProduto: FichasByProduto = useMemo(() => {
-    // só fichas NÃO arquivadas (antes até ficha desativada podia virar a base do custo do produto);
+    // E2.6b: ficha que representa o produto = ATIVA, depois rascunho; ARQUIVADA só se for a única (o produto que continua
+    // no combo não perde o custo; o uso de ficha arquivada aparece como condição informativa).
     // leva insumo_vinculado_id + rendimento_receita_g p/ o semi-acabado ser custeado POR KG (igual à Ficha Técnica)
-    const m = new Map<string, { itens: Item[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null }>()
-    fichas.forEach((f) => { if (f.produto_id && (f.status || 'ativa') !== 'arquivada') m.set(f.produto_id, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g }) })
+    const m = new Map<string, { itens: Item[]; rendimento_porcoes?: number; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; status?: string | null }>()
+    escolherFichaPorProduto(fichas).forEach((f, pid) => { m.set(pid, { itens: f.itens_ficha || [], rendimento_porcoes: f.rendimento_porcoes, insumo_vinculado_id: f.insumo_vinculado_id, rendimento_receita_g: f.rendimento_receita_g, status: f.status }) })
     return m as FichasByProduto
   }, [fichas])
   // E2.6b: custo com SITUAÇÃO. Uma loja → custo da loja. "Todas" → média das lojas de venda (CD fora), por insumo
   // (cru: média do custo médio das lojas com custo — mesma regra de antes; processado: média do custo TEÓRICO das lojas).
-  const costCtx: CostCtx = useMemo(() => ({ saldos, insumos, strictLoja: true }), [saldos, insumos])
+  // E2.6b: insumos INATIVOS só para o custo (não entram na lista de seleção) — inativo é condição informativa, não zera o custo
+  const { data: insumosInativos = [] } = useQuery({
+    queryKey: ['insumos-inativos', tenantId], enabled: !!tenantId,
+    queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,preco_compra,rendimento_pct,unidade_medida,unidade_compra,codigo_interno').eq('tenant_id', tenantId).eq('ativo', false).order('id').range(f, t)),
+  })
+  const costCtx: CostCtx = useMemo(() => ({ saldos, insumos: [...insumos, ...insumosInativos], strictLoja: true }), [saldos, insumos, insumosInativos])
   const lojasCusto = useMemo(() => isTodas ? [...new Set(saldos.map((s) => s.loja_id || '').filter((l) => l && !cdIds.has(l)))] : [lojaId as string], [isTodas, saldos, cdIds, lojaId])
   const sitDados = useCustoSituacaoAtual(tenantId)
   const processados = useMemo(() => new Set(fichas.filter((f) => f.insumo_vinculado_id).map((f) => f.insumo_vinculado_id as string)), [fichas])
   const sitCtx: SitCtx = useMemo(() => ({ base: costCtx, processados, teorico: sitDados.teorico, alertas: sitDados.alertas, herdados: sitDados.herdados,
-    nomes: Object.fromEntries(insumos.map((i) => [i.id, i.nome || 'ingrediente'])) }), [costCtx, processados, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos])
+    nomes: Object.fromEntries([...insumos, ...insumosInativos].map((i) => [i.id, i.nome || 'ingrediente'])), inativos: new Set(insumosInativos.map((i) => i.id)) }), [costCtx, processados, sitDados.teorico, sitDados.alertas, sitDados.herdados, insumos, insumosInativos])
   const nomesProd = useMemo(() => Object.fromEntries(produtos.map((p) => [p.id, p.nome || 'produto'])), [produtos])
 
   // base: fichas vendáveis (vinculadas a um produto) e não arquivadas — custo e preço atual

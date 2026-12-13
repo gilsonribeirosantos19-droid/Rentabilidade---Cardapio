@@ -16,7 +16,7 @@ import './faturamento.css'
 // o produto não tem ficha, elas aparecem como "—" (aguardando ficha) e o faturamento entra normal.
 // Filtro "Incluir itens com valor zerado": no rodízio os itens entram com R$ 0 — por padrão ocultos.
 
-type Prod = { id: string; lojaId: string; loja: string; item: string; codigo: string; grupo: string; qVenda: number; vBruta: number; vDesc: number; vCustoMedio: number }
+type Prod = { id: string; lojaId: string; loja: string; item: string; codigo: string; grupo: string; qVenda: number; vBruta: number; vDesc: number; vCustoMedio: number; dias: Record<string, number> }
 type FichaEng = { id: string; produto_id?: string; rendimento_porcoes?: number; status?: string; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; itens_ficha?: { insumo_id?: string; produto_id?: string | null; quantidade_g?: number }[] }
 type Mov = { insumo_id: string; quantidade?: number; custo_unitario?: number; loja_id?: string; criado_em?: string }
 
@@ -90,8 +90,9 @@ export function EngenhariaCardapio() {
     for (const r of data) {
       const key = `${r.loja_id}|${r.produto_id}`
       const ex = map.get(key)
-      if (ex) { ex.qVenda += Number(r.qtd) || 0; ex.vBruta += Number(r.faturado) || 0 }
-      else map.set(key, { id: key, lojaId: String(r.loja_id ?? ''), loja: lojaNome[r.loja_id as string] || '—', item: String(r.produto_nome || ''), codigo: String(r.produto_id ?? ''), grupo: String(r.grupo || ''), qVenda: Number(r.qtd) || 0, vBruta: Number(r.faturado) || 0, vDesc: 0, vCustoMedio: 0 })
+      const dia = String(r.data || '').slice(0, 10)
+      if (ex) { ex.qVenda += Number(r.qtd) || 0; ex.vBruta += Number(r.faturado) || 0; if (dia) ex.dias[dia] = (ex.dias[dia] || 0) + (Number(r.qtd) || 0) }
+      else map.set(key, { id: key, lojaId: String(r.loja_id ?? ''), loja: lojaNome[r.loja_id as string] || '—', item: String(r.produto_nome || ''), codigo: String(r.produto_id ?? ''), grupo: String(r.grupo || ''), qVenda: Number(r.qtd) || 0, vBruta: Number(r.faturado) || 0, vDesc: 0, vCustoMedio: 0, dias: dia ? { [dia]: Number(r.qtd) || 0 } : {} })
     }
     return [...map.values()]
   }
@@ -193,10 +194,10 @@ export function EngenhariaCardapio() {
   }
 
   // ── custo da ficha por produto (código PDV → produto → ficha), POR LOJA, NA DATA FINAL do período ──
-  // E2.6b: fonte única lib/useCustoVendas (receita e custo teórico vigentes na data; sem custo de hoje no passado)
+  // E2.6b: fonte única lib/useCustoVendas — cada DIA de venda custeado com a receita e o custo vigentes naquele dia
   const custoVendas = useCustoVendas(tenantId, de, ate)
   const rowsComCusto = useMemo(() => rows.map((v) => {
-    const r = custoVendas.custoDe(v.codigo, v.lojaId)
+    const r = custoVendas.custoDe(v.codigo, v.lojaId, v.dias)
     return r && r.valor > 0 ? { ...v, vCustoMedio: r.valor } : v
   }), [rows, custoVendas])
 
@@ -293,7 +294,7 @@ export function EngenhariaCardapio() {
             {!lista.length
               ? <tr><td colSpan={visCols.length} className="empty">Nenhum produto no filtro.</td></tr>
               : <>
-                {lista.map((v) => { const sit = v.vCustoMedio ? custoVendas.custoDe(v.codigo, v.lojaId) : null; const inc = sit && indicadorIncerto(sit); return <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}
+                {lista.map((v) => { const sit = v.vCustoMedio ? custoVendas.custoDe(v.codigo, v.lojaId, v.dias) : null; const inc = sit && indicadorIncerto(sit); return <tr key={v.id}>{visCols.map((c) => <td key={c.key} className={c.cls}
                   {...(inc && COST_KEYS.has(c.key) && c.key !== 'vCustoMedio' ? { style: INCERTO_STYLE, title: 'Calculado sobre custo ' + textoCondicoes(sit!).toLowerCase() } : {})}>{cellVal(v, c)}{c.key === 'vCustoMedio' && <CustoMarca res={sit} titulo={v.item} />}</td>)}</tr> })}
                 <tr className="fill" aria-hidden="true"><td colSpan={visCols.length} /></tr>
               </>}
@@ -304,8 +305,8 @@ export function EngenhariaCardapio() {
         </table>
       </div>
       <div style={{ padding: '6px 2px 0', fontSize: 11, color: '#94a3b8' }}>
-        Custo do período = custo na data final ({ate ? ate.split('-').reverse().join('/') : '—'}): receita e custo teórico vigentes na data.
-        {custoVendas.antesDoHistorico ? ' Período anterior a 10/12/2026: sem histórico de receitas e de custo teórico — processados usam o custo médio do estoque na data (estimado).' : ''}
+        Custo de cada venda = receita e custo vigentes no dia da venda (média do período ponderada pela quantidade de cada dia).
+        {custoVendas.antesDoHistorico ? ' Dias anteriores a 10/12/2026 não têm histórico de receitas nem de custo teórico: usam a receita atual, e os processados usam o custo médio do estoque no dia (estimado).' : ''}
         {custoVendas.erro ? ' · Histórico de custo indisponível.' : ''} {AVISO_SEM_MARCA}
       </div>
 
