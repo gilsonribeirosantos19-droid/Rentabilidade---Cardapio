@@ -67,6 +67,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | V5 — registro da validação | Script recusa se algo faltar; idempotente | ✅ concluída 13/12 00:52 (pré-verificação 8/8 OK; trava P2 = 0) |
 | Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | ✅ PUBLICADO main fd5782f 13/12 ~13:22; homologação "conferido"; pós-publicação OK (Parte 2=0, processado alterado sem movimentação=0, filas 4/4, 0 falhas); registro `e2_6b_telas` VALIDADO 13/12 13:41 (E2_6B_TELAS.md) |
 | Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | 📋 pré-requisitos cumpridos 13/12 — aguarda autorização própria |
+| Proteção do ajuste de custo médio (etapa separada, ANTES do encerramento da E2.6b) | `ajustar_custo_medio` p/ TODOS os insumos: permissão específica validada no banco (tem_permissao_especial), empresa+loja, justificativa obrigatória (efetiva, não só tamanho), período fechado, custo anterior/novo, quantidade, impacto financeiro, responsável/data/hora, histórico+auditoria | 📋 definida pelo dono 13/12 — preparar com autorização própria |
 
 ### Bloco B — Recebimento de notas
 
