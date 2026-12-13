@@ -117,14 +117,53 @@ select 'situação da validação prática',
                     when count(*) filter (where not atualizado and not na_fila) = 0 then 'OK — todas as alterações reais foram reavaliadas'
                     else 'VERIFICAR — há alterações não reavaliadas' end from sit);
 
--- ── V5 · REGISTRAR A VALIDAÇÃO (só quando o dono aprovar V1–V4) ─────────────────────────────
--- Recusa se: testes não rodaram depois da instalação ou algum falhou; nenhuma conferência
--- noturna completa depois da instalação; alguma execução com falha; pendência com erro na fila.
+-- ── V5 · REGISTRAR A VALIDAÇÃO (só quando o dono aprovar V1–V4) — revisão 13/12/2026 ────────
+-- Grava SOMENTE em public.implantacao_etapas, linha etapa = 'e2_6b_p1' (validada_em + detalhe).
+-- NÃO altera custos, saldos, fichas, movimentações, parâmetros nem instala a Parte 2.
+-- Idempotente: se já estiver validada, não altera nada (nem o horário) e só avisa.
+
+-- V5.0 · PRÉ-VERIFICAÇÃO (somente leitura) — rodar ANTES
+select 'estado do controle de implantação' as item,
+       coalesce((select string_agg(format('%s: instalada %s · validada %s', etapa,
+                        coalesce(to_char(instalada_em at time zone 'America/Manaus', 'DD/MM HH24:MI'), '—'),
+                        coalesce(to_char(validada_em  at time zone 'America/Manaus', 'DD/MM HH24:MI'), 'não')), ' | ' order by etapa)
+                   from public.implantacao_etapas), 'tabela vazia') as valor
+union all
+select 'testes registrados após a instalação (esperado 18/18)',
+       (select format('%s/%s em %s', detalhe->>'testes_ok', detalhe->>'testes_total',
+                      to_char((detalhe->>'testes_em')::timestamptz at time zone 'America/Manaus', 'DD/MM HH24:MI'))
+          from public.implantacao_etapas where etapa = 'e2_6b_p1')
+union all
+select 'conferências noturnas sem falha após a instalação (esperado ≥ 1)',
+       (select count(*)::text from public.custo_alerta_execucoes e, public.implantacao_etapas p
+         where p.etapa = 'e2_6b_p1' and e.modo = 'verificacao' and e.inicio > p.instalada_em and e.falhas = 0)
+union all
+select 'execuções com falha após a instalação (esperado 0)',
+       (select count(*)::text from public.custo_alerta_execucoes e, public.implantacao_etapas p
+         where p.etapa = 'e2_6b_p1' and e.inicio > p.instalada_em and e.falhas > 0)
+union all
+select 'pendências com erro na fila (esperado 0)', (select count(*)::text from public.custo_alerta_fila where tentativas > 0)
+union all
+select 'triggers na tabela de controle (esperado 0)',
+       (select count(*)::text from pg_trigger where tgrelid = 'public.implantacao_etapas'::regclass and not tgisinternal)
+union all
+select 'trava da Parte 2 instalada? (esperado 0)',
+       (select count(*)::text from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado'))
+union all
+select 'registro das telas (e2_6b_telas) — esperado: não existe',
+       coalesce((select 'existe · validada ' || coalesce(to_char(validada_em at time zone 'America/Manaus', 'DD/MM HH24:MI'), 'não')
+                   from public.implantacao_etapas where etapa = 'e2_6b_telas'), 'não existe');
+
+-- V5.1 · EXECUÇÃO (grava 1 linha) — rodar SÓ com autorização do dono
 do $$
-declare v_e record; v_falta text[] := '{}';
+declare v_e record; v_falta text[] := '{}'; v_n int;
 begin
-  select * into v_e from public.implantacao_etapas where etapa = 'e2_6b_p1';
-  if v_e.instalada_em is null then raise exception 'Parte 1 não está instalada.'; end if;
+  select * into v_e from public.implantacao_etapas where etapa = 'e2_6b_p1' for update;
+  if not found or v_e.instalada_em is null then raise exception 'Parte 1 não está instalada.'; end if;
+  if v_e.validada_em is not null then
+    raise notice 'Parte 1 JÁ estava validada em % — nada foi alterado.', v_e.validada_em at time zone 'America/Manaus';
+    return;
+  end if;
   if coalesce((v_e.detalhe->>'testes_em')::timestamptz, '-infinity') < v_e.instalada_em
      or coalesce((v_e.detalhe->>'testes_ok')::int, 0) <> 18 or coalesce((v_e.detalhe->>'testes_total')::int, 0) <> 18 then
     v_falta := v_falta || format('testes 18/18 após a instalação (registrado: %s/%s)', v_e.detalhe->>'testes_ok', v_e.detalhe->>'testes_total');
@@ -138,14 +177,44 @@ begin
   if exists (select 1 from public.custo_alerta_fila where tentativas > 0) then
     v_falta := v_falta || 'fila sem pendências com erro'::text;
   end if;
+  if exists (select 1 from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado')) then
+    v_falta := v_falta || 'trava da Parte 2 NÃO pode estar instalada antes da validação'::text;
+  end if;
   if array_length(v_falta, 1) > 0 then
     raise exception 'Validação da parte 1 NÃO registrada. Falta: %', array_to_string(v_falta, '; ');
   end if;
-  update public.implantacao_etapas set validada_em = now(),
-         detalhe = detalhe || jsonb_build_object('validada_por', 'dono (aprovação V1–V4)')
-   where etapa = 'e2_6b_p1';
+  update public.implantacao_etapas
+     set validada_em = now(),
+         detalhe = detalhe || jsonb_build_object('validada_por', 'dono (aprovação V1–V4 em 13/12/2026)',
+                                                 'v4a', 'conferência 12/12 03:15 sem falhas; agendador 436/436',
+                                                 'v4b', '128 de 128 alterações reais reavaliadas')
+   where etapa = 'e2_6b_p1' and validada_em is null;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then raise exception 'Esperava alterar 1 linha, alterou %. Nada gravado.', v_n; end if;
   raise notice 'Parte 1 VALIDADA.';
 end $$;
 
-select etapa, instalada_em at time zone 'America/Manaus' as instalada, validada_em at time zone 'America/Manaus' as validada, detalhe
-  from public.implantacao_etapas order by etapa;
+-- V5.2 · VALIDAÇÃO APÓS A EXECUÇÃO (somente leitura)
+select etapa,
+       instalada_em at time zone 'America/Manaus' as instalada,
+       validada_em  at time zone 'America/Manaus' as validada,
+       detalhe->>'validada_por' as validada_por,
+       (select count(*) from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado')) as trava_p2_instalada
+  from public.implantacao_etapas
+ order by etapa;
+
+-- V5.3 · REVERSÃO (só se necessário e com autorização) — volta a linha ao estado "instalada, não validada"
+-- Recusa se a Parte 2 já estiver instalada (desfazer a validação com a trava ativa deixaria o controle incoerente).
+do $$
+declare v_n int;
+begin
+  if exists (select 1 from pg_trigger where tgname in ('trg_protege_custo_processado', 'trg_protege_preco_processado')) then
+    raise exception 'Parte 2 instalada — reverta a Parte 2 antes de desfazer a validação da Parte 1.';
+  end if;
+  update public.implantacao_etapas
+     set validada_em = null,
+         detalhe = detalhe - 'validada_por' - 'v4a' - 'v4b'
+   where etapa = 'e2_6b_p1' and validada_em is not null;
+  get diagnostics v_n = row_count;
+  raise notice 'Reversão: % linha(s) alterada(s).', v_n;
+end $$;

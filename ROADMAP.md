@@ -5,7 +5,7 @@
 > **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
 > nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
 
-**Última atualização:** 11/12/2026 — E2.6b parte 1 instalada; V3 aprovada; aguardando V4/V5.
+**Última atualização:** 13/12/2026 — E2.6b V4a e V4b concluídas; V5 apresentada para revisão (execução não autorizada).
 
 **Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
 
@@ -62,9 +62,9 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 |---|---|---|
 | Parte 1 (referência central + alertas) | Instalada; testes 18/18 | ✅ 11/12 12:26 · 19/19 |
 | V3 — rotina de 5 min | Rodadas com sucesso, 0 falhas | ✅ aprovada 11/12 |
-| V4a — conferência noturna, agendador, alertas | Conferência sem falha | ⏳ 12/12 após 03:15 |
-| V4b — validação prática da fila | Toda alteração real de custo médio reavaliada | ⏳ (sem alteração real → pendente de acompanhamento) |
-| V5 — registro da validação | Script recusa se algo faltar | ⏳ após aprovação |
+| V4a — conferência noturna, agendador, alertas | Conferência sem falha | ✅ concluída 13/12 (conferência 12/12 03:15: 3.069 itens, 0 falhas; fila 436/436 com sucesso; 2 alterações da conferência explicadas — só contagem de compras, sem efeito) |
+| V4b — validação prática da fila | Toda alteração real de custo médio reavaliada | ✅ concluída 13/12 (128 de 128 itens reavaliados, 154 mudanças reais, 0 falhas) |
+| V5 — registro da validação | Script recusa se algo faltar; idempotente | 📋 SQL apresentado p/ revisão 13/12 — execução NÃO autorizada |
 | Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | 📋 |
 | Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | 📋 |
 
@@ -126,7 +126,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 |---|---|---|
 | Validação prática da importação de XML (dono pede a consulta na 1ª entrada real) | R1 | pendente |
 | Acompanhar registros do Portal (`origem='portal'`) | R1 | pendente |
-| Validação prática da fila de alertas com alteração real de custo médio | E2.6b V4b | a verificar 12/12 |
+| Validação prática da fila de alertas com alteração real de custo médio | E2.6b V4b | ✅ concluída 13/12 (128/128) |
 | Corrigir inventários de 30/09 e 31/10 (Saco Talher, Kit Kat…) | lembrete do dono | pendente |
 | Confirmar se a ordem "chave antes da busca" em `editar_saida_estoque` já foi corrigida | E2.3 | a confirmar |
 | Estornos por contra-lançamento (inclusive perdas) | E2 | → E2.7 (estrutura) + estabilização |
@@ -152,3 +152,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | 13/12/2026 | Dono informou: **Sushi PN NÃO usa o regime especial** (certeza) → ICMS normal, crédito nas compras POSSÍVEL (cenário D segue em aberto; pode ser parcial se houver a redução de 30% do §21 com estorno proporcional). **Mori USA regime especial** (dono acha ~4%, sem certeza) → sem crédito de ICMS; método atual (custo = total pago) adequado para Mori e Joya. Pendente ao contador só p/ Sushi PN: aproveita hoje o ICMS das compras? integral ou proporcional? |
 | 13/12/2026 | R2: revisão de ARQUITETURA aprovada (conceito) → `R2_ARQUITETURA_CUSTO.md`. Simplifica a EXPERIÊNCIA, não o motor: (1) config. básica (regime, regime de ICMS, tratamento dos créditos por tributo, metodologia de custeio); (2) padrão CPC 16 — empresa sem créditos opera sem regra fiscal (custo = total pago); (3) avançada opcional (CNPJ/estab./CFOP/NCM/CST/categoria/produto/natureza/vigência) preservada; (4) recebedor não decide impostos — motor aplica; (5) 1 custo oficial por empresa/estab. + visões bruto/líquido sem duplicar estoque; (6) não confirmado = método atual marcado provisório, sem presumir crédito pelo regime; (7) multissegmento. CD preparado sem ativação. Nenhuma implementação autorizada. |
 | 13/12/2026 | R2: 3 ressalvas do dono registradas em `R2_ARQUITETURA_CUSTO.md`: (1) nenhuma regra definitiva por empresa no código — tudo parametrizado e versionado, nossas empresas usam a mesma parametrização dos futuros clientes; (2) total da nota ≠ custo bruto — 5 conceitos distintos (preço negociado, valor financeiro, custo bruto, custo líquido de créditos, custo médio ponderado); (3) créditos independentes por tributo, com regra geral + exceções. Estudo (Claude Doc) a atualizar quando a ferramenta voltar. **Discussão da R2 encerrada temporariamente** — retorno ao cronograma: V4a da E2.6b. |
+| 13/12/2026 | E2.6b: **V4a e V4b concluídas** (aprovadas pelo dono). Conferência noturna 12/12 03:15 sem falhas; agendador 436/436; 128 de 128 alterações reais de custo médio reavaliadas pela fila. 2 alterações da conferência = contagem de compras na janela de 120 dias (compra a mesmo preço não aciona a fila; atualiza na madrugada — atraso ≤ 24 h aceito, sem efeito em custo). V5 apresentada para revisão; execução não autorizada. |
