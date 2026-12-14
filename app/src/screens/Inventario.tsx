@@ -11,6 +11,7 @@ import { isoD } from '../lib/date'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
 import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
+import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string; categoria?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
@@ -138,11 +139,8 @@ export function Inventario() {
               })}
           </tbody>
         </table>
-      </div></div>
-      <div className="pag-bar">
-        <span>{total ? `${(pagAtual - 1) * porPag + 1}–${Math.min(pagAtual * porPag, total)} de ${total}` : '0 registros'}</span>
-        <div style={{ display: 'flex', gap: 4 }}><button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button></div>
-        <select className="field" style={{ height: 30, fontSize: 11 }} value={porPag} onChange={(e) => { setPorPag(Number(e.target.value)); setPag(1) }}><option value={10}>10 por página</option><option value={20}>20 por página</option><option value={50}>50 por página</option></select>
+      </div>
+        <Paginacao total={total} pag={pagAtual} porPag={porPag} opcoes={[10, 20, 50]} onPag={setPag} onPorPag={(n) => { setPorPag(n); setPag(1) }} />
       </div>
 
       {novoOpen && <NovoInvModal lojas={lojas} grupos={grupos} insumos={insumos} saldos={saldos} tenantId={tenantId!} onClose={() => setNovoOpen(false)} onDone={() => { setNovoOpen(false); qc.invalidateQueries({ queryKey: ['inv-list'] }); showToast('Inventário criado! O gerente já pode preenchê-lo.', 'ok') }} onErr={(m) => showToast(m, 'err')} />}

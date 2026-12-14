@@ -15,6 +15,7 @@ import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import { fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
+import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
@@ -223,16 +224,8 @@ export function Entradas() {
               })}
           </tbody>
         </table>
-      </div></div>
-
-      <div className="pag-bar">
-        <span>{total ? `Mostrando ${start + 1} a ${Math.min(start + porPag, total)} de ${total} entradas` : 'Nenhuma entrada encontrada'}</span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button>
-          <span className="pag-btn active">{pagAtual}</span>
-          <button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-        </div>
-        <select className="field" style={{ height: 30, fontSize: 11 }} value={porPag} onChange={(e) => { setPorPag(Number(e.target.value)); setPag(1) }}><option value={20}>20 por página</option><option value={50}>50 por página</option><option value={100}>100 por página</option></select>
+      </div>
+        <Paginacao total={total} pag={pagAtual} porPag={porPag} opcoes={[20, 50, 100]} onPag={setPag} onPorPag={(n) => { setPorPag(n); setPag(1) }} />
       </div>
 
       {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={(f) => saveMut.mutate(f)} estrito={valid.ativo} />}
