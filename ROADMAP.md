@@ -94,6 +94,35 @@ Fases do roadmap do PCP: versionamento de fichas → motor de transformação (p
 Produção + lotes/validades + Portal → teórico/reconciliação → planejamento/calendário → compras + CD → piloto
 (Parque Laranjeiras, a confirmar) → expansão. **Reaproveitam** as estruturas dos blocos A e B. 📋
 
+### Bloco S — Segurança, Usuários e Permissões (frente própria, aprovada 13/12/2026)
+
+**Objetivo:** uma arquitetura **centralizada** de autorização para todo o AIKO (ERP e Portal do Gerente), **corrigindo e
+ampliando** a estrutura existente (usuários, grupos, `permissoes`, `permissoes_especiais`) — **sem estrutura paralela e sem
+reconstruir**. Diagnóstico de 13/12: `sql_avulso/diagnostico_rbac.sql` + `diagnostico_rbac_complemento.sql`.
+
+**Diretrizes:** reutilizar usuários/grupos/permissões · validar empresa, loja, funcionalidade e ação num ponto único ·
+ERP e Portal distintos, mesma autorização · ver / incluir / editar / excluir separados · permissões específicas para
+operações sensíveis · validação **no banco**, não só na tela · impedir gravação direta que contorne as funções ·
+restringir também a **leitura** ao escopo autorizado · **negado por padrão** · funcionalidade nova nasce bloqueada para
+grupos comuns · vínculo do grupo por identificador (não por nome) · revogação respeitada em sessão aberta · preparar
+login único com acesso a várias empresas. **Não mudar a regra geral antes de configurar os grupos atuais e garantir a
+continuidade operacional.**
+
+| Etapa | Conteúdo | Depende de | Status |
+|---|---|---|---|
+| S0 | Diagnóstico (código + banco) e classificação das funções e tabelas | — | 🟡 em andamento (complemento só leitura) |
+| S1 | Configurar os grupos atuais (todas as empresas) e a matriz do Portal — sem mudar regra; lista usuário → grupo aprovada pelo dono | S0 | 📋 |
+| S2 | Função central de autorização no banco (empresa · loja · funcionalidade · ação), lendo a MESMA matriz; **modo sombra** (registra o que seria negado, não bloqueia) | S1 | 📋 |
+| S3 | Proteção do `ajustar_custo_medio` (permissão específica) — **requisito de encerramento da E2.6b** | — (usa `permissoes_especiais`) | 📋 aprovada, não iniciada |
+| S4 | Funções de movimentação de estoque e NF-e passam a exigir autorização + fechar gravação direta nas tabelas que as contornam (prioridade às críticas; integrado à E3/E4, **sem deixar crítica aberta indefinidamente**) | S2 (sombra limpo) | 📋 = linha "Permissões no banco…" do Bloco A |
+| S5 | Tela de permissões com 4 ações; Portal lendo a mesma matriz | S1, S2 | 📋 |
+| S6 | Virada para **negado por padrão** (grupo configurado, tela nova, usuário sem grupo) — por empresa: Testes → Joya → Mori → Sushi PN | S1, S2, S5 | 📋 |
+| S7 | Leitura restrita ao escopo de loja (políticas de leitura) | S2 | 📋 |
+| S8 | Vínculo usuário → grupo por identificador | S5 | 📋 |
+| S9 | Preparação de login único multiempresa | S8 | 📋 |
+
+Detalhamento técnico (arquitetura, riscos, testes, migração) mantido **fora do repositório público**.
+
 ---
 
 ## 4. Estabilização × E2.7 — o que precisa vir ANTES ou DENTRO das transferências
@@ -157,3 +186,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | 13/12/2026 | R2: 3 ressalvas do dono registradas em `R2_ARQUITETURA_CUSTO.md`: (1) nenhuma regra definitiva por empresa no código — tudo parametrizado e versionado, nossas empresas usam a mesma parametrização dos futuros clientes; (2) total da nota ≠ custo bruto — 5 conceitos distintos (preço negociado, valor financeiro, custo bruto, custo líquido de créditos, custo médio ponderado); (3) créditos independentes por tributo, com regra geral + exceções. Estudo (Claude Doc) a atualizar quando a ferramenta voltar. **Discussão da R2 encerrada temporariamente** — retorno ao cronograma: V4a da E2.6b. |
 | 13/12/2026 | E2.6b: **V4a e V4b concluídas** (aprovadas pelo dono). Conferência noturna 12/12 03:15 sem falhas; agendador 436/436; 128 de 128 alterações reais de custo médio reavaliadas pela fila. 2 alterações da conferência = contagem de compras na janela de 120 dias (compra a mesmo preço não aciona a fila; atualiza na madrugada — atraso ≤ 24 h aceito, sem efeito em custo). V5 apresentada para revisão; execução não autorizada. |
 | 13/12/2026 | E2.6b: **Parte 1 VALIDADA** — V5 executada 00:49, desfeita na sequência por execução acidental do bloco de reversão (V5.3), e reexecutada 00:52 (estado final conferido: validada, trava P2 = 0). Nenhum custo/saldo/ficha afetado. Lição: rodar um bloco por vez. Próximo da sequência: preparar telas em preview (autorização própria). |
+| 13/12/2026 | Diagnóstico de usuários/grupos/permissões (só leitura). Dono aprovou **corrigir e ampliar** a estrutura existente e criou a frente **Bloco S — Segurança, Usuários e Permissões** (S0–S9): autorização centralizada ERP + Portal, validação no banco, 4 ações, negado por padrão após configurar os grupos atuais, leitura por escopo, grupo por identificador, base para multiempresa. Ajuste de custo médio segue requisito da E2.6b; demais proteções de estoque integradas à E3/E4. Nada implementado. |
