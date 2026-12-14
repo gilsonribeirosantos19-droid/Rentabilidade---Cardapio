@@ -14,6 +14,10 @@ import { NUM_ESTRITO } from '../lib/qtd'
 type Insumo = { id: string; nome: string }
 type Loja = { id: string; nome: string }
 type Saldo = { insumo_id: string; loja_id: string; quantidade?: number; custo_medio?: number }
+// Proteção do ajuste (E2.6b · S3): o banco devolve, por loja, se o usuário tem a permissão especial,
+// se o mês está fechado e o impacto em R$ (quantidade × diferença). Sem a proteção instalada → modo antigo.
+type SimLoja = { loja_id: string; loja: string; quantidade: number; custo_atual?: number | null; permitido: boolean; mes_fechado: boolean; impacto?: number | null; variacao_pct?: number | null }
+type Sim = { instalado: boolean; pode_ajustar?: boolean; competencia?: string; categorias?: { k: string; t: string }[]; lojas?: SimLoja[]; impacto_total?: number | null }
 type Log = { insumo_id?: string; loja_id?: string; custo_anterior?: number; custo_novo?: number; criado_em?: string }
 
 export function AjusteCustoMedio() {
@@ -26,6 +30,7 @@ export function AjusteCustoMedio() {
   const [novo, setNovo] = useState('')
   const [probNovo, setProbNovo] = useState<string | null>(null)   // custo ambíguo/inválido (números estritos) → bloqueia o Salvar
   const [motivo, setMotivo] = useState('')
+  const [categoria, setCategoria] = useState('')
   const [busca, setBusca] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [logDe, setLogDe] = useState(isoD(new Date(new Date().getFullYear(), new Date().getMonth(), 1)))
@@ -39,6 +44,23 @@ export function AjusteCustoMedio() {
   // (tipo 'ajuste', quantidade 0, custo_unitario = novo custo). A tabela ajustes_custo_medio não é usada.
   const { data: logs = [] } = useQuery({ queryKey: ['cm-log', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('entradas_estoque').select('insumo_id,loja_id,custo_unitario,criado_em').eq('tenant_id', tenantId).eq('tipo', 'ajuste').eq('quantidade', 0).order('criado_em', { ascending: false }).limit(100); return ((data ?? []) as { insumo_id?: string; loja_id?: string; custo_unitario?: number; criado_em?: string }[]).map((e) => ({ insumo_id: e.insumo_id, loja_id: e.loja_id, custo_novo: e.custo_unitario, custo_anterior: undefined, criado_em: e.criado_em })) as Log[] } })
 
+  const novoOk = !probNovo && parseFloat(novo) > 0
+  const { data: sim } = useQuery({
+    queryKey: ['cm-sim', tenantId, insumoId, novoOk ? +parseFloat(novo).toFixed(6) : null, data], enabled: !!tenantId, retry: false,
+    queryFn: async (): Promise<Sim> => {
+      const { data: r, error } = await supabase.rpc('simular_ajuste_custo_medio', { p: {
+        tenant_id: tenantId, insumo_id: insumoId || null, custo_novo: novoOk ? +parseFloat(novo).toFixed(6) : null, criado_em: data + 'T12:00:00.000Z',
+      } })
+      if (error) { if (/simular_ajuste_custo_medio|PGRST202|Could not find the function/i.test((error.code || '') + ' ' + error.message)) return { instalado: false }; throw error }
+      return r as Sim
+    },
+  })
+  const protegido = sim?.instalado === true
+  const simLoja = useMemo(() => Object.fromEntries((sim?.lojas || []).map((x) => [x.loja_id, x])) as Record<string, SimLoja>, [sim])
+  const bloqueada = (id: string) => protegido && (!simLoja[id]?.permitido || !!simLoja[id]?.mes_fechado)
+  const semPermissao = protegido && sim?.pode_ajustar === false
+  const impactoSel = protegido && novoOk ? [...sel].reduce((a, id) => a + (simLoja[id]?.impacto || 0), 0) : null
+
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i.nome])) as Record<string, string>, [insumos])
   const insByNome = useMemo(() => { const m: Record<string, string> = {}; insumos.forEach((i) => { m[i.nome] = i.id }); return m }, [insumos])
   const lojaMap = useMemo(() => Object.fromEntries(lojas.map((l) => [l.id, l.nome])) as Record<string, string>, [lojas])
@@ -50,8 +72,8 @@ export function AjusteCustoMedio() {
 
   const trocarInsumo = (id: string) => { setInsumoId(id); setSel(new Set()) }
   const toggleLoja = (id: string, on: boolean) => setSel((prev) => { const n = new Set(prev); on ? n.add(id) : n.delete(id); return n })
-  const toggleTodas = (on: boolean) => setSel(on ? new Set(lojas.map((l) => l.id)) : new Set())
-  const limpar = () => { setInsumoId(''); setNovo(''); setMotivo(''); setBusca(''); setSel(new Set()) }
+  const toggleTodas = (on: boolean) => setSel(on ? new Set(lojas.filter((l) => !bloqueada(l.id)).map((l) => l.id)) : new Set())
+  const limpar = () => { setInsumoId(''); setNovo(''); setMotivo(''); setCategoria(''); setBusca(''); setSel(new Set()) }
 
   const salvarMut = useMutation({
     mutationFn: async () => {
@@ -59,16 +81,23 @@ export function AjusteCustoMedio() {
       if (probNovo) throw new Error(probNovo)
       if (!(novoNum > 0)) throw new Error('Informe o novo custo médio.')
       const selecionadas = [...sel]; if (!selecionadas.length) throw new Error('Selecione ao menos uma loja.')
+      if (protegido) {
+        if (semPermissao) throw new Error('Você não tem a permissão especial "Ajustar custo médio". Peça a um administrador (Configurações › Usuários).')
+        if (!categoria) throw new Error('Escolha a categoria do ajuste.')
+        if (motivo.trim().length < 15) throw new Error('Descreva o motivo do ajuste (mínimo 15 caracteres).')
+        const bloq = selecionadas.filter(bloqueada).map((id) => lojaMap[id] || id)
+        if (bloq.length) throw new Error('Sem permissão ou mês fechado em: ' + bloq.join(', '))
+      }
       // E2 etapa 3: ajuste PELO MOTOR no banco — muda SÓ o custo (antes regravava também a quantidade
       // lida na tela; se houve movimento no meio, a quantidade voltava atrás). Tudo-ou-nada em todas as lojas.
       const { error } = await supabase.rpc('ajustar_custo_medio', { p: {
         tenant_id: tenantId, insumo_id: insumoId, lojas: selecionadas, custo_novo: +novoNum.toFixed(6),
-        motivo: motivo.trim() || null, criado_em: data + 'T12:00:00.000Z', chave: crypto.randomUUID(),
+        motivo: motivo.trim() || null, categoria: categoria || null, criado_em: data + 'T12:00:00.000Z', chave: crypto.randomUUID(),
       } })
       if (error) throw error
       return selecionadas.length
     },
-    onSuccess: (n) => { showToast(`Custo médio ajustado em ${n} loja(s)!`, 'ok'); limpar(); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /cm-|sald|mov|kardex|custo/i.test(k) } }) },
+    onSuccess: (n) => { showToast(`Custo médio ajustado em ${n} loja(s)! Ajuste registrado na auditoria.`, 'ok'); limpar(); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /cm-|sald|mov|kardex|custo/i.test(k) } }) },
     onError: (e: Error) => showToast(e.message, 'err'),
   })
 
@@ -76,18 +105,22 @@ export function AjusteCustoMedio() {
     <div className="est-screen">
       <div className="adj-tbar" style={{ maxWidth: 920 }}>
         {canEdit ? <>
-          <button className="adj-tbtn txt pri" title="Salvar ajuste" disabled={salvarMut.isPending} onClick={() => salvarMut.mutate()}>{salvarMut.isPending ? 'Salvando…' : 'Salvar'}</button>
+          <button className="adj-tbtn txt pri" title={semPermissao ? 'Sem a permissão especial "Ajustar custo médio"' : 'Salvar ajuste'} disabled={salvarMut.isPending || semPermissao} onClick={() => salvarMut.mutate()}>{salvarMut.isPending ? 'Salvando…' : 'Salvar'}</button>
           <button className="adj-tbtn txt" title="Limpar / novo" onClick={limpar}>Limpar</button>
         </> : <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
       </div>
 
+      {canEdit && semPermissao && <div style={{ maxWidth: 920, background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}>
+        Você não tem a permissão especial <b>Ajustar custo médio</b>. O ajuste altera o custo oficial do estoque e o CMV — peça a um administrador (Configurações › Usuários).
+      </div>}
       <div className="adj-card" style={{ maxWidth: 920 }}>
         <div className="adj-sec-head">▣ Informações do Ajuste</div>
         <div className="adj-grid">
           <div className="adj-fg"><label>Insumo *</label><SearchSelect value={insumoId ? (insMap[insumoId] || '') : ''} options={['Selecione um insumo...', ...insumos.map((i) => i.nome)]} placeholder="Selecione um insumo..." onChange={(nm) => trocarInsumo(nm === 'Selecione um insumo...' ? '' : (insByNome[nm] || ''))} /></div>
           <div className="adj-fg"><label>Data do Ajuste *</label><input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
           <div className="adj-fg"><label>Novo Custo Médio (R$/KG) *</label><NumInput min="0.01" step="0.01" placeholder="0,00" estrito={NUM_ESTRITO} rotulo="Novo custo médio" onProblema={setProbNovo} value={novo} onChange={(e) => setNovo(e.target.value)} /></div>
-          <div className="adj-fg"><label>Motivo / observação</label><input placeholder="Ex.: correção de nota, contagem…" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
+          {protegido && <div className="adj-fg"><label>Categoria *</label><select value={categoria} onChange={(e) => setCategoria(e.target.value)}><option value="">Selecione…</option>{(sim?.categorias || []).map((c) => <option key={c.k} value={c.k}>{c.t}</option>)}</select></div>}
+          <div className="adj-fg" style={protegido ? { gridColumn: '1 / -1' } : undefined}><label>{protegido ? 'Justificativa *' : 'Motivo / observação'}</label><input placeholder={protegido ? 'Descreva o que aconteceu (ex.: nota 1234 lançada com preço da caixa em vez do kg)' : 'Ex.: correção de nota, contagem…'} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
         </div>
 
         <div style={{ marginTop: 18 }}>
@@ -100,26 +133,33 @@ export function AjusteCustoMedio() {
             <table className="cm-grid">
               <thead><tr>
                 <th className="c-sel"><input type="checkbox" checked={lojas.length > 0 && sel.size === lojas.length} onChange={(e) => toggleTodas(e.target.checked)} /></th>
-                <th>Loja</th><th className="c-num">Custo Médio Atual</th><th className="c-num">Novo Valor</th><th>Situação</th>
+                <th>Loja</th>{protegido && <th className="c-num">Saldo</th>}<th className="c-num">Custo Médio Atual</th><th className="c-num">Novo Valor</th>{protegido && <th className="c-num">Impacto</th>}<th>Situação</th>
               </tr></thead>
               <tbody>
-                {!insumoId ? <tr><td colSpan={5} className="cm-grid-empty">Selecione um insumo primeiro</td></tr>
-                  : vis.length === 0 ? <tr><td colSpan={5} className="cm-grid-empty">Nenhuma loja encontrada.</td></tr>
+                {!insumoId ? <tr><td colSpan={protegido ? 7 : 5} className="cm-grid-empty">Selecione um insumo primeiro</td></tr>
+                  : vis.length === 0 ? <tr><td colSpan={protegido ? 7 : 5} className="cm-grid-empty">Nenhuma loja encontrada.</td></tr>
                   : vis.map((l) => {
-                    const s = saldoDe(l.id); const on = sel.has(l.id)
+                    const s = saldoDe(l.id); const on = sel.has(l.id); const sl = simLoja[l.id]; const bloq = bloqueada(l.id)
                     return (
                       <tr key={l.id} className={on ? 'sel' : ''}>
-                        <td className="c-sel"><input type="checkbox" checked={on} onChange={(e) => toggleLoja(l.id, e.target.checked)} /></td>
+                        <td className="c-sel"><input type="checkbox" checked={on} disabled={bloq && !on} onChange={(e) => toggleLoja(l.id, e.target.checked)} /></td>
                         <td>{l.nome}</td>
+                        {protegido && <td className="c-num">{sl ? sl.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>}
                         <td className="c-num">{s.custo_medio ? brl(s.custo_medio) : '—'}</td>
                         <td className="c-num">{(on && novoNum > 0) ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{brl(novoNum)}</span> : '—'}</td>
-                        <td>{on ? <span style={{ color: '#16a34a' }}>● Será ajustada</span> : <span style={{ color: '#94a3b8' }}>—</span>}</td>
+                        {protegido && <td className="c-num">{on && sl?.impacto != null ? <span style={{ color: sl.impacto < 0 ? '#e11d48' : '#0f172a' }}>{brl(sl.impacto)}</span> : '—'}</td>}
+                        <td>{protegido && sl && !sl.permitido ? <span style={{ color: '#94a3b8' }}>Sem permissão</span>
+                          : protegido && sl?.mes_fechado ? <span style={{ color: '#b45309' }}>Mês fechado</span>
+                          : on ? <span style={{ color: '#16a34a' }}>● Será ajustada</span> : <span style={{ color: '#94a3b8' }}>—</span>}</td>
                       </tr>
                     )
                   })}
               </tbody>
             </table>
           </div>
+          {impactoSel != null && sel.size > 0 && <div style={{ marginTop: 8, fontSize: 12.5, color: '#475569', textAlign: 'right' }}>
+            Impacto no valor do estoque ({sel.size} loja(s)): <b style={{ color: impactoSel < 0 ? '#e11d48' : '#0f172a' }}>{brl(impactoSel)}</b> · quantidade em estoque × diferença de custo
+          </div>}
         </div>
       </div>
 
