@@ -14,6 +14,9 @@ import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; participa_cmv?: string; categoria?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
+// situação exibida na lista (mesma regra do selo da coluna Situação)
+const SIT_DE = (i: { status?: string; contagem_concluida?: boolean }) => i.status === 'encerrado' ? 'Encerrado' : i.status === 'cancelado' ? 'Cancelado' : i.contagem_concluida ? 'Contagem concluída' : 'Em contagem'
+const SIT_OPCOES = ['Em aberto', 'Em contagem', 'Contagem concluída', 'Encerrado', 'Cancelado', 'Todas']
 type Inv = { id: string; loja_id?: string; grupo_id?: string; status?: string; tipo?: string; data_inicial?: string; data_final?: string; criado_em?: string; contagem_concluida?: boolean; concluida_em?: string | null; concluida_por?: string | null }
 type InvItem = { id: string; tenant_id?: string; inventario_id: string; insumo_id: string; qtd_sistema?: number; qtd_contada?: number | null; custo_medio?: number }
 type Grupo = { id: string; nome: string; tipo?: string; ativo?: boolean; itens?: { insumo_id: string }[] }
@@ -44,6 +47,7 @@ export function Inventario() {
   const [selId, setSelId] = useState<string | null>(null)
   const [fLoja, setFLoja] = useState(''); const [fNum, setFNum] = useState(''); const [fGrupo, setFGrupo] = useState('')
   const [fIni, setFIni] = useState(''); const [fFim, setFFim] = useState('')
+  const [fSit, setFSit] = useState('Em aberto')
   const [pag, setPag] = useState(1); const [porPag, setPorPag] = useState(10)
   const [novoOpen, setNovoOpen] = useState(false); const [gruposOpen, setGruposOpen] = useState(false)
   const { toast, setToast, showToast } = useToastTipo(2800)
@@ -83,10 +87,10 @@ export function Inventario() {
     if (fNum) r = r.filter((i) => i.id.includes(fNum.trim()))
     if (fIni) r = r.filter((i) => (i.criado_em || '') >= fIni)
     if (fFim) r = r.filter((i) => (i.criado_em || '') <= fFim + 'T23:59:59')
-    // sem nenhum filtro: mostra só os inventários em aberto (em contagem / contagem concluída); encerrados e cancelados aparecem ao filtrar
-    if (!fLoja && !fGrupo && !fNum.trim() && !fIni && !fFim) r = r.filter((i) => i.status !== 'encerrado' && i.status !== 'cancelado')
+    // situação: padrão "Em aberto" (em contagem + contagem concluída)
+    if (fSit !== 'Todas') r = r.filter((i) => SIT_DE(i) === fSit || (fSit === 'Em aberto' && (SIT_DE(i) === 'Em contagem' || SIT_DE(i) === 'Contagem concluída')))
     return r
-  }, [invs, fLoja, fGrupo, fNum, fIni, fFim])
+  }, [invs, fLoja, fGrupo, fNum, fIni, fFim, fSit])
   const total = filtrada.length
   const totalPags = Math.max(1, Math.ceil(total / porPag))
   const pagAtual = Math.min(pag, totalPags)
@@ -102,6 +106,7 @@ export function Inventario() {
       <div className="ds-filterbar">
         <div className="ds-field" style={{ minWidth: 160 }}><label>Loja</label><SearchSelect value={lojas.find((l) => l.id === fLoja)?.nome || ''} options={lojas.map((l) => l.nome)} placeholder="Todas" onChange={(nm) => setFLoja(lojas.find((l) => l.nome === nm)?.id || '')} /></div>
         <div className="ds-field" style={{ minWidth: 170 }}><label>Grupo de inventário</label><SearchSelect value={grupos.find((g) => g.id === fGrupo)?.nome || ''} options={grupos.map((g) => g.nome)} placeholder="Todos" onChange={(nm) => setFGrupo(grupos.find((g) => g.nome === nm)?.id || '')} /></div>
+        <div className="ds-field" style={{ minWidth: 170 }}><label>Situação</label><SearchSelect value={fSit} options={SIT_OPCOES} placeholder="Em aberto" onChange={(v) => { setFSit(v || 'Em aberto'); setPag(1) }} /></div>
         <div className="ds-field"><label>Nº do inventário</label><input className="field" placeholder="Número" value={fNum} onChange={(e) => setFNum(e.target.value)} /></div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={fIni} onChange={(e) => setFIni(e.target.value)} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={fFim} onChange={(e) => setFFim(e.target.value)} /></div>
@@ -118,7 +123,7 @@ export function Inventario() {
           <thead><tr><th>Loja</th><th>Tipo</th><th>D. Inicial</th><th>D. Final</th><th className="c">Contagem</th><th className="c">Situação</th><th className="c">Ações</th></tr></thead>
           <tbody>
             {isLoading ? <tr><td colSpan={7} className="empty">Carregando…</td></tr>
-              : page.length === 0 ? <tr><td colSpan={7} className="empty">{!fLoja && !fGrupo && !fNum.trim() && !fIni && !fFim ? 'Nenhum inventário em aberto. Use os filtros para ver os encerrados e cancelados.' : 'Nenhum inventário encontrado.'}</td></tr>
+              : page.length === 0 ? <tr><td colSpan={7} className="empty">{fSit === 'Em aberto' ? 'Nenhum inventário em aberto. Use o filtro Situação para ver encerrados e cancelados.' : 'Nenhum inventário encontrado.'}</td></tr>
               : page.map((i) => {
                 const st = i.status === 'encerrado' ? { t: 'Encerrado', bg: '#eff6ff', c: '#2563eb' } : i.status === 'cancelado' ? { t: 'Cancelado', bg: '#fff1f2', c: '#e11d48' } : i.contagem_concluida ? { t: 'Contagem concluída', bg: '#ecfdf5', c: '#059669' } : { t: 'Em contagem', bg: '#fffbeb', c: '#d97706' }
                 return (
