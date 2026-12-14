@@ -243,11 +243,13 @@ begin
   begin
     v_i := pg_temp.ins(T, MARCA || ' C08'); perform pg_temp.cm(T, v_l1, v_i, 10, 5); perform pg_temp.cm(T, v_l2, v_i, 8, 2);
     perform pg_temp.perm(T, v_adm, array[v_l1]);
+    -- o razão já tem as linhas da montagem (gravação direta, sql_manual): conta ANTES e DEPOIS da simulação
+    select count(*) into v_c2 from public.estoque_razao where tenant_id = T and insumo_id = v_i;
     perform pg_temp.como(v_adm);
     v_r := public.simular_ajuste_custo_medio(jsonb_build_object('tenant_id', T, 'insumo_id', v_i, 'lojas', jsonb_build_array(v_l1, v_l2), 'custo_novo', 12));
     perform pg_temp.root();
     v_c1 := pg_temp.custo(T, v_l1, v_i);
-    select count(*) into v_n from public.estoque_razao where tenant_id = T and insumo_id = v_i;
+    select count(*) - v_c2 into v_n from public.estoque_razao where tenant_id = T and insumo_id = v_i;
     v_ok := (v_r->>'pode_ajustar')::boolean
         and (select (x->>'permitido')::boolean from jsonb_array_elements(v_r->'lojas') x where (x->>'loja_id')::uuid = v_l1)
         and not (select (x->>'permitido')::boolean from jsonb_array_elements(v_r->'lojas') x where (x->>'loja_id')::uuid = v_l2)
@@ -255,7 +257,7 @@ begin
         and (select (x->>'impacto')::numeric from jsonb_array_elements(v_r->'lojas') x where (x->>'loja_id')::uuid = v_l2) = 8
         and (v_r->>'impacto_total')::numeric = 18 and (v_r->>'valor_anterior_total')::numeric = 66
         and (v_r->>'valor_novo_total')::numeric = 84 and v_c1 = 10 and v_n = 0;
-    v_msg := format('pode %s · valorização %s → %s (66 → 84) · impacto total %s (18) · custo %s (10) · razão %s (0)',
+    v_msg := format('pode %s · valorização %s → %s (66 → 84) · impacto total %s (18) · custo %s (10) · gravado pela simulação %s (0)',
                     v_r->>'pode_ajustar', v_r->>'valor_anterior_total', v_r->>'valor_novo_total', v_r->>'impacto_total', v_c1, v_n);
     raise exception 'ROLLBACK_TESTE';
   exception when others then if sqlerrm <> 'ROLLBACK_TESTE' then v_ok := false; v_msg := sqlerrm; end if;
