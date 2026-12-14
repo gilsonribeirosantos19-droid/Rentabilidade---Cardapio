@@ -120,6 +120,8 @@ continuidade operacional.**
 | S7 | Leitura restrita ao escopo de loja (políticas de leitura) | S2 | 📋 |
 | S8 | Vínculo usuário → grupo por identificador | S5 | 📋 |
 | S9 | Preparação de login único multiempresa | S8 | 📋 |
+| S10 | **Administrador da plataforma × administrador da empresa**: o admin de uma empresa cliente NÃO altera plano, assinatura, status administrativo nem exclui a empresa — isso é exclusivo da administração da plataforma (AIKO). Contenção inicial: na tabela de empresas o app só altera o nome | S2 | 📋 registrada 13/12 (contenção inicial proposta) |
+| SC | **Contenções imediatas** (antes das etapas): funções expostas fechadas a visitante/app (13/12, aplicada); tabelas sensíveis — acessos a outros sistemas, lojas, empresas, operadores, tabelas antigas — gravação só por admin/escopo de loja + auditoria sem credenciais | S0 | 🟡 funções aplicadas; tabelas aguardando aprovação |
 
 Detalhamento técnico (arquitetura, riscos, testes, migração) mantido **fora do repositório público**.
 
