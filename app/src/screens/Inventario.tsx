@@ -350,7 +350,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
 
       {sim && (
         <div className="ov" onClick={() => { if (!confMut.isPending) setSim(null) }}>
-          <div className="modal" style={{ maxWidth: 760 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal" style={{ maxWidth: 860, width: 'min(860px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
             <h2>Encerrar inventário{sim.loja ? ` — ${sim.loja}` : ''} · {fmtD(sim.data_contagem)}</h2>
             {sim.nivel === 'bloqueado' ? (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 14px', color: '#991b1b', fontSize: 13 }}>
@@ -363,18 +363,21 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                 <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}>Os ajustes são lançados na <b>data da contagem</b>; o que entrou e saiu depois é preservado. Falta de inventário entra como <b>ajuste</b> (não como perda).</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
                   {([
-                    ['Contados', String(sim.totais.contados), '#0f172a'],
-                    ['Não contados', String(sim.totais.nao_contados), sim.totais.nao_contados ? '#b45309' : '#0f172a'],
-                    ['Faltas', `${sim.totais.faltas} · ${brl(sim.totais.faltas_valor)}`, '#e11d48'],
-                    ['Sobras', `${sim.totais.sobras} · ${brl(sim.totais.sobras_valor)}`, '#16a34a'],
-                    ['Sem diferença', String(sim.totais.sem_mudanca), '#0f172a'],
-                    ['Contados zero', String(sim.totais.contados_zero), '#0f172a'],
-                    ['Saldos negativos', String(sim.totais.negativos), sim.totais.negativos ? '#e11d48' : '#0f172a'],
-                    ['Divergências', String(sim.totais.divergencias), sim.totais.divergencias ? '#b45309' : '#0f172a'],
-                  ] as [string, string, string][]).map(([l, v, c]) => (
-                    <div key={l} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px' }}>
+                    ['Contados', String(sim.totais.contados), '#0f172a', ''],
+                    ['Não contados', String(sim.totais.nao_contados), sim.totais.nao_contados ? '#b45309' : '#0f172a', ''],
+                    ['Faltas', String(sim.totais.faltas), '#e11d48', brl(sim.totais.faltas_valor)],
+                    ['Sobras', String(sim.totais.sobras), '#16a34a', brl(sim.totais.sobras_valor)],
+                    ['Sem diferença', String(sim.totais.sem_mudanca), '#0f172a', ''],
+                    ['Contados zero', String(sim.totais.contados_zero), '#0f172a', ''],
+                    ['Saldos negativos', String(sim.totais.negativos), sim.totais.negativos ? '#e11d48' : '#0f172a', ''],
+                    ['Divergências', String(sim.totais.divergencias), sim.totais.divergencias ? '#b45309' : '#0f172a', ''],
+                  ] as [string, string, string, string][]).map(([l, v, c, sub]) => (
+                    <div key={l} style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '6px 10px', minWidth: 0 }}>
                       <div style={{ fontSize: 11, color: '#64748b' }}>{l}</div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: c, whiteSpace: 'nowrap' }}>{v}</div>
+                      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 14, fontWeight: 700, color: c }}>{v}</span>
+                        {sub && <span className="mono" style={{ fontSize: 12, fontWeight: 600, color: c }}>{sub}</span>}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -384,8 +387,8 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                   </div>
                 )}
                 {sim.itens.some((x) => x.negativo || Math.abs(x.divergencia) > 0.001) && (
-                  <div style={{ maxHeight: 220, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                    <table className="tbl">
+                  <div style={{ maxHeight: 260, overflowY: 'auto', overflowX: 'hidden', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                    <table className="tbl" style={{ width: '100%', minWidth: 0 }}>
                       <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r">Ajuste</th><th className="r">Saldo depois</th><th>Ocorrência registrada</th></tr></thead>
                       <tbody>
                         {sim.itens.filter((x) => x.negativo || Math.abs(x.divergencia) > 0.001).map((x) => (
@@ -394,7 +397,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                             <td className="r mono">{qtd(x.contada)}</td>
                             <td className="r mono">{x.ajuste > 0 ? '+' : ''}{qtd(x.ajuste)}</td>
                             <td className="r mono" style={{ color: x.saldo_final < 0 ? '#e11d48' : undefined }}>{qtd(x.saldo_final)}</td>
-                            <td style={{ fontSize: 12 }}><div style={{ whiteSpace: 'normal', minWidth: 160 }}>{[x.negativo ? 'saldo negativo' : '', Math.abs(x.divergencia) > 0.001 ? `saldo guardado difere do histórico em ${qtd(x.divergencia)}` : ''].filter(Boolean).join(' · ')}</div></td>
+                            <td style={{ fontSize: 12 }}><div style={{ whiteSpace: 'normal' }}>{[x.negativo ? 'Saldo negativo' : '', Math.abs(x.divergencia) > 0.001 ? `Difere do histórico em ${qtd(x.divergencia)}` : ''].filter(Boolean).join(' · ')}</div></td>
                           </tr>
                         ))}
                       </tbody>
