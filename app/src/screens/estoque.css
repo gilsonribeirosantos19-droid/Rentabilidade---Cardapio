@@ -85,7 +85,7 @@
 .est-screen .badge-pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
 .est-screen .icon-btn { border: none; background: none; cursor: pointer; color: var(--n-500); padding: 4px; border-radius: 6px; }
 .est-screen .icon-btn:hover { background: var(--n-100); }
-.est-screen .pag-btn { min-width: 30px; height: 30px; border: 1px solid var(--n-200); border-radius: 7px; background: #fff; color: var(--n-600); font-size: 12px; cursor: pointer; font-family: inherit; }
+.est-screen .pag-btn { min-width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; box-sizing: border-box; line-height: 1; border: 1px solid var(--n-200); border-radius: 7px; background: #fff; color: var(--n-600); font-size: 12px; cursor: pointer; font-family: inherit; }
 .est-screen .pag-btn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
 .est-screen .pag-btn:disabled { opacity: .5; cursor: default; }
 .est-screen .pag-bar { display: flex; align-items: center; justify-content: space-between; padding: 12px 4px; font-size: 12px; color: var(--n-400); margin-top: 8px; }
