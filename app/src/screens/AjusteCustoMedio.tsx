@@ -16,8 +16,8 @@ type Loja = { id: string; nome: string }
 type Saldo = { insumo_id: string; loja_id: string; quantidade?: number; custo_medio?: number }
 // Proteção do ajuste (E2.6b · S3): o banco devolve, por loja, se o usuário tem a permissão especial,
 // se o mês está fechado e o impacto em R$ (quantidade × diferença). Sem a proteção instalada → modo antigo.
-type SimLoja = { loja_id: string; loja: string; quantidade: number; custo_atual?: number | null; permitido: boolean; mes_fechado: boolean; impacto?: number | null; variacao_pct?: number | null }
-type Sim = { instalado: boolean; pode_ajustar?: boolean; competencia?: string; categorias?: { k: string; t: string }[]; lojas?: SimLoja[]; impacto_total?: number | null }
+type SimLoja = { loja_id: string; loja: string; quantidade: number; custo_atual?: number | null; permitido: boolean; mes_fechado: boolean; impacto?: number | null; variacao_pct?: number | null; valor_anterior?: number | null; valor_novo?: number | null; estoque_negativo?: boolean; sem_custo_anterior?: boolean }
+type Sim = { instalado: boolean; pode_ajustar?: boolean; competencia?: string; data_ajuste?: string; categorias?: { k: string; t: string }[]; lojas?: SimLoja[]; impacto_total?: number | null }
 type Log = { insumo_id?: string; loja_id?: string; custo_anterior?: number; custo_novo?: number; criado_em?: string }
 
 export function AjusteCustoMedio() {
@@ -49,7 +49,7 @@ export function AjusteCustoMedio() {
     queryKey: ['cm-sim', tenantId, insumoId, novoOk ? +parseFloat(novo).toFixed(6) : null, data], enabled: !!tenantId, retry: false,
     queryFn: async (): Promise<Sim> => {
       const { data: r, error } = await supabase.rpc('simular_ajuste_custo_medio', { p: {
-        tenant_id: tenantId, insumo_id: insumoId || null, custo_novo: novoOk ? +parseFloat(novo).toFixed(6) : null, criado_em: data + 'T12:00:00.000Z',
+        tenant_id: tenantId, insumo_id: insumoId || null, custo_novo: novoOk ? +parseFloat(novo).toFixed(6) : null,
       } })
       if (error) { if (/simular_ajuste_custo_medio|PGRST202|Could not find the function/i.test((error.code || '') + ' ' + error.message)) return { instalado: false }; throw error }
       return r as Sim
@@ -59,7 +59,14 @@ export function AjusteCustoMedio() {
   const simLoja = useMemo(() => Object.fromEntries((sim?.lojas || []).map((x) => [x.loja_id, x])) as Record<string, SimLoja>, [sim])
   const bloqueada = (id: string) => protegido && (!simLoja[id]?.permitido || !!simLoja[id]?.mes_fechado)
   const semPermissao = protegido && sim?.pode_ajustar === false
-  const impactoSel = protegido && novoOk ? [...sel].reduce((a, id) => a + (simLoja[id]?.impacto || 0), 0) : null
+  // valorização das lojas marcadas (estoque negativo fica fora da soma: impacto não calculado)
+  const tot = useMemo(() => {
+    if (!protegido || !novoOk) return null
+    let ant = 0, nov = 0, neg = 0
+    sel.forEach((id) => { const x = simLoja[id]; if (!x) return; if (x.estoque_negativo) { neg++; return } ant += x.valor_anterior || 0; nov += x.valor_novo || 0 })
+    return { ant, nov, imp: Math.round((nov - ant) * 100) / 100, neg }
+  }, [protegido, novoOk, sel, simLoja])
+  const pct = (v?: number | null) => v == null ? '' : (v > 0 ? '+' : '') + v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%'
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i.nome])) as Record<string, string>, [insumos])
   const insByNome = useMemo(() => { const m: Record<string, string> = {}; insumos.forEach((i) => { m[i.nome] = i.id }); return m }, [insumos])
@@ -90,11 +97,20 @@ export function AjusteCustoMedio() {
       }
       // E2 etapa 3: ajuste PELO MOTOR no banco — muda SÓ o custo (antes regravava também a quantidade
       // lida na tela; se houve movimento no meio, a quantidade voltava atrás). Tudo-ou-nada em todas as lojas.
-      const { error } = await supabase.rpc('ajustar_custo_medio', { p: {
+      // Protegido: data SEMPRE hoje (o banco decide) + conferência do que a simulação mostrou (saldo e custo
+      // de cada loja). Se mudou no meio, o banco recusa e a tela recarrega para nova revisão.
+      const { error } = await supabase.rpc('ajustar_custo_medio', { p: protegido ? {
         tenant_id: tenantId, insumo_id: insumoId, lojas: selecionadas, custo_novo: +novoNum.toFixed(6),
-        motivo: motivo.trim() || null, categoria: categoria || null, criado_em: data + 'T12:00:00.000Z', chave: crypto.randomUUID(),
+        motivo: motivo.trim(), categoria, chave: crypto.randomUUID(),
+        conferencia: selecionadas.map((id) => ({ loja_id: id, quantidade: simLoja[id]?.quantidade ?? 0, custo_atual: simLoja[id]?.custo_atual ?? null })),
+      } : {
+        tenant_id: tenantId, insumo_id: insumoId, lojas: selecionadas, custo_novo: +novoNum.toFixed(6),
+        motivo: motivo.trim() || null, criado_em: data + 'T12:00:00.000Z', chave: crypto.randomUUID(),
       } })
-      if (error) throw error
+      if (error) {
+        if (/mudou desde a simulação/i.test(error.message)) qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return k === 'cm-sim' || k === 'cm-sld' } })
+        throw error
+      }
       return selecionadas.length
     },
     onSuccess: (n) => { showToast(`Custo médio ajustado em ${n} loja(s)! Ajuste registrado na auditoria.`, 'ok'); limpar(); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /cm-|sald|mov|kardex|custo/i.test(k) } }) },
@@ -117,7 +133,7 @@ export function AjusteCustoMedio() {
         <div className="adj-sec-head">▣ Informações do Ajuste</div>
         <div className="adj-grid">
           <div className="adj-fg"><label>Insumo *</label><SearchSelect value={insumoId ? (insMap[insumoId] || '') : ''} options={['Selecione um insumo...', ...insumos.map((i) => i.nome)]} placeholder="Selecione um insumo..." onChange={(nm) => trocarInsumo(nm === 'Selecione um insumo...' ? '' : (insByNome[nm] || ''))} /></div>
-          <div className="adj-fg"><label>Data do Ajuste *</label><input type="date" value={data} onChange={(e) => setData(e.target.value)} /></div>
+          <div className="adj-fg"><label>Data do Ajuste *</label><input type="date" value={protegido ? (sim?.data_ajuste || isoD(new Date())) : data} disabled={protegido} title={protegido ? 'O ajuste de custo vale sempre para hoje. Correções de meses anteriores seguem pelo Fechamento ou pelo saneamento.' : undefined} onChange={(e) => setData(e.target.value)} /></div>
           <div className="adj-fg"><label>Novo Custo Médio (R$/KG) *</label><NumInput min="0.01" step="0.01" placeholder="0,00" estrito={NUM_ESTRITO} rotulo="Novo custo médio" onProblema={setProbNovo} value={novo} onChange={(e) => setNovo(e.target.value)} /></div>
           {protegido && <div className="adj-fg"><label>Categoria *</label><select value={categoria} onChange={(e) => setCategoria(e.target.value)}><option value="">Selecione…</option>{(sim?.categorias || []).map((c) => <option key={c.k} value={c.k}>{c.t}</option>)}</select></div>}
           <div className="adj-fg" style={protegido ? { gridColumn: '1 / -1' } : undefined}><label>{protegido ? 'Justificativa *' : 'Motivo / observação'}</label><input placeholder={protegido ? 'Descreva o que aconteceu (ex.: nota 1234 lançada com preço da caixa em vez do kg)' : 'Ex.: correção de nota, contagem…'} value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
@@ -133,7 +149,7 @@ export function AjusteCustoMedio() {
             <table className="cm-grid">
               <thead><tr>
                 <th className="c-sel"><input type="checkbox" checked={lojas.length > 0 && sel.size === lojas.length} onChange={(e) => toggleTodas(e.target.checked)} /></th>
-                <th>Loja</th>{protegido && <th className="c-num">Saldo</th>}<th className="c-num">Custo Médio Atual</th><th className="c-num">Novo Valor</th>{protegido && <th className="c-num">Impacto</th>}<th>Situação</th>
+                <th>Loja</th>{protegido && <th className="c-num">Saldo</th>}<th className="c-num">Custo Médio Atual</th><th className="c-num">Novo Valor</th>{protegido && <th className="c-num">Impacto na valorização</th>}<th>Situação</th>
               </tr></thead>
               <tbody>
                 {!insumoId ? <tr><td colSpan={protegido ? 7 : 5} className="cm-grid-empty">Selecione um insumo primeiro</td></tr>
@@ -146,8 +162,10 @@ export function AjusteCustoMedio() {
                         <td>{l.nome}</td>
                         {protegido && <td className="c-num">{sl ? sl.quantidade.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—'}</td>}
                         <td className="c-num">{s.custo_medio ? brl(s.custo_medio) : '—'}</td>
-                        <td className="c-num">{(on && novoNum > 0) ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{brl(novoNum)}</span> : '—'}</td>
-                        {protegido && <td className="c-num">{on && sl?.impacto != null ? <span style={{ color: sl.impacto < 0 ? '#e11d48' : '#0f172a' }}>{brl(sl.impacto)}</span> : '—'}</td>}
+                        <td className="c-num">{(on && novoNum > 0) ? <span style={{ color: '#16a34a', fontWeight: 600 }}>{brl(novoNum)}{protegido && sl && <small style={{ color: '#64748b', fontWeight: 400, marginLeft: 4 }}>{sl.sem_custo_anterior ? '(sem custo anterior)' : pct(sl.variacao_pct)}</small>}</span> : '—'}</td>
+                        {protegido && <td className="c-num">{!on || !sl || !novoOk ? '—'
+                          : sl.estoque_negativo ? <span style={{ color: '#b45309' }} title="Estoque negativo: regularize a quantidade pelo inventário">não calculado</span>
+                          : <span title={`Valorização ${brl(sl.valor_anterior)} → ${brl(sl.valor_novo)}`}>{brl(sl.impacto)}</span>}</td>}
                         <td>{protegido && sl && !sl.permitido ? <span style={{ color: '#94a3b8' }}>Sem permissão</span>
                           : protegido && sl?.mes_fechado ? <span style={{ color: '#b45309' }}>Mês fechado</span>
                           : on ? <span style={{ color: '#16a34a' }}>● Será ajustada</span> : <span style={{ color: '#94a3b8' }}>—</span>}</td>
@@ -157,8 +175,9 @@ export function AjusteCustoMedio() {
               </tbody>
             </table>
           </div>
-          {impactoSel != null && sel.size > 0 && <div style={{ marginTop: 8, fontSize: 12.5, color: '#475569', textAlign: 'right' }}>
-            Impacto no valor do estoque ({sel.size} loja(s)): <b style={{ color: impactoSel < 0 ? '#e11d48' : '#0f172a' }}>{brl(impactoSel)}</b> · quantidade em estoque × diferença de custo
+          {tot && sel.size > 0 && <div style={{ marginTop: 8, fontSize: 12.5, color: '#475569', textAlign: 'right', lineHeight: 1.6 }}>
+            Valorização do estoque ({sel.size} loja(s)): {brl(tot.ant)} → {brl(tot.nov)} · <b>Impacto na valorização do estoque: {brl(tot.imp)}</b>
+            <div style={{ fontSize: 11.5, color: '#94a3b8' }}>quantidade em estoque × diferença de custo — não é prejuízo nem economia{tot.neg > 0 ? ` · ${tot.neg} loja(s) com estoque negativo: impacto não calculado (regularize pelo inventário)` : ''}</div>
           </div>}
         </div>
       </div>

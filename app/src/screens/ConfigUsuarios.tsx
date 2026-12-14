@@ -53,7 +53,7 @@ async function invokeAdmin(body: Record<string, unknown>): Promise<any> {
 }
 
 export function ConfigUsuarios() {
-  const { tenantId } = useAuth()
+  const { tenantId, usuario } = useAuth()
   const qc = useQueryClient()
   const [modal, setModal] = useState<Modal | null>(null)
   const [del, setDel] = useState<{ id: string; nome: string } | null>(null)
@@ -260,6 +260,8 @@ export function ConfigUsuarios() {
               </div>
               <div className="cfg-fg" style={{ borderTop: '1px solid #eef2f7', paddingTop: 12, marginTop: 4 }}>
                 <label>Permissões especiais <span style={{ fontWeight: 400, color: '#64748b' }}>(uso excepcional — conceda só à diretoria e a responsáveis autorizados; tudo fica na auditoria)</span></label>
+                {modal.id && modal.id === usuario?.id && <div className="hint" style={{ fontSize: 12, color: '#92400e', margin: '4px 0 6px' }}>Você não pode alterar as suas próprias permissões especiais — peça a outro administrador.</div>}
+                <fieldset disabled={!!modal.id && modal.id === usuario?.id} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
                 {ESP.map(([k, titulo, desc]) => {
                   const v = modal.esp[k] || { on: false, lojas: [] }
                   const disp = lojasDoUsuario(modal)
@@ -287,6 +289,7 @@ export function ConfigUsuarios() {
                     </div>
                   )
                 })}
+                </fieldset>
               </div>
               <div className="cfg-fg"><label>{modal.id ? 'Nova senha (deixe em branco para manter)' : 'Senha inicial *'}</label><input type="password" value={modal.senha} onChange={(e) => setModal({ ...modal, senha: e.target.value })} placeholder={modal.id ? '••••••' : ''} autoComplete="new-password" /></div>
 
