@@ -8,6 +8,7 @@ import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import './estoque.css'
+import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome: string; categoria?: string }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
@@ -123,13 +124,7 @@ export function CurvaABC() {
           </tbody>
         </table>
       </div>
-      <div className="pag-bar">
-        <span>{rows.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, rows.length)} de ${rows.length} itens` : ''}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-          <select className="field" style={{ height: 30 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={14}>14 por página</option><option value={20}>20 por página</option><option value={50}>50 por página</option></select>
-        </div>
-      </div>
+      <Paginacao total={rows.length} pag={pagAtual} porPag={pageSize} opcoes={[14, 20, 50]} onPag={setPag} onPorPag={(n) => { setPageSize(n); setPag(1) }} />
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '8px 0', flexWrap: 'wrap', fontSize: 11, color: '#64748b' }}>

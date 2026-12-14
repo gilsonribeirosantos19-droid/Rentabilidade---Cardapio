@@ -10,6 +10,7 @@ import { downloadCsv } from '../lib/csv'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO } from '../lib/qtd'
+import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome?: string; unidade_medida?: string; unidade_compra?: string; preco_compra?: number; rendimento_pct?: number; ativo?: boolean }
 type Teste = { id: string; insumo_id: string; peso_bruto?: number; peso_liquido?: number; rendimento_pct?: number; observacao?: string | null; criado_em?: string }
@@ -209,24 +210,7 @@ export function Rendimentos() {
         </div>
         {/* de onde vem o custo do Custo Real/kg e da perda (rendimento % é sempre o global da rede) */}
         <div style={{ fontSize: 11.5, color: '#64748b', padding: '6px 12px 0' }}>{origemCusto} · rendimento padrão: global da rede</div>
-        <div className="pag-bar">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span>{filtrado.length ? `Mostrando ${(pagAtual - 1) * porPag + 1} a ${Math.min(pagAtual * porPag, filtrado.length)} de ${filtrado.length}` : 'Nenhum registro'}</span>
-            <select className="field" style={{ height: 30, padding: '0 8px', fontSize: 12 }} value={porPag} onChange={(e) => { setPorPag(+e.target.value); setPag(1) }}>
-              <option value={10}>10 por página</option><option value={25}>25 por página</option><option value={50}>50 por página</option>
-            </select>
-          </div>
-          <div style={{ display: 'flex', gap: 4 }}>
-            <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button>
-            {Array.from({ length: totalPags }, (_, i) => i + 1).filter((p) => totalPags <= 7 || Math.abs(p - pagAtual) <= 2 || p === 1 || p === totalPags).map((p, idx, arr) => (
-              <span key={p} style={{ display: 'inline-flex', gap: 4 }}>
-                {idx > 0 && p - arr[idx - 1] > 1 && <span style={{ padding: '0 4px', color: '#94a3b8' }}>…</span>}
-                <button className={'pag-btn' + (p === pagAtual ? ' active' : '')} onClick={() => setPag(p)}>{p}</button>
-              </span>
-            ))}
-            <button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-          </div>
-        </div>
+        <Paginacao total={filtrado.length} pag={pagAtual} porPag={porPag} opcoes={[10, 25, 50]} onPag={setPag} onPorPag={(n) => { setPorPag(n); setPag(1) }} />
       </div>
 
       {modal && (

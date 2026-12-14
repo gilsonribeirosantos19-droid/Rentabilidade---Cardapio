@@ -6,6 +6,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './estoque.css'
+import Paginacao from '../components/Paginacao'
 
 // Período (meses): rótulo do dropdown ↔ valor numérico
 const NM_OPTS = ['Últimos 3 meses', 'Últimos 6 meses', 'Últimos 12 meses']
@@ -135,13 +136,7 @@ export function InflacaoInsumos() {
           </tbody>
         </table>
       </div>
-      <div className="pag-bar">
-        <span>{linhas.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, linhas.length)} de ${linhas.length} itens` : ''}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-          <select className="field" style={{ height: 30 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={12}>12 por página</option><option value={25}>25 por página</option><option value={50}>50 por página</option></select>
-        </div>
-      </div>
+      <Paginacao total={linhas.length} pag={pagAtual} porPag={pageSize} opcoes={[12, 25, 50]} onPag={setPag} onPorPag={(n) => { setPageSize(n); setPag(1) }} />
       </div>
     </div>
   )

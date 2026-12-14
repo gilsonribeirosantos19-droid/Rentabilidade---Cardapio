@@ -11,6 +11,7 @@ import { isoD } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { QTD_ESTRITA } from '../lib/qtd'
+import Paginacao from '../components/Paginacao'
 
 type Pedido = { id: string; loja_id?: string | null; status?: string; observacao?: string | null; data_pedido?: string; created_at?: string; fornecedor_id?: string | null }
 type LojaQtd = { loja_id: string; qtd: number }
@@ -133,7 +134,7 @@ function Solicitacoes({ tenantId, shared }: { tenantId: string; shared: Shared }
           </tbody>
         </table>
       </div>
-      <div className="pag-bar"><span>{pedidos.length ? `${pedidos.length} solicitação(ões)` : ''}</span>{totalPags > 1 && <div style={{ display: 'flex', gap: 4 }}><button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button></div>}</div>
+      <Paginacao total={pedidos.length} pag={pagAtual} porPag={SOL_PER_PAGE} onPag={setPag} />
       </div>
       {verId && <VerModal titulo={`Solicitação — ${lojaMap[pedidos.find((p) => p.id === verId)?.loja_id || ''] || '—'}`} sub={`${fmtDH(pedidos.find((p) => p.id === verId)?.created_at)} · ${pedidos.find((p) => p.id === verId)?.status}`} id={verId} insumos={insumos} onClose={() => setVerId(null)} />}
     </>

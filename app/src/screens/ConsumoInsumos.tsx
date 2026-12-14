@@ -7,6 +7,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
 import './estoque.css'
+import Paginacao from '../components/Paginacao'
 
 // dropdowns com busca (rótulo ↔ valor)
 const TV_OPTS = ['Ano', 'Período personalizado']
@@ -227,13 +228,7 @@ export function ConsumoInsumos() {
             </tbody>
           </table>
         </div>
-        <div className="pag-bar">
-          <span>{rows.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, rows.length)} de ${rows.length} registros` : ''}</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-            <select className="field" style={{ height: 30 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={10}>10 por página</option><option value={25}>25 por página</option><option value={50}>50 por página</option></select>
-          </div>
-        </div>
+        <Paginacao total={rows.length} pag={pagAtual} porPag={pageSize} opcoes={[10, 25, 50]} onPag={setPag} onPorPag={(n) => { setPageSize(n); setPag(1) }} />
         </div>
       </> : (
         !resumo.length ? <div className="empty">Nenhuma saída encontrada no período.</div> : <>

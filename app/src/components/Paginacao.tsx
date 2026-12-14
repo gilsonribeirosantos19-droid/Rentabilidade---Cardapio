@@ -1,6 +1,7 @@
 // Paginação padrão do AIKO — rodapé integrado à tabela (só apresentação; a lógica de página fica na tela).
 // Esquerda: registros exibidos · Centro: navegação · Direita: registros por página.
 // Com uma página só, a navegação some (ficam a informação e o seletor).
+import type { ReactNode } from 'react'
 import './paginacao.css'
 
 type Props = {
@@ -8,8 +9,9 @@ type Props = {
   pag: number                 // página atual (1..totalPags)
   porPag: number
   onPag: (p: number) => void
-  onPorPag: (n: number) => void
+  onPorPag?: (n: number) => void   // sem ele, a tela tem tamanho fixo e o seletor não aparece
   opcoes?: number[]
+  extra?: ReactNode              // complemento da informação (ex.: " · Total geral R$ …")
 }
 
 // páginas visíveis: 1 · … · vizinhas da atual · … · última
@@ -24,7 +26,7 @@ function paginasVisiveis(atual: number, totalPags: number): (number | '…')[] {
   return out
 }
 
-export default function Paginacao({ total, pag, porPag, onPag, onPorPag, opcoes = [10, 20, 50, 100] }: Props) {
+export default function Paginacao({ total, pag, porPag, onPag, onPorPag, opcoes = [10, 20, 50, 100], extra }: Props) {
   const totalPags = Math.max(1, Math.ceil(total / porPag))
   const atual = Math.min(Math.max(1, pag), totalPags)
   const ini = total ? (atual - 1) * porPag + 1 : 0
@@ -33,7 +35,7 @@ export default function Paginacao({ total, pag, porPag, onPag, onPorPag, opcoes 
   const ops = opcoes.includes(porPag) ? opcoes : [...opcoes, porPag].sort((a, b) => a - b)
   return (
     <div className="pgn">
-      <div className="pgn-info">{total ? <>Exibindo <b>{fmt(ini)}–{fmt(fim)}</b> de <b>{fmt(total)}</b> registros</> : 'Nenhum registro'}</div>
+      <div className="pgn-info">{total ? <>Exibindo <b>{fmt(ini)}–{fmt(fim)}</b> de <b>{fmt(total)}</b> registros{extra}</> : 'Nenhum registro'}</div>
       <div className="pgn-nav">
         {totalPags > 1 && <>
           <button className="pgn-btn" aria-label="Página anterior" disabled={atual === 1} onClick={() => onPag(atual - 1)}>
@@ -48,8 +50,10 @@ export default function Paginacao({ total, pag, porPag, onPag, onPorPag, opcoes 
         </>}
       </div>
       <div className="pgn-size">
-        <span>Por página</span>
-        <select value={porPag} onChange={(e) => onPorPag(Number(e.target.value))}>{ops.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        {onPorPag && <>
+          <span>Por página</span>
+          <select value={porPag} onChange={(e) => onPorPag(Number(e.target.value))}>{ops.map((n) => <option key={n} value={n}>{n}</option>)}</select>
+        </>}
       </div>
     </div>
   )

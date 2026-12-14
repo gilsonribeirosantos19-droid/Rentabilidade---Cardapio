@@ -8,6 +8,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import './estoque.css'
+import Paginacao from '../components/Paginacao'
 
 type Ent = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; nfe_numero?: string | null; nfe_chave?: string | null; fornecedor_id?: string | null; fornecedor_nome?: string | null; status?: string | null; criado_em?: string }
 type Insumo = { id: string; nome: string; unidade_medida?: string }
@@ -121,13 +122,7 @@ export function HistoricoEntradas() {
           </tbody>
         </table>
       </div>
-      <div className="pag-bar">
-        <span>{grupos.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, grupos.length)} de ${grupos.length.toLocaleString('pt-BR')} · Total geral ` : 'Nenhum registro'}{grupos.length ? <strong style={{ color: '#0f172a', fontFamily: 'var(--font-num)' }}>{brl(kpis.valor)}</strong> : ''}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-          <select className="field" style={{ height: 30 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={10}>10 por página</option><option value={25}>25 por página</option><option value={50}>50 por página</option></select>
-        </div>
-      </div>
+      <Paginacao total={grupos.length} pag={pagAtual} porPag={pageSize} opcoes={[10, 25, 50]} onPag={setPag} onPorPag={(n) => { setPageSize(n); setPag(1) }} extra={<> · Total geral <strong style={{ color: '#0f172a', fontFamily: 'var(--font-num)' }}>{brl(kpis.valor)}</strong></>} />
       </div>
 
       {nfeAberta && <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) setNfeAberta(null) }}>

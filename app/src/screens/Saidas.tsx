@@ -14,6 +14,7 @@ import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
 import { QTD_ESTRITA } from '../lib/qtd'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
+import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
 type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string }
@@ -203,18 +204,8 @@ export function Saidas() {
               })}
           </tbody>
         </table>
-      </div></div>
-
-      <div className="pag-bar">
-        <span>{total ? `${start + 1}–${Math.min(start + porPag, total)} de ${total}` : '0 registros'}</span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button>
-          <span className="pag-btn active">{pagAtual}</span>
-          <button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-        </div>
-        <select className="field" style={{ height: 30, fontSize: 11 }} value={porPag} onChange={(e) => { setPorPag(Number(e.target.value)); setPag(1) }}>
-          <option value={10}>10 por página</option><option value={20}>20 por página</option><option value={50}>50 por página</option>
-        </select>
+      </div>
+        <Paginacao total={total} pag={pagAtual} porPag={porPag} opcoes={[10, 20, 50]} onPag={setPag} onPorPag={(n) => { setPorPag(n); setPag(1) }} />
       </div>
 
       {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={QTD_ESTRITA} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}

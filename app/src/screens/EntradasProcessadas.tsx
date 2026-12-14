@@ -10,6 +10,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
 import './fiscal.css'
+import Paginacao from '../components/Paginacao'
 
 type Nfe = { id: string; numero?: string; serie?: string; data_emissao?: string; processada_em?: string; data_vencimento?: string; nome_emitente?: string; cnpj_emitente?: string; valor_total?: number; chave_acesso?: string; loja_id?: string | null }
 type NfeItem = { id?: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; valor_total?: number }
@@ -186,12 +187,8 @@ export function EntradasProcessadas() {
               ))}
           </tbody>
         </table>
-      </div></div>
-
-      <div className="pag-row">
-        <span>{filtrada.length ? `Mostrando ${(pagAtual - 1) * pageSize + 1} a ${Math.min(pagAtual * pageSize, filtrada.length)} de ${filtrada.length.toLocaleString('pt-BR')} registros` : 'Nenhum registro'}</span>
-        <div style={{ display: 'flex', gap: 4 }}><button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button><span className="pag-btn active">{pagAtual}</span><button className="pag-btn" disabled={pagAtual === totalPags} onClick={() => setPag(pagAtual + 1)}>›</button></div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>Itens por página:<select className="field" style={{ height: 30, width: 70 }} value={pageSize} onChange={(e) => { setPageSize(Number(e.target.value)); setPag(1) }}><option value={20}>20</option><option value={50}>50</option><option value={100}>100</option></select></div>
+      </div>
+        <Paginacao total={filtrada.length} pag={pagAtual} porPag={pageSize} opcoes={[20, 50, 100]} onPag={setPag} onPorPag={(n) => { setPageSize(n); setPag(1) }} />
       </div>
 
       {menu && <div className="fmenu-portal" style={{ top: menu.top, left: Math.max(8, menu.left) }} onClick={(e) => e.stopPropagation()}>

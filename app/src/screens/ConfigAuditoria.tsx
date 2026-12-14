@@ -6,6 +6,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { isoD } from '../lib/date'
 import './estoque.css'
+import Paginacao from '../components/Paginacao'
 
 // Trilha de auditoria ("quem fez o quê") — Fase 1. Só ADMIN (tela escondida/bloqueada
 // pra não-admin via ADMIN_ONLY_KEYS). Os eventos são gravados por GATILHOS no banco
@@ -169,15 +170,8 @@ export function ConfigAuditoria() {
               ))}
           </tbody>
         </table>
-      </div></div>
-
-      <div className="pag-bar">
-        <span>{total ? `${(pagAtual - 1) * PER + 1}–${Math.min(pagAtual * PER, total)} de ${total} evento(s)` : '0 eventos'}</span>
-        <div style={{ display: 'flex', gap: 4 }}>
-          <button className="pag-btn" disabled={pagAtual === 1} onClick={() => setPag(pagAtual - 1)}>‹</button>
-          <span className="pag-btn active">{pagAtual}</span>
-          <button className="pag-btn" disabled={pagAtual >= totalPags} onClick={() => setPag(pagAtual + 1)}>›</button>
-        </div>
+      </div>
+        <Paginacao total={total} pag={pagAtual} porPag={PER} onPag={setPag} />
       </div>
 
       {ver && (() => {
