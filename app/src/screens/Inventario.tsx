@@ -83,6 +83,8 @@ export function Inventario() {
     if (fNum) r = r.filter((i) => i.id.includes(fNum.trim()))
     if (fIni) r = r.filter((i) => (i.criado_em || '') >= fIni)
     if (fFim) r = r.filter((i) => (i.criado_em || '') <= fFim + 'T23:59:59')
+    // sem nenhum filtro: mostra só os inventários em aberto (em contagem / contagem concluída); encerrados e cancelados aparecem ao filtrar
+    if (!fLoja && !fGrupo && !fNum.trim() && !fIni && !fFim) r = r.filter((i) => i.status !== 'encerrado' && i.status !== 'cancelado')
     return r
   }, [invs, fLoja, fGrupo, fNum, fIni, fFim])
   const total = filtrada.length
@@ -116,7 +118,7 @@ export function Inventario() {
           <thead><tr><th>Loja</th><th>Tipo</th><th>D. Inicial</th><th>D. Final</th><th className="c">Contagem</th><th className="c">Situação</th><th className="c">Ações</th></tr></thead>
           <tbody>
             {isLoading ? <tr><td colSpan={7} className="empty">Carregando…</td></tr>
-              : page.length === 0 ? <tr><td colSpan={7} className="empty">Nenhum inventário encontrado.</td></tr>
+              : page.length === 0 ? <tr><td colSpan={7} className="empty">{!fLoja && !fGrupo && !fNum.trim() && !fIni && !fFim ? 'Nenhum inventário em aberto. Use os filtros para ver os encerrados e cancelados.' : 'Nenhum inventário encontrado.'}</td></tr>
               : page.map((i) => {
                 const st = i.status === 'encerrado' ? { t: 'Encerrado', bg: '#eff6ff', c: '#2563eb' } : i.status === 'cancelado' ? { t: 'Cancelado', bg: '#fff1f2', c: '#e11d48' } : i.contagem_concluida ? { t: 'Contagem concluída', bg: '#ecfdf5', c: '#059669' } : { t: 'Em contagem', bg: '#fffbeb', c: '#d97706' }
                 return (
