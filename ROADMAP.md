@@ -5,7 +5,7 @@
 > **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
 > nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
 
-**Última atualização:** 15/12/2026 — **E2.6b encerrada** (registro `e2_6b_s3` preparado; vale após a execução autorizada) + **revisão completa do roadmap** (§0). Nenhuma implementação nova até o alinhamento da revisão.
+**Última atualização:** 15/12/2026 — **E2.6b encerrada** (registro `e2_6b_s3` GRAVADO 15/12 10:24 — 4 ajustes pelo motor) + **revisão completa do roadmap** (§0). Nenhuma implementação nova até o alinhamento da revisão.
 
 **Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
 

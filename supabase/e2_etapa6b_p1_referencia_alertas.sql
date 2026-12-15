@@ -27,13 +27,50 @@
 -- ════════════════════════════════════════════════════════════════════════════════════════════
 begin;
 
--- trava: a E2.6a precisa estar instalada
+-- ── PRÉ-REQUISITOS (se faltar qualquer um, NADA é instalado: a transação inteira é desfeita) ──
 do $$
+declare v_falta text[] := '{}';
 begin
-  if to_regclass('public.custo_teorico') is null or to_regprocedure('public.processar_custo_teorico(uuid,integer)') is null then
-    raise exception 'E2.6a não está instalada — instale antes da E2.6b.';
+  if to_regclass('cron.job') is null then v_falta := v_falta || 'extensão pg_cron'::text; end if;
+  if to_regprocedure('public.get_my_tenant_id()') is null then v_falta := v_falta || 'função get_my_tenant_id()'::text; end if;
+  -- E2.6a (custo teórico) instalada e com as rotinas ativas
+  if to_regclass('public.custo_teorico') is null then v_falta := v_falta || 'E2.6a: tabela custo_teorico'::text; end if;
+  if to_regprocedure('public.processar_custo_teorico(uuid,integer)') is null then v_falta := v_falta || 'E2.6a: processar_custo_teorico'::text; end if;
+  if to_regprocedure('public.trg_ct_somente_anexar()') is null then v_falta := v_falta || 'E2.6a: trg_ct_somente_anexar'::text; end if;
+  if to_regclass('cron.job') is not null and (select count(*) from cron.job
+       where jobname in ('custo-teorico-fila', 'custo-teorico-conferencia') and active) < 2 then
+    v_falta := v_falta || 'E2.6a: rotinas custo-teorico-fila/conferencia ativas'::text;
+  end if;
+  if to_regclass('public.custo_teorico') is not null and (select count(*) from information_schema.columns
+       where table_schema = 'public' and table_name = 'custo_teorico' and column_name in ('consumo_por_kg', 'composicao')) < 2 then
+    v_falta := v_falta || 'E2.6a: colunas consumo_por_kg/composicao'::text;
+  end if;
+  -- colunas usadas pela referência de custo e pela avaliação
+  if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'entradas_estoque'
+       and column_name in ('tenant_id', 'loja_id', 'insumo_id', 'quantidade', 'custo_unitario', 'tipo', 'criado_em')) < 7 then
+    v_falta := v_falta || 'colunas de entradas_estoque'::text;
+  end if;
+  if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'saldo_estoque'
+       and column_name in ('tenant_id', 'loja_id', 'insumo_id', 'quantidade', 'custo_medio')) < 5 then
+    v_falta := v_falta || 'colunas de saldo_estoque'::text;
+  end if;
+  if array_length(v_falta, 1) > 0 then
+    raise exception 'E2.6b parte 1 NÃO instalada — pré-requisitos ausentes: %', array_to_string(v_falta, '; ');
   end if;
 end $$;
+
+-- ── Controle de implantação (vale para todas as etapas daqui em diante) ─────────────────────
+-- Cada etapa registra aqui quando foi instalada e quando foi validada; a etapa seguinte CONFERE
+-- este registro e se recusa a instalar se a anterior não estiver instalada E validada.
+-- Tabela técnica: invisível para o app (RLS sem política, sem permissão).
+create table if not exists public.implantacao_etapas (
+  etapa        text primary key,
+  instalada_em timestamptz,
+  validada_em  timestamptz,
+  detalhe      jsonb not null default '{}'::jsonb
+);
+alter table public.implantacao_etapas enable row level security;
+revoke all on public.implantacao_etapas from public, anon, authenticated;
 
 -- ── 0) Índice de apoio (só acelera leitura; se já existir, não faz nada) ────────────────────
 create index if not exists idx_entradas_estoque_cmv on public.entradas_estoque (tenant_id, loja_id, insumo_id, criado_em);
@@ -484,7 +521,22 @@ revoke all on public.custo_teorico_alertas from public, anon, authenticated;
 grant select on public.custo_teorico_alertas to authenticated;
 
 -- ── H) Primeira avaliação + agendamentos (não mexe nos existentes) ──────────────────────────
-select public.verificar_custo_alertas(null, 'instalacao');
+-- prova técnica de que a avaliação NÃO mexe no estoque: "impressão digital" de todas as quantidades
+-- e custos médios antes e depois. Se mudar 1 centavo, a instalação INTEIRA é desfeita.
+-- (o gatilho criado acima trava gravações concorrentes em saldo_estoque até o fim desta transação)
+do $$
+declare v_antes text; v_depois text; v_res jsonb;
+begin
+  select md5(coalesce(string_agg(format('%s|%s|%s|%s|%s', s.tenant_id, s.loja_id, s.insumo_id, s.quantidade, s.custo_medio),
+                                 ',' order by s.tenant_id, s.loja_id, s.insumo_id), '')) into v_antes from public.saldo_estoque s;
+  v_res := public.verificar_custo_alertas(null, 'instalacao');
+  select md5(coalesce(string_agg(format('%s|%s|%s|%s|%s', s.tenant_id, s.loja_id, s.insumo_id, s.quantidade, s.custo_medio),
+                                 ',' order by s.tenant_id, s.loja_id, s.insumo_id), '')) into v_depois from public.saldo_estoque s;
+  if v_antes is distinct from v_depois then
+    raise exception 'E2.6b parte 1 NÃO instalada — a avaliação alteraria quantidades/custos do estoque (não deveria). Nada foi gravado.';
+  end if;
+  raise notice 'Primeira avaliação: % · estoque idêntico antes/depois (impressão digital %)', v_res, v_antes;
+end $$;
 
 do $$
 begin
@@ -493,10 +545,20 @@ begin
   perform cron.schedule('custo-alerta-conferencia', '15 7 * * *',     'select public.verificar_custo_alertas()');
 end $$;
 
+-- registro da implantação: instalada, AINDA NÃO validada (a validação é registrada depois, à parte)
+insert into public.implantacao_etapas (etapa, instalada_em, validada_em, detalhe)
+values ('e2_6b_p1', now(), null, jsonb_build_object('arquivo', 'supabase/e2_etapa6b_p1_referencia_alertas.sql'))
+on conflict (etapa) do update set instalada_em = now(), validada_em = null, detalhe = excluded.detalhe;
+
 commit;
 
 -- ── Conferência (somente leitura) ──────────────────────────────────────────────────────────
-select 'tabelas novas' as item,
+select 'registro de implantação' as item,
+       (select format('instalada %s · validada %s', to_char(instalada_em at time zone 'America/Manaus', 'DD/MM HH24:MI'),
+                      coalesce(to_char(validada_em at time zone 'America/Manaus', 'DD/MM HH24:MI'), 'ainda não'))
+          from public.implantacao_etapas where etapa = 'e2_6b_p1') as valor
+union all
+select 'tabelas novas',
        (select count(*) from pg_tables where schemaname = 'public' and tablename in
          ('custo_alerta', 'custo_alerta_historico', 'custo_alerta_fila', 'custo_alerta_execucoes',
           'custo_referencia_parametros'))::text || ' de 5' as valor
