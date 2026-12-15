@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -94,13 +95,7 @@ export function Recalcular() {
         </div>
 
         <div className="adj-fg" style={{ maxWidth: 340 }}><label>Loja</label>
-          <div ref={dropRef} style={{ position: 'relative' }}>
-            <button type="button" className="rc-loja-btn" onClick={() => setDropOpen((o) => !o)}><span style={{ color: lojaSel.size ? '#0f172a' : '#94a3b8' }}>{lojaLabel}</span><span style={{ color: '#94a3b8' }}>▾</span></button>
-            {dropOpen && <div className="rc-loja-drop">
-              <label style={{ fontWeight: 700 }}><input type="checkbox" checked={lojas.length > 0 && lojaSel.size === lojas.length} onChange={(e) => toggleTodas(e.target.checked)} /> Todas as lojas</label>
-              {lojas.map((l) => <label key={l.id}><input type="checkbox" checked={lojaSel.has(l.id)} onChange={(e) => toggleLoja(l.id, e.target.checked)} /> {l.nome}</label>)}
-            </div>}
-          </div>
+          <LojaFiltro lojas={lojas} selected={lojaSel} onChange={setLojaSel} vazioLabel="Selecione as lojas..." />
         </div>
 
         <div style={{ border: '1px solid #e2e8f0', borderRadius: 8, padding: '12px 14px', marginTop: 14 }}>

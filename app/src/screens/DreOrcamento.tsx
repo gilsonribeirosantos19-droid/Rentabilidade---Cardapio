@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -121,7 +122,7 @@ export function DreOrcamento() {
   return (
     <div className="dre-screen">
       <div className="dre-bar">
-        <div className="dre-fld"><label>Loja</label><select value={lojaId} onChange={(e) => setLojaId(e.target.value)}><option value="">Todas as lojas (consolidado)</option>{lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select></div>
+        <LojaFiltro lojas={lojas} value={lojaId} onChange={setLojaId} todasLabel="Todas as lojas (consolidado)" />
         <div className="dre-fld"><label>Período</label><select value={periodoSel} onChange={(e) => setPreset(e.target.value)}><option>Mês atual</option><option>Mês anterior</option><option>Período</option></select></div>
         <div className="dre-fld"><label>De</label><input className="dre-dt" type="date" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="dre-fld"><label>Até</label><input className="dre-dt" type="date" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>

@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 
 // telas com filtro de loja próprio (ou config do tenant) escondem o seletor global de unidade
-const SEM_SELETOR_LOJA = ['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos']
+const SEM_SELETOR_LOJA = ['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos', 'gestao/fechamento', 'ajustes/recalcular']
 
 function roleLabel(raw: string) {
   const r = raw.toLowerCase()

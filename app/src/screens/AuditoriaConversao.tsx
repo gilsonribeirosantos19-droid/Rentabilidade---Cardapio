@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -156,11 +157,7 @@ export function AuditoriaConversao() {
           <div className="fh-sub">Auditoria de fator de conversão nas entradas de NF-e.</div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-          <label style={{ fontSize: 12, color: '#64748b' }}>Loja</label>
-          <select className="field" style={{ width: 180, height: 34 }} value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}>
-            <option value="">Todas as lojas</option>
-            {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-          </select>
+          <LojaFiltro lojas={lojas} value={lojaId} onChange={(id) => setLojaId(id || null)} />
         </div>
       </div>
       <div className="ds-filterbar">

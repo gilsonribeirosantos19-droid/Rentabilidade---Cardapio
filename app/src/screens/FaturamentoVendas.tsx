@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { useLoja } from '../lib/loja'
 import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/db'
@@ -96,19 +97,7 @@ export function FaturamentoVendas() {
   return (
     <div className="fatv-screen">
       <div className="ds-filterbar">
-        <div className="ds-field"><label>Loja</label>
-          <div className="ms">
-            <button className="ms-btn" onClick={() => setLojaOpen((o) => !o)}>{lojaLabel}<span style={{ color: '#94a3b8' }}>▾</span></button>
-            {lojaOpen && <>
-              <div className="ms-back" onClick={() => setLojaOpen(false)} />
-              <div className="ms-pop">
-                <label className="ms-opt"><input type="checkbox" checked={allSel} onChange={toggleTodas} /><b>Todas as lojas</b></label>
-                <div className="ms-sep" />
-                {lojas.map((l) => <label key={l.id} className="ms-opt"><input type="checkbox" checked={lojaSet.has(l.id)} onChange={() => toggleLoja(l.id)} />{l.nome}</label>)}
-              </div>
-            </>}
-          </div>
-        </div>
+        <LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} />
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
           <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
         </div>

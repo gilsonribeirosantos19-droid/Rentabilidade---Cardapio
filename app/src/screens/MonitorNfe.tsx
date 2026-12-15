@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { Pencil, Trash2 } from 'lucide-react'
 import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
@@ -343,8 +344,7 @@ export function MonitorNfe() {
       <div className="mon-top">
         <div><div className="fh-title">Monitor NF-e</div><div className="fh-sub">Notas fiscais recebidas</div></div>
         <div className="mon-top-r">
-          <span className="lbl-mini">Loja:</span>
-          <select className="field" style={{ minWidth: 160 }} value={lojaId ?? ''} onChange={(e) => setLojaId(e.target.value || null)}><option value="">Todas as lojas</option>{lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select>
+          <LojaFiltro lojas={lojas} value={lojaId} onChange={(id) => setLojaId(id || null)} />
           <button className="btn-g" disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> {refreshing ? 'Atualizando…' : 'Atualizar'}</button>
           <button className="btn-xml" onClick={() => setXmlOpen(true)}>⤓ Entrada por NF-e XML</button>
         </div>

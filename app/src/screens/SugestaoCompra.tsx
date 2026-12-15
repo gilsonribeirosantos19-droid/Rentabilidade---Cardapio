@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import type { ChartConfiguration } from 'chart.js'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
@@ -269,7 +270,7 @@ export function SugestaoCompra() {
   return (
     <div className="sug-screen">
       <div className="sug-toolbar">
-        <div className="fld"><label>Loja</label><SearchSelect value={lojaFil ? (lojas.find((l) => l.id === lojaFil)?.nome || '') : ''} options={lojas.map((l) => l.nome)} placeholder={`Todas as lojas (${lojas.length || '—'})`} onChange={(nm) => setLojaFil(lojas.find((l) => l.nome === nm)?.id || '')} /></div>
+        <LojaFiltro lojas={lojas} value={lojaFil} onChange={setLojaFil} todasLabel={`Todas as lojas (${lojas.length || '—'})`} />
         <div className="fld"><label>Período de análise</label><SearchSelect value={PA_LBL[periodoDias]} options={PA_OPTS} placeholder="Período" onChange={(l) => setPeriodoDias(PA_VAL[l] || 30)} /></div>
         <div className="fld"><label>Cobertura desejada</label><SearchSelect value={CB_LBL[coberturaDias]} options={CB_OPTS} placeholder="Cobertura" onChange={(l) => setCoberturaDias(CB_VAL[l] || 7)} /></div>
         <div className="fld"><label>Categoria</label><SearchSelect value={cat} options={cats} placeholder="Todas" onChange={setCat} /></div>

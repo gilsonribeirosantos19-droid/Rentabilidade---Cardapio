@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -156,9 +157,7 @@ export function Dre() {
   return (
     <div className="dre-screen">
       <div className="dre-bar">
-        <div className="dre-fld"><label>Loja</label>
-          <select value={lojaId} onChange={(e) => setLojaId(e.target.value)}><option value="">Todas as lojas</option>{lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}</select>
-        </div>
+        <LojaFiltro lojas={lojas} value={lojaId} onChange={setLojaId} />
         <div className="dre-fld"><label>Ano</label>
           <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>{[anoAtual, anoAtual - 1, anoAtual - 2].map((a) => <option key={a} value={a}>{a}</option>)}</select>
         </div>
