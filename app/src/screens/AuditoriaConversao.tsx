@@ -107,7 +107,7 @@ export function AuditoriaConversao() {
       const naNota = nid ? codsNota[nid] : undefined
       const pelaNota = naNota ? cands.filter((c) => naNota.has(c.cod.trim())) : []
       if (pelaNota.length >= 1) cands = pelaNota
-      else { const pf = cands.filter((c) => Math.abs(c.fator - fator) < 0.0001); if (pf.length >= 1) cands = pf }
+      if (cands.length > 1) { const pf = cands.filter((c) => Math.abs(c.fator - fator) < 0.0001); if (pf.length >= 1) cands = pf }   // nota com os 2 produtos: desempata pelo fator
     }
     const codForn = cands.map((c) => c.cod).join(' · ')
     const unidMed = ins?.unidade_medida || ''
