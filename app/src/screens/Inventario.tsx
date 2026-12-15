@@ -5,6 +5,8 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { usePerms } from '../lib/perms'
 import { useLoja } from '../lib/loja'
+import { LojaFiltro } from '../components/LojaFiltro'
+import { NoCabecalho } from '../lib/cabecalho'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
 import { isoD } from '../lib/date'
@@ -104,7 +106,7 @@ export function Inventario() {
     <div className="est-screen">
       {/* filtros + ações numa linha só (padrão da Entradas/Saídas): filtros à esquerda, botões no canto direito */}
       <div className="ds-filterbar">
-        <div className="ds-field" style={{ minWidth: 150, flex: '0 1 180px' }}><label>Loja</label><SearchSelect value={lojas.find((l) => l.id === fLoja)?.nome || ''} options={lojas.map((l) => l.nome)} placeholder="Todas" onChange={(nm) => setFLoja(lojas.find((l) => l.nome === nm)?.id || '')} /></div>
+        <NoCabecalho><LojaFiltro lojas={lojas} value={fLoja} onChange={setFLoja} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 150, flex: '0 1 190px' }}><label>Grupo de inventário</label><SearchSelect value={grupos.find((g) => g.id === fGrupo)?.nome || ''} options={grupos.map((g) => g.nome)} placeholder="Todos" onChange={(nm) => setFGrupo(grupos.find((g) => g.nome === nm)?.id || '')} /></div>
         <div className="ds-field" style={{ minWidth: 140, flex: '0 1 170px' }}><label>Situação</label><SearchSelect value={fSit} options={SIT_OPCOES} placeholder="Em aberto" onChange={(v) => { setFSit(v || 'Em aberto'); setPag(1) }} /></div>
         <div className="ds-field" style={{ flex: '0 0 140px' }}><label>De</label><input type="date" className="field" value={fIni} onChange={(e) => setFIni(e.target.value)} /></div>

@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useState } from 'react'
 import { telaSobDemanda } from '../lib/novaVersao'
 import { GlobalHeader } from './GlobalHeader'
+import { VagaCabecalhoCtx, TelaKeyCtx } from '../lib/cabecalho'
 import './shell.css'
 import { Sidebar } from './Sidebar'
 import { ADMIN_ONLY_KEYS } from './nav'
@@ -189,6 +190,7 @@ export function Shell() {
   const [openTabs, setOpenTabs] = useState<Tab[]>([])
   const [active, setActive] = useState('__home')
   const [dived, setDived] = useState<string | null>(null)
+  const [vagaEl, setVagaEl] = useState<HTMLElement | null>(null)   // vaga do seletor de unidade no cabeçalho
 
   function openScreen(key: string, label: string) {
     if (key === '__home') {
@@ -217,6 +219,7 @@ export function Shell() {
   const isFull = active.startsWith('fiscal/')
 
   return (
+    <VagaCabecalhoCtx.Provider value={{ el: vagaEl, setEl: setVagaEl, active }}>
     <div className={'shell' + (dived ? ' dived' : '')}>
       <CommandPalette onOpen={openScreen} />
       <Sidebar activeKey={active} onOpen={openScreen} dived={dived} setDived={setDived} />
@@ -235,12 +238,13 @@ export function Shell() {
             <div key={t.key} style={{ display: active === t.key ? 'block' : 'none', height: '100%' }}>
               {/* tela sob demanda: enquanto o arquivo dela baixa (só na 1ª vez), mostra "Carregando…" */}
               <Suspense fallback={<div className="empty">Carregando…</div>}>
-                <ScreenFor k={t.key} label={t.label} isAdmin={isAdmin} />
+                <TelaKeyCtx.Provider value={t.key}><ScreenFor k={t.key} label={t.label} isAdmin={isAdmin} /></TelaKeyCtx.Provider>
               </Suspense>
             </div>
           ))}
         </div>
       </div>
     </div>
+    </VagaCabecalhoCtx.Provider>
   )
 }

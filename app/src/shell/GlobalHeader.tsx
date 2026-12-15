@@ -1,6 +1,7 @@
 // Cabeçalho GLOBAL do ERP (padrão oficial — dono 08/12/2026). Um componente só para todas as telas:
 // título/subtítulo vêm de headForKey (nav.ts); nenhuma tela cria cabeçalho próprio.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { VagaCabecalhoCtx } from '../lib/cabecalho'
 import { Store, ChevronDown, Search, Check, Layers } from 'lucide-react'
 import { headForKey } from './nav'
 import { Ajuda } from './Ajuda'
@@ -9,7 +10,7 @@ import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 
 // telas com filtro de loja próprio (ou config do tenant) escondem o seletor global de unidade
-const SEM_SELETOR_LOJA = ['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos', 'gestao/fechamento', 'ajustes/recalcular']
+const SEM_SELETOR_LOJA = ['pdv/importar', 'pdv/faturamento', 'pdv/vendas-dia', 'pdv/engenharia', 'pdv/abc', 'compras/sugestao', 'pcp/setores', 'pcp/itens-porc', 'pcp/calendario', 'pcp/atividades', 'gestao/dre', 'gestao/dre-orcamento', 'gestao/dre-plano', 'gestao/dre-lancamentos', 'gestao/fechamento', 'ajustes/recalcular', 'estoque/inventario']
 
 function roleLabel(raw: string) {
   const r = raw.toLowerCase()
@@ -23,6 +24,7 @@ export function GlobalHeader({ active, isAdmin, onOpenScreen }: { active: string
   const { lojas, lojaId, setLojaId } = useLoja()
   const [userMenu, setUserMenu] = useState(false)
   const [lojaMenu, setLojaMenu] = useState(false)
+  const { setEl: setVagaEl } = useContext(VagaCabecalhoCtx)
   const lojaNome = lojaId ? (lojas.find((l) => l.id === lojaId)?.nome || 'Todas as lojas') : 'Todas as lojas'
   const escolheLoja = (id: string) => { setLojaId(id || null); setLojaMenu(false) }
   const { title, sub } = headForKey(active)
@@ -36,6 +38,8 @@ export function GlobalHeader({ active, isAdmin, onOpenScreen }: { active: string
         <div className="tb2-title"><b>{title}</b>{sub && <small>{sub}</small>}</div>
       </div>
       <div className="tr">
+        {/* vaga: telas com filtro de loja próprio colocam o filtro aqui (mesma posição do seletor global) */}
+        <div ref={setVagaEl} style={{ display: 'contents' }} />
         {mostraLoja && (
           <div style={{ position: 'relative' }}>
             <button className={'tb2-unit' + (lojaMenu ? ' on' : '')} title="Unidade operacional" aria-haspopup="listbox" aria-expanded={lojaMenu} onClick={() => setLojaMenu((o) => !o)}>

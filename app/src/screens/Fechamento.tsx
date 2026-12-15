@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { LojaFiltro } from '../components/LojaFiltro'
+import { NoCabecalho } from '../lib/cabecalho'
 import { Search } from 'lucide-react'
 import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
@@ -263,7 +264,7 @@ export function Fechamento() {
             {anos.map((y) => <option key={y} value={String(y)}>{y}</option>)}
           </select>
         </div>
-        <LojaFiltro lojas={(base?.lojas || []).map((l) => ({ id: l.id, nome: l.nome || '' }))} value={lojaFiltro} onChange={setLojaFiltro} />
+        <NoCabecalho><LojaFiltro lojas={(base?.lojas || []).map((l) => ({ id: l.id, nome: l.nome || '' }))} value={lojaFiltro} onChange={setLojaFiltro} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 140 }}><label>Ação</label>
           <SearchSelect value={ACAO_LBL[acao] || 'Fechar'} options={ACAO_OPTS} placeholder="Fechar" onChange={(l) => setAcao(ACAO_VAL[l] || 'fechar')} />
         </div>
