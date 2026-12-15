@@ -151,15 +151,6 @@ export function AuditoriaConversao() {
 
   return (
     <div className="fiscal-screen aud-screen">
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-        <div>
-          <div className="fh-title">Auditoria de Conversão</div>
-          <div className="fh-sub">Auditoria de fator de conversão nas entradas de NF-e.</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
-          <LojaFiltro lojas={lojas} value={lojaId} onChange={(id) => setLojaId(id || null)} />
-        </div>
-      </div>
       <div className="ds-filterbar">
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => setDe(e.target.value)} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => setAte(e.target.value)} /></div>

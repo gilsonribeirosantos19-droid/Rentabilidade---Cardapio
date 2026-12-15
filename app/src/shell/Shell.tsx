@@ -216,7 +216,7 @@ export function Shell() {
   }
 
   // telas que abrem em TELA CHEIA (sem topbar/abas do workspace) — têm cabeçalho próprio e precisam de espaço
-  const isFull = active.startsWith('fiscal/')
+  const isFull = false   // 15/12: o módulo Fiscal passou a usar o cabeçalho global (antes abria em tela cheia)
 
   return (
     <VagaCabecalhoCtx.Provider value={{ el: vagaEl, setEl: setVagaEl, active }}>

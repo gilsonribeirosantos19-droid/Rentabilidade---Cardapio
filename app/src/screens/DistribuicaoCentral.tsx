@@ -121,10 +121,6 @@ export function DistribuicaoCentral() {
 
   return (
     <div className="fiscal-screen">
-      <div className="mon-top">
-        <div><div className="fh-title">Central de Distribuição</div><div className="fh-sub">Atenda as requisições das filiais — separe, gere o romaneio e confirme o envio</div></div>
-      </div>
-
       <div className="dist-kpis">
         <div className="dist-kpi"><div className="lb">Novas</div><div className="vl a">{cnt.novas}</div></div>
         <div className="dist-kpi"><div className="lb">Em separação</div><div className="vl b">{cnt.sep}</div></div>

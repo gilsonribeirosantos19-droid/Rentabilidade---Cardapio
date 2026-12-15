@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
+import { NoCabecalho } from '../lib/cabecalho'
 import { Trash2 } from 'lucide-react'
 import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
@@ -65,16 +67,8 @@ export function NfeExcluidas() {
 
   return (
     <div className="fiscal-screen">
-      <div className="mon-top">
-        <div><div className="fh-title">Excluídas</div><div className="fh-sub">Lixeira das NF-e — ficam 30 dias e depois somem sozinhas</div></div>
-      </div>
-
       <div className="f1">
-        {lojas.length > 1 && (
-          <div className="ds-field"><label>Loja</label>
-            <div style={{ minWidth: 200 }}><SearchSelect value={fLoja ? lojaNome(fLoja) : ''} options={lojas.map((l) => l.nome)} placeholder="Todas" onChange={(nm) => setFLoja(nm === 'Todas' ? '' : (lojaByNome[nm] || ''))} /></div>
-          </div>
-        )}
+        {lojas.length > 1 && <NoCabecalho><LojaFiltro lojas={lojas} value={fLoja} onChange={setFLoja} /></NoCabecalho>}
         <div className="ds-field"><label>Buscar</label>
           <input className="field" style={{ minWidth: 240 }} placeholder="Nº da NF, valor ou fornecedor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>

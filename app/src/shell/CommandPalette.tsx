@@ -9,6 +9,7 @@ import { usePerms } from '../lib/perms'
 import { supabase } from '../lib/db'
 import { useEtiquetasAtivo } from '../lib/modulos'
 import { matchBusca } from '../lib/nome'
+import { PALAVRAS_TELA } from './buscaPalavras'
 
 type Tela = { key: string; label: string; modulo: string; grupo?: string; icon: string }
 
@@ -47,7 +48,7 @@ export function CommandPalette({ onOpen }: { onOpen: (key: string, label: string
     return out
   }, [isAdmin, podeModulo, temCd, etqAtivo])
 
-  const achadas = useMemo(() => telas.filter((t) => matchBusca(`${t.label} ${t.modulo} ${t.grupo || ''}`, q)).slice(0, 40), [telas, q])
+  const achadas = useMemo(() => telas.filter((t) => matchBusca(`${t.label} ${t.modulo} ${t.grupo || ''} ${PALAVRAS_TELA[t.key] || ''}`, q)).slice(0, 40), [telas, q])
   useEffect(() => { setSel(0) }, [q])
   useEffect(() => { listRef.current?.querySelector<HTMLElement>(`[data-i="${sel}"]`)?.scrollIntoView({ block: 'nearest' }) }, [sel])
 
@@ -59,7 +60,7 @@ export function CommandPalette({ onOpen }: { onOpen: (key: string, label: string
       <div className="cmdk" role="dialog" aria-label="Buscar tela" onMouseDown={(e) => e.stopPropagation()}>
         <div className="cmdk-in">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
-          <input autoFocus placeholder="Buscar tela… (ex.: entradas, cmv, ficha)" value={q} onChange={(e) => setQ(e.target.value)}
+          <input autoFocus placeholder="Buscar tela… (ex.: cmv, nota fiscal, contagem, ficha)" value={q} onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, achadas.length - 1)) }
               else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)) }

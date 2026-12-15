@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { NoCabecalho } from '../lib/cabecalho'
 import { LojaFiltro } from '../components/LojaFiltro'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -157,7 +158,7 @@ export function Dre() {
   return (
     <div className="dre-screen">
       <div className="dre-bar">
-        <LojaFiltro lojas={lojas} value={lojaId} onChange={setLojaId} />
+        <NoCabecalho><LojaFiltro lojas={lojas} value={lojaId} onChange={setLojaId} /></NoCabecalho>
         <div className="dre-fld"><label>Ano</label>
           <select value={ano} onChange={(e) => setAno(Number(e.target.value))}>{[anoAtual, anoAtual - 1, anoAtual - 2].map((a) => <option key={a} value={a}>{a}</option>)}</select>
         </div>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
+import { NoCabecalho } from '../lib/cabecalho'
 import { EllipsisVertical } from 'lucide-react'
 import { ICO } from '../components/icon'
 import { useToastTipo } from '../lib/toast'
@@ -136,11 +138,9 @@ export function EntradasProcessadas() {
 
   return (
     <div className="fiscal-screen">
-      <div className="fh-title">Notas Fiscais Processadas</div>
-      <div className="fh-sub">Histórico de NF-e confirmadas no estoque</div>
       <div className="fl-bar">
         <SearchSelect value={fForn ? (fornNomeOf[fForn] || '') : ''} options={fornNomes} placeholder="Fornecedor: Todos" onChange={(nm) => { setFForn(nm === 'Todos os fornecedores' ? '' : (fornByNome[nm] || '')); setPag(1) }} />
-        {lojas.length > 1 && <div style={{ minWidth: 150 }}><SearchSelect value={fLoja ? (lojaNome[fLoja] || '') : ''} options={lojas.map((l) => l.nome)} placeholder="Loja: Todas" onChange={(nm) => { setFLoja(lojaByNome[nm] || ''); setPag(1) }} /></div>}
+        {lojas.length > 1 && <NoCabecalho><LojaFiltro lojas={lojas} value={fLoja} onChange={(id) => { setFLoja(id); setPag(1) }} /></NoCabecalho>}
         <input className="field" style={{ width: 150 }} placeholder="Nº ou valor da NF-e…" title="Busca pelo número da NF-e ou pelo valor da nota (ex.: 1250 ou 1.250,50)" value={fNum} onChange={(e) => { setFNum(e.target.value); setPag(1) }} />
         <div style={{ minWidth: 150 }}><SearchSelect value={PER_LBL[periodo] || 'Período'} options={PER_OPTS} placeholder="Período" onChange={(l) => aplicarPeriodo(PER_VAL[l] || 'periodo')} /></div>
         <input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('periodo') }} />

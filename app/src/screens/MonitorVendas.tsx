@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { NoCabecalho } from '../lib/cabecalho'
 import { LojaFiltro } from '../components/LojaFiltro'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -176,7 +177,7 @@ export function MonitorVendas() {
   return (
     <div className="mvend-screen">
       <div className="ds-filterbar">
-        <LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} />
+        <NoCabecalho><LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
           <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
         </div>

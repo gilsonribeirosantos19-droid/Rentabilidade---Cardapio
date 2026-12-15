@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from 'react'
+import { LojaFiltro } from '../components/LojaFiltro'
+import { NoCabecalho } from '../lib/cabecalho'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
@@ -72,9 +74,7 @@ export function ComprasFornecedor() {
       <div className="ds-filterbar">
         <div className="ds-field"><label>Data inicial</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => setDe(e.target.value)} /></div>
         <div className="ds-field"><label>Data final</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => setAte(e.target.value)} /></div>
-        <div className="ds-field" style={{ width: 200 }}><label>Loja</label>
-          <SearchSelect value={fLoja ? (lojaMap[fLoja] || '') : ''} options={lojas.map((l) => l.nome)} placeholder="Todas" onChange={(nm) => setFLoja(nm === 'Todas' ? '' : (lojaByNome[nm] || ''))} />
-        </div>
+        <NoCabecalho><LojaFiltro lojas={lojas} value={fLoja} onChange={setFLoja} /></NoCabecalho>
         <div className="ds-field" style={{ width: 220 }}><label>Buscar fornecedor ou item</label><input className="field" placeholder="Ex.: salmão, Atacadão…" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
         <div className="ds-actions">
           <button className="btn-primary" onClick={consultar}>🔍 Consultar</button>

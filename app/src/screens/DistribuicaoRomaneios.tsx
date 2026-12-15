@@ -40,10 +40,6 @@ export function DistribuicaoRomaneios() {
 
   return (
     <div className="fiscal-screen">
-      <div className="mon-top">
-        <div><div className="fh-title">Romaneios</div><div className="fh-sub">Histórico de romaneios de separação/entrega — clique para reimprimir</div></div>
-      </div>
-
       <div className="f1">
         <div className="ds-field"><label>Buscar</label><input className="field" style={{ minWidth: 240 }} placeholder="Nº da requisição ou filial…" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
       </div>

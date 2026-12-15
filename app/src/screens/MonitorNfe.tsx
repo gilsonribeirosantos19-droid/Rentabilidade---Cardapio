@@ -342,9 +342,7 @@ export function MonitorNfe() {
   return (
     <div className="fiscal-screen">
       <div className="mon-top">
-        <div><div className="fh-title">Monitor NF-e</div><div className="fh-sub">Notas fiscais recebidas</div></div>
         <div className="mon-top-r">
-          <LojaFiltro lojas={lojas} value={lojaId} onChange={(id) => setLojaId(id || null)} />
           <button className="btn-g" disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> {refreshing ? 'Atualizando…' : 'Atualizar'}</button>
           <button className="btn-xml" onClick={() => setXmlOpen(true)}>⤓ Entrada por NF-e XML</button>
         </div>

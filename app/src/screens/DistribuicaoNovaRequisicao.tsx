@@ -60,10 +60,6 @@ export function DistribuicaoNovaRequisicao() {
 
   return (
     <div className="fiscal-screen">
-      <div className="mon-top">
-        <div><div className="fh-title">Nova Requisição</div><div className="fh-sub">Crie uma requisição de uma filial ao CD{cdLoja ? ` (${cdLoja.nome})` : ''}</div></div>
-      </div>
-
       {!cdLoja && <div className="tbl-wrap" style={{ marginTop: 12 }}><div className="empty">Nenhum Centro de Distribuição configurado. Marque a matriz como CD em Configurações › Geral › Lojas.</div></div>}
 
       {cdLoja && <>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { NoCabecalho } from '../lib/cabecalho'
 import { LojaFiltro } from '../components/LojaFiltro'
 import { useLoja } from '../lib/loja'
 import { useAuth } from '../lib/auth'
@@ -169,7 +170,7 @@ export function VendasDiario() {
   return (
     <div className="fatv-screen">
       <div className="ds-filterbar">
-        <LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} />
+        <NoCabecalho><LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 120 }}><label>Canal</label>
           <SearchSelect value={canalSel} options={CANAL_FILTRO} placeholder="Canal" onChange={(v) => setCanalSel(v || 'Todos')} />
         </div>
