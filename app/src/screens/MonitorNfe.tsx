@@ -341,13 +341,6 @@ export function MonitorNfe() {
 
   return (
     <div className="fiscal-screen">
-      <div className="mon-top">
-        <div className="mon-top-r">
-          <button className="btn-g" disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> {refreshing ? 'Atualizando…' : 'Atualizar'}</button>
-          <button className="btn-xml" onClick={() => setXmlOpen(true)}>⤓ Entrada por NF-e XML</button>
-        </div>
-      </div>
-
       <div className="f1">
         <div className="ds-field"><label>Fornecedor</label>
           <div style={{ minWidth: 260 }}><SearchSelect value={fForn ? (fornNomeByCnpj[fForn] || '') : ''} options={fornOpts.map(([, n]) => n)} placeholder="Todos" onChange={(nm) => setFForn(nm === 'Todos' ? '' : (fornCnpjByNome[nm] || ''))} /></div>
@@ -363,7 +356,12 @@ export function MonitorNfe() {
         <div className="ds-field"><label>Buscar</label>
           <input className="field" style={{ minWidth: 240 }} placeholder="Nº da NF, valor ou fornecedor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
-        <div style={{ marginLeft: 'auto' }}><button className="btn-g" onClick={limpar}>▽ Limpar filtros</button></div>
+        {/* 15/12: Atualizar e Entrada por XML vieram para a linha dos filtros (antes ocupavam uma linha só deles) */}
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'flex-end' }}>
+          <button className="btn-g" onClick={limpar}>▽ Limpar filtros</button>
+            <button className="btn-g" disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> {refreshing ? 'Atualizando…' : 'Atualizar'}</button>
+            <button className="btn-xml" onClick={() => setXmlOpen(true)}>⤓ Entrada por NF-e XML</button>
+        </div>
       </div>
 
       <div className="sit-row">
