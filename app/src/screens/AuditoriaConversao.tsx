@@ -11,9 +11,10 @@ import './fiscal.css'
 
 type Insumo = { id: string; nome: string; codigo_interno?: string | number; unidade_medida?: string }
 type Ent = { id: string; tipo?: string | null; custo_unitario?: number | null; criado_em?: string; insumo_id: string; loja_id?: string | null; fator_conversao?: number | null; quantidade?: number | null; quantidade_fornecedor?: number | null; unidade_compra?: string | null; fornecedor_nome?: string | null; nfe_numero?: string | null }
-type Nota = { numero?: string | number | null; serie?: string | number | null; valor_total?: number | null }
+type Nota = { id?: string; chave_acesso?: string | null; numero?: string | number | null; serie?: string | number | null; valor_total?: number | null }
+type NfeItemCod = { nfe_id: string; codigo_item_fornecedor?: string | null }
 // Código do fornecedor por (item + fornecedor) — o vínculo do fornecedor DA LINHA (antes pegava o 1º código de qualquer fornecedor)
-type Vinc = { insumo_id?: string; fornecedor_id?: string | null; codigo_fornecedor?: string | null }
+type Vinc = { insumo_id?: string; fornecedor_id?: string | null; codigo_fornecedor?: string | null; qtd_por_embalagem?: number | null }
 type Forn = { id: string; nome?: string | null }
 
 const fmt3 = (v: number) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -35,8 +36,8 @@ export function AuditoriaConversao() {
   const [statusFil, setStatusFil] = useState('')
 
   const { data: insumos = [] } = useQuery({ queryKey: ['aud-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,codigo_interno,unidade_medida').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)) })
-  const { data: notas = [] } = useQuery({ queryKey: ['aud-notas', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Nota>((f, t) => supabase.from('nfe_recebidas').select('numero,serie,valor_total').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: vincs = [] } = useQuery({ queryKey: ['aud-vincs', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Vinc>((f, t) => supabase.from('insumo_fornecedores').select('insumo_id,fornecedor_id,codigo_fornecedor').eq('tenant_id', tenantId).order('id').range(f, t)) })
+  const { data: notas = [] } = useQuery({ queryKey: ['aud-notas', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Nota>((f, t) => supabase.from('nfe_recebidas').select('id,chave_acesso,numero,serie,valor_total').eq('tenant_id', tenantId).order('id').range(f, t)) })
+  const { data: vincs = [] } = useQuery({ queryKey: ['aud-vincs', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Vinc>((f, t) => supabase.from('insumo_fornecedores').select('insumo_id,fornecedor_id,codigo_fornecedor,qtd_por_embalagem').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: forns = [] } = useQuery({ queryKey: ['aud-forns', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Forn>((f, t) => supabase.from('fornecedores').select('id,nome').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: ents = [], isLoading, isFetching } = useQuery({
     queryKey: ['aud-ents', tenantId, applied.de, applied.ate, applied.insId, lojaId], enabled: !!tenantId,
@@ -69,7 +70,22 @@ export function AuditoriaConversao() {
   const insByNome = useMemo(() => { const m: Record<string, string> = {}; insumos.forEach((i) => { m[i.nome] = i.id }); return m }, [insumos])
   const notaMap = useMemo(() => { const m: Record<string, number> = {}; notas.forEach((n) => { if (n.numero == null) return; m[`${n.numero}/${n.serie}`] = Number(n.valor_total) || 0; if (m[`${n.numero}`] == null) m[`${n.numero}`] = Number(n.valor_total) || 0 }); return m }, [notas])
   const fornIdPorNome = useMemo(() => { const m: Record<string, string> = {}; forns.forEach((x) => { const k = norm(x.nome || ''); if (k && !m[k]) m[k] = x.id }); return m }, [forns])
-  const codFornMap = useMemo(() => { const m: Record<string, string[]> = {}; vincs.forEach((v) => { if (!v.insumo_id || !v.fornecedor_id || !v.codigo_fornecedor) return; const k = v.insumo_id + '|' + v.fornecedor_id; const arr = (m[k] ||= []); if (!arr.includes(v.codigo_fornecedor)) arr.push(v.codigo_fornecedor) }); return m }, [vincs])
+  const codFornMap = useMemo(() => { const m: Record<string, { cod: string; fator: number }[]> = {}; vincs.forEach((v) => { if (!v.insumo_id || !v.fornecedor_id || !v.codigo_fornecedor) return; const k = v.insumo_id + '|' + v.fornecedor_id; const arr = (m[k] ||= []); if (!arr.some((a) => a.cod === v.codigo_fornecedor)) arr.push({ cod: v.codigo_fornecedor, fator: Number(v.qtd_por_embalagem) || 1 }) }); return m }, [vincs])
+  // Códigos que vieram EM CADA NOTA (nfe_itens) — define qual vínculo foi usado quando o fornecedor tem mais de 1 código p/ o item
+  const nfeIdPorChave = useMemo(() => { const m: Record<string, string> = {}; notas.forEach((n) => { if (n.chave_acesso && n.id) m[n.chave_acesso] = n.id }); return m }, [notas])
+  const nfeIdsTela = useMemo(() => Array.from(new Set(ents.map((e) => nfeIdPorChave[(e as Ent & { chave_acesso?: string | null }).chave_acesso || ''] || '').filter(Boolean))).sort(), [ents, nfeIdPorChave])
+  const { data: codsNota = {} } = useQuery({
+    queryKey: ['aud-nfe-cods', tenantId, nfeIdsTela.join(',')], enabled: !!tenantId && nfeIdsTela.length > 0,
+    queryFn: async () => {
+      const m: Record<string, Set<string>> = {}
+      for (let i = 0; i < nfeIdsTela.length; i += 150) {
+        const lote = nfeIdsTela.slice(i, i + 150)
+        const rows = await fetchAll<NfeItemCod>((f, t) => supabase.from('nfe_itens').select('nfe_id,codigo_item_fornecedor').eq('tenant_id', tenantId).in('nfe_id', lote).order('id').range(f, t))
+        rows.forEach((r) => { if (r.codigo_item_fornecedor) (m[r.nfe_id] ||= new Set()).add(String(r.codigo_item_fornecedor).trim()) })
+      }
+      return m
+    },
+  })
 
   const rows = useMemo(() => ents.map((e) => {
     const ins = insMap[e.insumo_id]
@@ -85,11 +101,19 @@ export function AuditoriaConversao() {
     const valorNota = notaMap[nrDanfe] != null ? notaMap[nrDanfe] : notaMap[`${nrDanfe.split('/')[0]}`]
     const codItem = fmtCod(ins?.codigo_interno)
     const fId = (e as Ent & { fornecedor_id?: string | null }).fornecedor_id || fornIdPorNome[norm(e.fornecedor_nome || '')] || ''
-    const codForn = fId ? (codFornMap[e.insumo_id + '|' + fId] || []).join(' · ') : ''
+    let cands = fId ? (codFornMap[e.insumo_id + '|' + fId] || []) : []
+    if (cands.length > 1) {   // 1º: o código que está NA NOTA; 2º: o vínculo com o mesmo fator da linha
+      const nid = nfeIdPorChave[(e as Ent & { chave_acesso?: string | null }).chave_acesso || '']
+      const naNota = nid ? codsNota[nid] : undefined
+      const pelaNota = naNota ? cands.filter((c) => naNota.has(c.cod.trim())) : []
+      if (pelaNota.length >= 1) cands = pelaNota
+      else { const pf = cands.filter((c) => Math.abs(c.fator - fator) < 0.0001); if (pf.length >= 1) cands = pf }
+    }
+    const codForn = cands.map((c) => c.cod).join(' · ')
     const unidMed = ins?.unidade_medida || ''
     const busca = [ins?.nome, e.fornecedor_nome, nrDanfe, codItem, codForn].join(' ').toLowerCase()
     return { e, ins, fator, qtdForn, qtdEst, esperado, dif, suspeito, erro, pf, nrDanfe, valorNota, codItem, codForn, unidMed, busca, lojaNome: lojaMap[e.loja_id || ''] || '' }
-  }), [ents, insMap, notaMap, codFornMap, fornIdPorNome, lojaMap, pfMap])
+  }), [ents, insMap, notaMap, codFornMap, fornIdPorNome, nfeIdPorChave, codsNota, lojaMap, pfMap])
 
   const fornOpts = useMemo(() => Array.from(new Set(rows.map((r) => r.e.fornecedor_nome).filter(Boolean) as string[])).sort((a, b) => a.localeCompare(b, 'pt-BR')), [rows])
 
