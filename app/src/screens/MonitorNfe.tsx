@@ -354,13 +354,13 @@ export function MonitorNfe() {
           </div>
         </div>
         <div className="ds-field"><label>Buscar</label>
-          <input className="field" style={{ minWidth: 240 }} placeholder="Nº da NF, valor ou fornecedor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input className="field" style={{ minWidth: 220 }} placeholder="Nº da NF, valor ou fornecedor…" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
         {/* 15/12: Atualizar e Entrada por XML vieram para a linha dos filtros (antes ocupavam uma linha só deles) */}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'flex-end' }}>
-          <button className="btn-g" onClick={limpar}>▽ Limpar filtros</button>
-            <button className="btn-g" disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> {refreshing ? 'Atualizando…' : 'Atualizar'}</button>
-            <button className="btn-xml" onClick={() => setXmlOpen(true)}>⤓ Entrada por NF-e XML</button>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'nowrap' }}>
+          <button className="btn-g" title="Limpar filtros" onClick={limpar}>▽</button>
+            <button className="btn-g" title={refreshing ? 'Atualizando…' : 'Atualizar (buscar notas novas)'} disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> </button>
+            <button className="btn-xml" title="Entrada por NF-e XML" onClick={() => setXmlOpen(true)}>⤓ XML</button>
         </div>
       </div>
 
