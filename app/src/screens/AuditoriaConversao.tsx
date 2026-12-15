@@ -72,8 +72,10 @@ export function AuditoriaConversao() {
   const fornIdPorNome = useMemo(() => { const m: Record<string, string> = {}; forns.forEach((x) => { const k = norm(x.nome || ''); if (k && !m[k]) m[k] = x.id }); return m }, [forns])
   const codFornMap = useMemo(() => { const m: Record<string, { cod: string; fator: number }[]> = {}; vincs.forEach((v) => { if (!v.insumo_id || !v.fornecedor_id || !v.codigo_fornecedor) return; const k = v.insumo_id + '|' + v.fornecedor_id; const arr = (m[k] ||= []); if (!arr.some((a) => a.cod === v.codigo_fornecedor)) arr.push({ cod: v.codigo_fornecedor, fator: Number(v.qtd_por_embalagem) || 1 }) }); return m }, [vincs])
   // Códigos que vieram EM CADA NOTA (nfe_itens) — define qual vínculo foi usado quando o fornecedor tem mais de 1 código p/ o item
-  const nfeIdPorChave = useMemo(() => { const m: Record<string, string> = {}; notas.forEach((n) => { if (n.chave_acesso && n.id) m[n.chave_acesso] = n.id }); return m }, [notas])
-  const nfeIdsTela = useMemo(() => Array.from(new Set(ents.map((e) => nfeIdPorChave[(e as Ent & { chave_acesso?: string | null }).chave_acesso || ''] || '').filter(Boolean))).sort(), [ents, nfeIdPorChave])
+  const nfeIdPorChave = useMemo(() => { const m: Record<string, string> = {}; notas.forEach((n) => { if (!n.id) return; if (n.chave_acesso) m[n.chave_acesso] = n.id; if (n.numero != null) { const k = `nr:${n.numero}/${n.serie ?? ''}`; if (!m[k]) m[k] = n.id } }); return m }, [notas])
+  // entrada antiga pode não ter a chave gravada → acha a nota pelo número/série
+  const nfeIdDaEntrada = (e: Ent) => nfeIdPorChave[(e as Ent & { chave_acesso?: string | null }).chave_acesso || ''] || (e.nfe_numero ? nfeIdPorChave[`nr:${e.nfe_numero}`] : '') || ''
+  const nfeIdsTela = useMemo(() => Array.from(new Set(ents.map((e) => nfeIdDaEntrada(e)).filter(Boolean))).sort(), [ents, nfeIdPorChave])
   const { data: codsNota = {} } = useQuery({
     queryKey: ['aud-nfe-cods', tenantId, nfeIdsTela.join(',')], enabled: !!tenantId && nfeIdsTela.length > 0,
     queryFn: async () => {
@@ -103,7 +105,7 @@ export function AuditoriaConversao() {
     const fId = (e as Ent & { fornecedor_id?: string | null }).fornecedor_id || fornIdPorNome[norm(e.fornecedor_nome || '')] || ''
     let cands = fId ? (codFornMap[e.insumo_id + '|' + fId] || []) : []
     if (cands.length > 1) {   // 1º: o código que está NA NOTA; 2º: o vínculo com o mesmo fator da linha
-      const nid = nfeIdPorChave[(e as Ent & { chave_acesso?: string | null }).chave_acesso || '']
+      const nid = nfeIdDaEntrada(e)
       const naNota = nid ? codsNota[nid] : undefined
       const pelaNota = naNota ? cands.filter((c) => naNota.has(c.cod.trim())) : []
       if (pelaNota.length >= 1) cands = pelaNota
