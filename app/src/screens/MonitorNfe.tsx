@@ -358,7 +358,7 @@ export function MonitorNfe() {
         </div>
         {/* 15/12: Atualizar e Entrada por XML vieram para a linha dos filtros (antes ocupavam uma linha só deles) */}
         <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'flex-end', flexWrap: 'nowrap' }}>
-          <button className="btn-g" title="Limpar filtros" onClick={limpar}>▽</button>
+          <button className="btn-g" onClick={limpar}>▽ Limpar filtros</button>
             <button className="btn-g" title={refreshing ? 'Atualizando…' : 'Atualizar (buscar notas novas)'} disabled={refreshing} onClick={atualizar}><span style={refreshing ? { display: 'inline-block', animation: 'mon-spin .7s linear infinite' } : undefined}>↻</span> </button>
             <button className="btn-xml" title="Entrada por NF-e XML" onClick={() => setXmlOpen(true)}>⤓ XML</button>
         </div>
