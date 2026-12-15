@@ -5,9 +5,65 @@
 > **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
 > nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
 
-**Última atualização:** 14/12/2026 — E2.6b **Parte 2 VALIDADA** com operação real (registro `e2_6b_p2` 14/12 15:46). Contenções de segurança de 13/12 conferidas na operação real (OK). Falta para encerrar a E2.6b: proteção de `ajustar_custo_medio` (etapa própria, autorização própria).
+**Última atualização:** 15/12/2026 — **E2.6b encerrada** (registro `e2_6b_s3` preparado; vale após a execução autorizada) + **revisão completa do roadmap** (§0). Nenhuma implementação nova até o alinhamento da revisão.
 
 **Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
+
+---
+
+## 0. Visão consolidada — revisão de 15/12/2026
+
+> Revisão completa pedida pelo dono após o encerramento da E2.6b. **Nenhuma implementação nova até o alinhamento
+> desta revisão.** O CD **não está em operação**: tudo que envolve CD é construído preparado e **desligado**.
+> O encerramento da E2.6b **não** encerra as proteções gerais do motor — elas seguem nas etapas S4, Estabilização e E3/E4.
+
+### 0.1 Situação por frente
+
+| # | Frente | Concluído | Parcial / em acompanhamento | Pendente |
+|---|---|---|---|---|
+| 1 | **Motor central de estoque** | E1 razão; E2.1–E2.5 (saída, entrada, perdas, edição, exclusão, estorno NF-e, inventário pelo motor); E2.6a custo teórico; **E2.6b completa** (referência de custo + alertas, telas, trava dos processados, proteção do ajuste de custo médio) | Fluxos ainda sem uso real desde a trava (produção, perda, transferência, inventário, estorno, salvar ficha, movimentação de processado) → validar na 1ª ocorrência real, **sem movimentação artificial** | Estabilização (ordem determinística, contra-lançamento em todos os fluxos, recálculo reproduzível); E3/E4 (bloqueio total de gravação direta) |
+| 2 | **Transferências (E2.7)** | Requisitos e pré-requisitos mapeados (§4) | — | Tudo: tipo `transferencia` hoje recusado pelo banco (nunca funcionou); contra-lançamento genérico; chave de ordem; valor congelado; regra p/ origem sem custo; CD preparado e desligado |
+| 3 | **Correção retroativa + fechamento versionado (E2.8)** | Fechamento atual já dá custo próprio a cada mês e grava os totais | Proposta aprovada em conceito (14/12); 1º caso de teste definido (Filé Mignon Mori out–nov) | Fechamento versionado (detalhe congelado, reabrir sem apagar); retificação pela origem; recálculo cronológico; revalorização versionada de inventário |
+| 4 | **Recebimento de NF-e e entradas manuais** | R1/R1b rastreabilidade (4 caminhos); Monitor, Focus, XML; filtros/cabeçalho padronizados | Validação prática do XML (1ª entrada real); Portal (`origem='portal'`) em acompanhamento | R1c (alerta de duplicidade manual × NF-e — brecha aberta); R3 (proteção central + conciliação); R4; R5 |
+| 5 | **Motor de custo de aquisição (R2)** | Metodologia (CPC 16), arquitetura parametrizada e versionada, diagnóstico só-leitura; regimes das 3 empresas | Aguardando a contabilidade: Sushi PN aproveita hoje o ICMS das compras? (integral ou proporcional) | Ficha de parâmetros fiscais; motor único (mesma nota = mesmo custo nos 3 caminhos); custo provisório; ajustes posteriores |
+| 6 | **Embalagens e conversões** | Embalagens de compra por item; entrada por embalagem+fator; Auditoria de Conversão (cód. do fornecedor correto por linha); **~65 vínculos corrigidos** (SPN, Mori, Joya) com confirmação do dono | Itens aguardando confirmação (Konbu Mori — peso do pacote na próxima entrada; Saco Lixo 200 L Mikael; Cabeça de Porco) | **Fator por unidade da nota** (mesmo código vem em display ou avulso — ex.: Konbu ANK200B) e várias embalagens por item (R3); embalagem/conversão obrigatória na entrada manual |
+| 7 | **Segurança e permissões (Bloco S)** | S0 diagnóstico; contenções imediatas (funções expostas + tabelas sensíveis) validadas em operação real; **S3 proteção do ajuste de custo médio** | — | 🔒 Troca das credenciais expostas (ALTA); S1 configurar grupos atuais; S2 autorização central em modo sombra; **S4 permissão no banco nas funções de movimentação** (hoje só conferem login+empresa); S5–S10 |
+| 8 | **Saneamento histórico** | Diagnóstico completo (causas: fator de embalagem, NF-e ignora unidade, digitação, método); vínculos corrigidos; 1ºs ajustes de custo reais (Guioza ×2, Filé Mignon, Massa Tempurá) | Mori: só pendentes de confirmação + contagem; SPN e Joya: rodada de vínculos/custos ainda por fazer; duplicidade Paraíba (out) e Centro (nov) documentadas | Inventário de 31/12 como marco de regularização; correção de out/nov Mori e duplicidades pela E2.8 (pela origem, caso a caso); processados com divergência e pratos com custo incompleto (sem correção automática de ficha) |
+| 9 | **PCP** | Arquitetura aprovada (08/12); base sendo construída para ser reaproveitada | — | Versionamento de fichas → motor de transformação → contagem de produção/lotes/validades → teórico/reconciliação → planejamento → compras + CD → piloto |
+
+### 0.2 Riscos ativos (em ordem de gravidade)
+
+| Risco | Efeito | Mitigação hoje | Solução definitiva |
+|---|---|---|---|
+| Credenciais expostas (acesso financeiro somente-leitura; segredos em texto nas rotinas) | Acesso indevido a dados | — | Troca das credenciais (frente paralela, ALTA) |
+| Funções de movimentação sem conferência de permissão no banco | Usuário logado sem permissão da tela consegue movimentar estoque/custo chamando a função direto | Auditoria + razão registram tudo | S2 → S4 |
+| Duplicidade entrada manual × NF-e | Estoque e custo inflados (R$ 47 mil prováveis em out/nov) | Orientação aos gerentes (dono); 0 casos após 14/11 | R1c (alerta) → R3 (comprovação + conciliação) |
+| Fator único por código do fornecedor | Display × avulso no mesmo código entra 10× errado (Konbu) | Conferir no Monitor antes de processar | R3 (fator por unidade da nota / várias embalagens) |
+| Fechamento sem versão | Reabrir um mês apaga o resultado gravado; detalhe do mês fechado é recalculado ao vivo | Fechamento sequencial | E2.8 parte 1 |
+| Meses sem fechamento (Mori desde jun/26) e inventários abertos | CMV/DRE de meses passados mudam se algo antigo for alterado | Sem correção retroativa sem autorização | Fechar os meses após saneamento; E2.8 |
+| Fluxos raros nunca exercitados desde as travas | Bloqueio indevido descoberto só na hora do uso | Validação na 1ª ocorrência; reversões disponíveis | Estabilização + E3/E4 |
+
+### 0.3 Sequência recomendada (a alinhar com o dono)
+
+| Ordem | Etapa | Por quê nesta posição |
+|---|---|---|
+| **Já / contínuo** | Troca das credenciais · orientar gerentes · acompanhar fluxos na 1ª ocorrência · fechar pendências do saneamento do Mori | Risco alto ou custo zero de implementação; não dependem de nada |
+| **1** | **R1c** — alerta de duplicidade manual × NF-e | Brecha aberta que já gerou dano real; é pequena, independe da R2, e deve estar ativa **antes do inventário de 31/12** (marco do saneamento) para o marco não nascer contaminado |
+| **2** | **E2.8 parte 1** — fechamento versionado | Independe da estabilização; protege os fechamentos de dez/2026 e do ano antes que sejam feitos; sem ela, reabrir apaga o resultado |
+| **3** | **E2.7** — transferências pelo motor (loja → loja; CD preparado e **desligado**) | Decisão de 11/12 mantida (antes da R2); cria o contra-lançamento genérico e a chave de ordem que a estabilização e a E2.8 reaproveitam |
+| **4** | **Estabilização do motor de custos** | Depende da E2.7; é o pré-requisito do recálculo cronológico (E2.8) e do bloqueio total (E3/E4) |
+| **5** | **E2.8 partes 2–5** — retificação pela origem + recálculo cronológico | Depende da estabilização; corrige o passado (Filé Mori out–nov, duplicidades) com rastreabilidade |
+| **6** | **S4 + E3/E4** — permissão no banco + bloqueio total de gravação direta | Exige todos os fluxos exercitados, S2 em modo sombra limpo e estabilização |
+| **7** | **R2 → R3 → R4 → R5** | R2 depende da contabilidade (dependência mais lenta); R3–R5 dependem da R2 |
+| **8** | **Saneamento definitivo** | Usa as ferramentas da E2.8 e as proteções da R1c/R3; marco = inventário de 31/12 |
+| **9** | **PCP** (fases do Bloco D) | Reaproveita motor, razão, custo teórico, transferências e versionamento — só depois da base estável |
+
+**Em paralelo, sem bloquear a sequência:** S1 (configurar grupos atuais, sem mudar regra) e S2 em modo sombra · ficha de
+parâmetros fiscais da R2 · levantamentos do saneamento (só leitura) · revisão de fichas com o dono (sem correção automática).
+
+**Mudança em relação ao roadmap de 11/12:** a ordem decidida era E2.7 → estabilização → R2. A recomendação insere
+**R1c** e **E2.8 parte 1** antes da E2.7, por causa do inventário e dos fechamentos de fim de ano. A decisão (a) "E2.7
+antes da R2" continua valendo.
 
 ---
 
@@ -48,7 +104,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | **E2.4A/B** Proteções + estorno excepcional | Mês fechado, dependências, permissões especiais | E2.3 | 20/20 e 21/21 + publicado | ✅ 10/12 |
 | **E2.5** Inventário | Pelo motor; não contado ≠ zero; reabertura com permissão | E2.4 | 20/20 + publicado | ✅ 10/12 |
 | **E2.6a** Custo teórico paralelo | Custo teórico por loja, fila + conferência noturna | E2.5 | 19/19; conferência noturna OK | ✅ 10/12 |
-| **E2.6b** Telas + trava da ficha | Referência central de custo, alertas, telas com custo teórico, ficha não grava custo oficial | E2.6a | ver §3.1 | 🔄 |
+| **E2.6b** Telas + trava da ficha | Referência central de custo, alertas, telas com custo teórico, ficha não grava custo oficial | E2.6a | ver §3.1 | ✅ 15/12 (registro `e2_6b_s3` — fluxos sem uso real seguem em acompanhamento) |
 | **E2.7** Transferências e CD pelo motor | Requisitos §4.9.1 + pré-requisitos da §4 deste roadmap | E2.6b | ver §4 | ⏳ (decidido: antes da R2) |
 | **Estabilização do motor de custos** | Ordem determinística em todo recálculo; contra-lançamento em todos os fluxos; recálculo reproduzível | E2.7 | Recálculo completo reproduz 100% dos custos atuais (0 divergência); nenhum fluxo apaga linha | 📋 etapa própria |
 | **E2.8** Fechamento versionado + retificação com recálculo cronológico | Aproveita o fechamento atual (custo próprio de cada mês, totais gravados, sequência Everest). Complementa: (1) **fechamento versionado** — congelar totais **e** detalhe por insumo (detalhe = total), reabrir sem apagar (responsável, data, motivo), versão vigente usada nos relatórios, versões anteriores consultáveis; (2) **retificação pela origem** — corrige o lançamento original sem sobrescrever, permissão especial, justificativa, simulação por competência, auditoria; (3) **recálculo cronológico** da data do fato até hoje, com continuidade EF(N−1)=EI(N); correção só de custo preserva quantidades contadas e **revaloriza o inventário em nova versão**; cascata para transferências, processados/PCP e custo teórico (desde 10/12). Ajuste retroativo "sem origem" só como exceção. Proposta: `E2_8_RETIFICACAO.md` (local) | Estabilização (ordem determinística/recálculo reproduzível) + E2.7 (contra-lançamento, custo de transferência rastreável). Versionamento do fechamento pode vir antes | Retificação de teste recalcula todos os meses atingidos com 0 divergência; quantidades preservadas; versões anteriores intactas; relatórios usam a versão vigente | 📋 proposta aprovada em conceito 14/12 — não autorizada |
@@ -68,7 +124,7 @@ protegida**, servindo de base para o **PCP** (produção, porcionamento, lotes, 
 | V5 — registro da validação | Script recusa se algo faltar; idempotente | ✅ concluída 13/12 00:52 (pré-verificação 8/8 OK; trava P2 = 0) |
 | Telas (preparar → preview → publicar) | Selo de situação/alerta; ficha não grava custo; registro `e2_6b_telas` com verificação técnica do caminho antigo desativado | ✅ PUBLICADO main fd5782f 13/12 ~13:22; homologação "conferido"; pós-publicação OK (Parte 2=0, processado alterado sem movimentação=0, filas 4/4, 0 falhas); registro `e2_6b_telas` VALIDADO 13/12 13:41 (E2_6B_TELAS.md) |
 | Parte 2 (trava) | Só com `e2_6b_p1` e `e2_6b_telas` validadas (bloqueio técnico); B01–B06 + regressão 6a 19/19 | ✅ INSTALADA 13/12 14:26 · B01–B11 11/11, regressão 6a 19/19 · **VALIDADA com operação real 14/12 15:46** (registro `e2_6b_p2`): entrada NF-e, entrada manual e saída ocorreram sem bloqueio indevido; 0 gravação direta em processado; 0 exceções; rotinas OK (4 rodadas das filas com "job startup timeout" 11:05–11:15 = agendador, sem impacto). Fluxos ainda NÃO UTILIZADOS (conferir na 1ª ocorrência): produção, perda, transferência, inventário, ajuste, estorno, salvar ficha, movimentação de processado |
-| Proteção do ajuste de custo médio (etapa separada, ANTES do encerramento da E2.6b) | `ajustar_custo_medio` p/ TODOS os insumos: permissão específica validada no banco (tem_permissao_especial), empresa+loja, justificativa obrigatória (efetiva, não só tamanho), período fechado, custo anterior/novo, quantidade, impacto financeiro, responsável/data/hora, histórico+auditoria | 📋 APROVADA pelo dono 13/12 (permissão específica + categoria obrigatória + descrição + impacto financeiro) — antes de conceder: apresentar lista empresa × grupo × lojas que hoje usam a tela; preparar com autorização própria |
+| Proteção do ajuste de custo médio (etapa separada, ANTES do encerramento da E2.6b) | `ajustar_custo_medio` p/ TODOS os insumos: permissão específica validada no banco (tem_permissao_especial), empresa+loja, justificativa obrigatória (efetiva, não só tamanho), período fechado, custo anterior/novo, quantidade, impacto financeiro, responsável/data/hora, histórico+auditoria | ✅ INSTALADA 14/12 (testes C00–C18 20/20) · telas publicadas · 1º ajuste real 14/12 18:46 · madrugada 15/12 OK (ajustes preservados, 0 falhas) · encerramento registrado em `e2_6b_s3` |
 | **Permissões no banco para TODAS as funções de movimentação** (etapa própria, ANTES da proteção definitiva E3/E4) | Vulnerabilidade de autorização: hoje entrada/saída/perda/transferência/ajuste de quantidade/recálculo conferem só login+empresa no banco — um usuário logado sem a permissão da tela consegue chamá-las direto (ex.: entrada manual indevida muda o custo médio oficial). Passar pelo motor e ter auditoria ≠ estar autorizado. Requisitos: reutilizar a estrutura de permissões existente (sem estrutura paralela); respeitar empresa, loja, grupo e usuário; impedir chamada direta sem autorização; preservar operações automáticas legítimas (NF-e, cron, CD, recálculo); testes de acesso autorizado e NÃO autorizado | 📋 registrada 13/12 — NÃO iniciar |
 
 ### Bloco B — Recebimento de notas
@@ -114,10 +170,10 @@ continuidade operacional.**
 
 | Etapa | Conteúdo | Depende de | Status |
 |---|---|---|---|
-| S0 | Diagnóstico (código + banco) e classificação das funções e tabelas | — | 🟡 em andamento (complemento só leitura) |
+| S0 | Diagnóstico (código + banco) e classificação das funções e tabelas | — | ✅ 13/12 |
 | S1 | Configurar os grupos atuais (todas as empresas) e a matriz do Portal — sem mudar regra; lista usuário → grupo aprovada pelo dono | S0 | 📋 |
 | S2 | Função central de autorização no banco (empresa · loja · funcionalidade · ação), lendo a MESMA matriz; **modo sombra** (registra o que seria negado, não bloqueia) | S1 | 📋 |
-| S3 | Proteção do `ajustar_custo_medio` (permissão específica) — **requisito de encerramento da E2.6b** | — (usa `permissoes_especiais`) | 📋 aprovada, não iniciada |
+| S3 | Proteção do `ajustar_custo_medio` (permissão específica) — **requisito de encerramento da E2.6b** | — (usa `permissoes_especiais`) | ✅ instalada 14/12 · validada no encerramento da E2.6b (15/12) |
 | S4 | Funções de movimentação de estoque e NF-e passam a exigir autorização + fechar gravação direta nas tabelas que as contornam (prioridade às críticas; integrado à E3/E4, **sem deixar crítica aberta indefinidamente**) | S2 (sombra limpo) | 📋 = linha "Permissões no banco…" do Bloco A |
 | S5 | Tela de permissões com 4 ações; Portal lendo a mesma matriz | S1, S2 | 📋 |
 | S6 | Virada para **negado por padrão** (grupo configurado, tela nova, usuário sem grupo) — por empresa: Testes → Joya → Mori → Sushi PN | S1, S2, S5 | 📋 |
@@ -125,7 +181,7 @@ continuidade operacional.**
 | S8 | Vínculo usuário → grupo por identificador | S5 | 📋 |
 | S9 | Preparação de login único multiempresa | S8 | 📋 |
 | S10 | **Administrador da plataforma × administrador da empresa**: o admin de uma empresa cliente NÃO altera plano, assinatura, status administrativo nem exclui a empresa — isso é exclusivo da administração da plataforma (AIKO). Contenção inicial: na tabela de empresas o app só altera o nome | S2 | 📋 registrada 13/12 (contenção inicial proposta) |
-| SC | **Contenções imediatas** (antes das etapas): funções expostas fechadas a visitante/app (13/12, aplicada); tabelas sensíveis — acessos a outros sistemas, lojas, empresas, operadores, tabelas antigas — gravação só por admin/escopo de loja + auditoria sem credenciais | S0 | ✅ funções aplicadas 13/12; tabelas aplicadas 13/12 23:25 (testes S00–S09 + Z01 todos OK) — validar na operação real 14/12 |
+| SC | **Contenções imediatas** (antes das etapas): funções expostas fechadas a visitante/app (13/12, aplicada); tabelas sensíveis — acessos a outros sistemas, lojas, empresas, operadores, tabelas antigas — gravação só por admin/escopo de loja + auditoria sem credenciais | S0 | ✅ funções aplicadas 13/12; tabelas aplicadas 13/12 23:25 (testes S00–S09 + Z01 todos OK) — **validadas na operação real 14/12** |
 
 Detalhamento técnico (arquitetura, riscos, testes, migração) mantido **fora do repositório público**.
 
@@ -197,3 +253,4 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 | 13/12/2026 | Diagnóstico de usuários/grupos/permissões (só leitura). Dono aprovou **corrigir e ampliar** a estrutura existente e criou a frente **Bloco S — Segurança, Usuários e Permissões** (S0–S9): autorização centralizada ERP + Portal, validação no banco, 4 ações, negado por padrão após configurar os grupos atuais, leitura por escopo, grupo por identificador, base para multiempresa. Ajuste de custo médio segue requisito da E2.6b; demais proteções de estoque integradas à E3/E4. Nada implementado. |
 | 14/12/2026 | Investigação (só leitura) da duplicidade **entrada manual × NF-e**: 100% vinda da Entrada do Portal do Gerente, lançada por conta própria (sem orientação), 1 pessoa por loja; NF-e processadas no Monitor; sistema não avisou. Só Sushi Paraíba (03–20/10) e Sushi Centro (02–13/11); 0 casos após 14/11; Mori/Joya/demais lojas 0. **Não é regressão** das correções de NF-e (12/07, 28/09, 12/10 — cobriam só itens repetidos dentro da mesma nota). Brecha continua aberta → R3 ampliada + R1c proposta (proteção básica antecipada). Entrada com embalagem já existe nas 2 telas desde 14/10, mas é opcional: sem fornecedor não há vínculo e o fator fica a critério do usuário → exigir embalagem/conversão na R3. Nada implementado. |
 | 14/12/2026 | **E2.8** registrada (proposta, nada implementado): o fechamento atual já dá custo próprio a cada mês e grava os totais; faltam detalhe congelado por insumo, versões na reabertura, retificação pela origem com recálculo cronológico e revalorização versionada de inventários. 1º caso de teste: Filé Mignon (Mori, out–nov/26 — entradas manuais com total digitado como preço/kg). Mori sem nenhum mês fechado desde jun/26. |
+| 15/12/2026 | **E2.6b ENCERRADA** (proteção do ajuste de custo médio validada com uso real e madrugada de 15/12 sem falhas; registro `e2_6b_s3`). Fluxos sem uso real ficam em acompanhamento, sem movimentação artificial; encerramento ≠ fim das proteções gerais (S4, estabilização, E3/E4). **Revisão completa do roadmap (§0)**: situação das 9 frentes, riscos ativos e sequência recomendada (R1c e E2.8 parte 1 antes da E2.7, por causa do inventário e dos fechamentos de fim de ano) — aguardando alinhamento do dono. Cabeçalho global, filtro de loja padrão e busca por palavras-chave publicados (main cd79c57). |
