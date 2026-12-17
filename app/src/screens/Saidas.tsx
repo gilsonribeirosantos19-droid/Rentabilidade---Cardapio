@@ -8,7 +8,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { DetailModal } from '../components/DetailModal'
 import { brlDash as brl } from '../lib/format'
-import { fmtDH, isoD as iso } from '../lib/date'
+import { fmtDH, fmtDataMov, isoD as iso } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
@@ -182,7 +182,7 @@ export function Saidas() {
 
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Data / Hora</th><th>Insumo</th><th className="c">Tipo</th><th>Motivo</th><th className="r">Quantidade</th><th>Unidade</th><th>Responsável</th><th className="c">Ações</th></tr></thead>
+          <thead><tr><th>Data</th><th>Insumo</th><th className="c">Tipo</th><th>Motivo</th><th className="r">Quantidade</th><th>Unidade</th><th>Responsável</th><th className="c">Ações</th></tr></thead>
           <tbody>
             {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>
               : page.length === 0 ? <tr><td colSpan={8} className="empty">Nenhuma saída encontrada</td></tr>
@@ -191,7 +191,7 @@ export function Saidas() {
                 const tb = TIPO_BADGE[s.tipo || ''] || { label: s.tipo, color: '#64748b', bg: '#f1f5f9' }
                 return (
                   <tr key={s.id}>
-                    <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{fmtDH(s.criado_em)}</td>
+                    <td className="mono" style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{fmtDataMov(s.criado_em)}</td>
                     <td>{ins ? ins.nome : '—'}</td>
                     <td className="c"><span className="badge-pill" style={{ background: tb.bg, color: tb.color }}>{tb.label}</span></td>
                     <td style={{ color: '#64748b' }}>{s.motivo || '—'}</td>

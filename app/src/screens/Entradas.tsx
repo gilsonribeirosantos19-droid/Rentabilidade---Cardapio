@@ -9,7 +9,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { DetailModal } from '../components/DetailModal'
 import { brlDash as brl } from '../lib/format'
-import { fmtDH, isoD } from '../lib/date'
+import { fmtDH, fmtDataMov, isoD } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
@@ -190,7 +190,7 @@ export function Entradas() {
 
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Data / Hora</th><th>Insumo</th><th>Fornecedor</th><th className="c">Tipo</th><th className="r">Quantidade</th><th className="r">Custo Unit.</th><th className="r">Custo Total</th><th>Lote</th><th>Validade</th><th className="c">Ações</th></tr></thead>
+          <thead><tr><th>Data</th><th>Insumo</th><th>Fornecedor</th><th className="c">Tipo</th><th className="r">Quantidade</th><th className="r">Custo Unit.</th><th className="r">Custo Total</th><th>Lote</th><th>Validade</th><th className="c">Ações</th></tr></thead>
           <tbody>
             {isLoading ? <tr><td colSpan={10} className="empty">Carregando…</td></tr>
               : page.length === 0 ? <tr><td colSpan={10} className="empty">Nenhuma entrada encontrada</td></tr>
@@ -207,7 +207,7 @@ export function Entradas() {
                 const badge = isNfe ? { t: 'NF-e importada', bg: '#dbeafe', c: '#1d4ed8' } : e.tipo === 'ajuste' ? { t: 'Ajuste', bg: '#f1f5f9', c: '#64748b' } : { t: 'Manual', bg: '#ffedd5', c: '#ea580c' }
                 return (
                   <tr key={e.id}>
-                    <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fmtDH(e.criado_em)}</td>
+                    <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fmtDataMov(e.criado_em)}</td>
                     <td>{ins ? ins.nome : <span style={{ color: '#ef4444' }}>Insumo não encontrado</span>}</td>
                     <td style={{ color: '#64748b', fontSize: 12 }}>{forn}</td>
                     <td className="c"><span className="badge-pill" style={{ background: badge.bg, color: badge.c }}>{badge.t}</span></td>
