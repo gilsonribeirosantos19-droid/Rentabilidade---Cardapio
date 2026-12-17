@@ -501,6 +501,8 @@ async function rodarVerificarSituacao(tenant: string) {
 // (pronta / aguard_vinculacao / com_erro / aguard_recebimento) e grava SÓ sefaz_situacao +
 // sefaz_verificado_em. NUNCA muda status, itens, estoque ou custo. Sem tenant = todos.
 // Prioriza as nunca conferidas / conferidas há mais tempo; não reconsulta as já canceladas.
+// 17/12 ajuste: Focus aceita ~100 consultas/rodada → máx. 90 por chamada; pula conferidas < 20 h
+// (salvo lista de ids); inclui 'Pendente SEFAZ' (em_transito/pendente) parada há mais de 24 h.
 async function rodarVerificarSefazAbertas(tenant: string | undefined, ids: string[] | undefined) {
   const json = (obj: unknown, status = 200) =>
     new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } })
@@ -508,13 +510,16 @@ async function rodarVerificarSefazAbertas(tenant: string | undefined, ids: strin
   if (tenant && !_uuid.test(tenant)) return json({ error: 'verificar_sefaz_abertas: "tenant" inválido' }, 400)
   const listaIds = Array.isArray(ids) ? ids.filter((x) => _uuid.test(String(x))).slice(0, 300) : []
 
+  const MAX_CONSULTAS = 90
+  const corte24h = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
+  const corte20h = Date.now() - 20 * 3600 * 1000
   let q = supabase.from('nfe_recebidas')
-    .select('id,tenant_id,numero,chave_acesso,sefaz_situacao')
-    .in('status', ['pronta', 'aguard_vinculacao', 'com_erro', 'aguard_recebimento'])
+    .select('id,tenant_id,numero,chave_acesso,sefaz_situacao,sefaz_verificado_em')
+    .or(`status.in.(pronta,aguard_vinculacao,com_erro,aguard_recebimento),and(status.in.(em_transito,pendente),created_at.lt.${corte24h})`)
     .is('excluida_em', null)
     .not('chave_acesso', 'is', null)
     .order('sefaz_verificado_em', { ascending: true, nullsFirst: true })
-    .limit(300)
+    .limit(1000)
   if (tenant) q = q.eq('tenant_id', tenant)
   if (listaIds.length) q = q.in('id', listaIds)
   const { data: notas, error } = await q
@@ -527,6 +532,8 @@ async function rodarVerificarSefazAbertas(tenant: string | undefined, ids: strin
     if (Date.now() - inicio > 45000) break
     const chave = String(n.chave_acesso || '').replace(/\D/g, '')
     if (chave.length !== 44 || String(n.sefaz_situacao || '').toLowerCase().includes('cancel')) { puladas++; continue }
+    if (!listaIds.length && n.sefaz_verificado_em && new Date(n.sefaz_verificado_em).getTime() > corte20h) { puladas++; continue }
+    if (verificadas >= MAX_CONSULTAS) break
     verificadas++
     try {
       const res = await fetch(`${FOCUS_URL}/v2/nfes_recebidas/${chave}.json`, { headers: { 'Authorization': FOCUS_AUTH } })
