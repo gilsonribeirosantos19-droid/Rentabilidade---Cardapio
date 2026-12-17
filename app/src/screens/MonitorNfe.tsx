@@ -24,7 +24,7 @@ const PER_OPTS = ['Todos', 'Mês Atual', 'Mês Anterior', 'Período']
 const PER_LBL: Record<string, string> = { todos: 'Todos', mes_atual: 'Mês Atual', mes_anterior: 'Mês Anterior', periodo: 'Período' }
 const PER_VAL: Record<string, string> = { 'Todos': 'todos', 'Mês Atual': 'mes_atual', 'Mês Anterior': 'mes_anterior', 'Período': 'periodo' }
 
-type Nfe = { id: string; numero?: string; serie?: string; chave_acesso?: string; cnpj_emitente?: string; nome_emitente?: string; data_emissao?: string; data_integracao?: string; valor_total?: number; valor_titulo?: number; data_vencimento?: string; portador?: string; status?: string; loja_id?: string | null; recebida_em?: string | null; recebida_por?: string | null; recebida_sem_conf?: boolean }
+type Nfe = { id: string; numero?: string; serie?: string; chave_acesso?: string; cnpj_emitente?: string; nome_emitente?: string; data_emissao?: string; data_integracao?: string; valor_total?: number; valor_titulo?: number; data_vencimento?: string; portador?: string; status?: string; loja_id?: string | null; recebida_em?: string | null; recebida_por?: string | null; recebida_sem_conf?: boolean; sefaz_situacao?: string | null; sefaz_verificado_em?: string | null }
 type Item = { id: string; nfe_id: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; vinculacao_id?: string | null; qtd_recebida?: number | null; divergencia_motivo?: string | null; conta_gerencial_id?: string | null; valor_total?: number | null; unidade_tributavel?: string | null; quantidade_tributavel?: number | null; valor_unitario_tributavel?: number | null; gtin_comercial?: string | null; gtin_tributavel?: string | null; ncm?: string | null; cfop?: string | null; cest?: string | null }
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string; codigo_interno?: string; conta_gerencial_id?: string | null }
 type ContaG = { id: string; codigo: string; nome: string; parent_codigo?: string | null }
@@ -38,6 +38,9 @@ const norm = (s?: string) => (s || '').toLowerCase().normalize('NFD').replace(/[
 const fmtCod = (c?: any) => (c != null && c !== '' ? String(c).padStart(6, '0') : '')
 
 const DOT: Record<string, string> = { pendente: '#f59e0b', em_transito: '#f59e0b', aguard_vinculacao: '#dc2626', aguard_recebimento: '#7c3aed', pronta: '#2563eb', processada: '#16a34a', com_erro: '#dc2626', recusada: '#94a3b8', cancelada: '#94a3b8' }
+// 17/12: nota que a SEFAZ informa como CANCELADA mas ainda não está em "Cancelada" (só aviso — fase 1, nada muda sozinho)
+const C_SEFAZ_CANC = '#a21caf'
+const sefazCancelada = (n: { sefaz_situacao?: string | null; status?: string }) => String(n.sefaz_situacao || '').toLowerCase().includes('cancel') && !['cancelada', 'recusada', 'processada'].includes(n.status || '')
 const G_PEND = ['pendente', 'em_transito'], G_PROC = ['pronta'], G_RECEBER = ['aguard_recebimento'], G_ERRO = ['aguard_vinculacao', 'com_erro'], G_CANC = ['cancelada', 'recusada']
 
 type XmlItem = { nItem: number; descricao: string; codigo: string; unidade: string; quantidade: number; valorUnit: number; campos: CamposR1 }
@@ -156,6 +159,7 @@ export function MonitorNfe() {
     proc: baseFiltered.filter((n) => inGroup(effStatus(n), G_PROC)).length,
     erro: baseFiltered.filter((n) => inGroup(effStatus(n), G_ERRO)).length,
     canc: baseFiltered.filter((n) => inGroup(effStatus(n), G_CANC)).length,
+    sefazCanc: baseFiltered.filter((n) => inGroup(effStatus(n), G_PROC) && sefazCancelada(n)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [baseFiltered, itemsByNfe, ifv, ifvMap, fornecedores, recebimentoOn])
 
@@ -254,6 +258,8 @@ export function MonitorNfe() {
   const processarSel = async (ids?: string[]) => {
     const notas = nfes.filter((n) => (ids || [...picked]).includes(n.id))
     if (!notas.length) return
+    const cancSefaz = notas.filter(sefazCancelada)
+    if (cancSefaz.length && !confirm(`ATENÇÃO: ${cancSefaz.length} nota(s) constam como CANCELADAS na SEFAZ (${cancSefaz.map((n) => n.numero).join(', ')}).\nNota cancelada normalmente foi substituída por outra — processar pode DUPLICAR o estoque.\n\nProcessar mesmo assim?`)) return
     if (!confirm(`Processar ${notas.length} nota(s)? As entradas serão lançadas no estoque (média de custo recalculada).`)) return
     setBusy(true); setProg({ done: 0, total: notas.length })
     let ok = 0, fail = 0; const msgs: string[] = []
@@ -367,7 +373,7 @@ export function MonitorNfe() {
       <div className="sit-row">
         <label className="sit-chip"><input type="checkbox" checked={chkPend} style={{ accentColor: '#f59e0b' }} onChange={(e) => setChkPend(e.target.checked)} /><span className="dot" style={{ background: '#f59e0b' }} />Pendente SEFAZ <span className="cnt" style={{ color: '#f59e0b' }}>({cnt.pend})</span></label>
         {recebimentoOn && <label className="sit-chip"><input type="checkbox" checked={chkReceber} style={{ accentColor: '#7c3aed' }} onChange={(e) => setChkReceber(e.target.checked)} /><span className="dot" style={{ background: '#7c3aed' }} />A receber <span className="cnt" style={{ color: '#7c3aed' }}>({cnt.receber})</span></label>}
-        <label className="sit-chip"><input type="checkbox" checked={chkProc} style={{ accentColor: '#2563eb' }} onChange={(e) => setChkProc(e.target.checked)} /><span className="dot" style={{ background: '#2563eb' }} />Para processar <span className="cnt" style={{ color: '#2563eb' }}>({cnt.proc})</span></label>
+        <label className="sit-chip"><input type="checkbox" checked={chkProc} style={{ accentColor: '#2563eb' }} onChange={(e) => setChkProc(e.target.checked)} /><span className="dot" style={{ background: '#2563eb' }} />Para processar <span className="cnt" style={{ color: '#2563eb' }}>({cnt.proc}{cnt.sefazCanc > 0 && <span style={{ color: C_SEFAZ_CANC }} title="Notas que a SEFAZ informa como canceladas — não processar"> · {cnt.sefazCanc} cancelada{cnt.sefazCanc > 1 ? 's' : ''} na SEFAZ</span>})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkErro} style={{ accentColor: '#dc2626' }} onChange={(e) => setChkErro(e.target.checked)} /><span className="dot" style={{ background: '#dc2626' }} />Com Erro <span className="cnt" style={{ color: '#dc2626' }}>({cnt.erro})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkCanc} style={{ accentColor: '#94a3b8' }} onChange={(e) => setChkCanc(e.target.checked)} /><span className="dot" style={{ background: '#94a3b8' }} />Cancelada <span className="cnt" style={{ color: '#94a3b8' }}>({cnt.canc})</span></label>
         <div className="act-r">
@@ -399,11 +405,11 @@ export function MonitorNfe() {
                   return (
                     <tr key={n.id} className={sel === n.id ? 'sel' : ''}>
                       <td className="c"><input type="checkbox" className="chk" checked={picked.has(n.id)} onChange={() => togglePick(n.id)} /></td>
-                      <td className="c" title={es}><span className="stat-dot" style={{ background: DOT[es] || '#94a3b8', cursor: isErro ? 'pointer' : 'default' }} onClick={isErro ? () => abrirItem(n, 'erros') : undefined} /></td>
+                      <td className="c" title={sefazCancelada(n) ? 'Cancelada na SEFAZ' : es}><span className="stat-dot" style={{ background: sefazCancelada(n) ? C_SEFAZ_CANC : (DOT[es] || '#94a3b8'), cursor: isErro ? 'pointer' : 'default' }} onClick={isErro ? () => abrirItem(n, 'erros') : undefined} /></td>
                       <td className="r mono" style={{ color: '#64748b', fontSize: 12 }}>{forn?.codigo || '—'}</td>
                       <td className="fornec nfe-fornec" onClick={() => abrirItem(n, 'itens')}>{n.nome_emitente || '—'}</td>
                       <td style={{ color: '#64748b', fontSize: 12 }}>{lojaMap[n.loja_id || ''] || '—'}</td>
-                      <td><span className="nfe-num" onClick={() => abrirItem(n, 'itens')}>{n.numero || '—'}</span></td>
+                      <td><span className="nfe-num" onClick={() => abrirItem(n, 'itens')}>{n.numero || '—'}</span>{sefazCancelada(n) && <span title={'SEFAZ informa: ' + (n.sefaz_situacao || '') + (n.sefaz_verificado_em ? ' · conferido em ' + new Date(n.sefaz_verificado_em).toLocaleString('pt-BR') : '')} style={{ marginLeft: 6, fontSize: 10, fontWeight: 600, color: '#fff', background: C_SEFAZ_CANC, borderRadius: 4, padding: '1px 5px', whiteSpace: 'nowrap' }}>Cancelada na SEFAZ</span>}</td>
                       <td className="c mono" style={{ color: '#94a3b8' }}>{n.serie || '1'}</td>
                       <td className="mono" style={{ fontSize: 12 }}>{fmtD(n.data_emissao)}</td>
                       <td className="mono" style={{ fontSize: 12 }}>{fmtD(n.data_integracao)}</td>
