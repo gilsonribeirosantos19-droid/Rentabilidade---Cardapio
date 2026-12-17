@@ -495,6 +495,59 @@ async function rodarVerificarSituacao(tenant: string) {
   return json({ ok: true, verificadas, canceladas, denegadas, autorizadas, indefinidas, erros, restantes, contagem, amostraResposta })
 }
 
+// ── SITUAÇÃO NA SEFAZ das notas NÃO processadas (17/12/2026 · fase 1 = SÓ AVISO) ──
+// { "verificar_sefaz_abertas": true, "tenant"?: "<uuid>", "ids"?: ["<uuid>", ...] }
+// Consulta no Focus a situação das notas que já têm XML mas ainda não foram processadas
+// (pronta / aguard_vinculacao / com_erro / aguard_recebimento) e grava SÓ sefaz_situacao +
+// sefaz_verificado_em. NUNCA muda status, itens, estoque ou custo. Sem tenant = todos.
+// Prioriza as nunca conferidas / conferidas há mais tempo; não reconsulta as já canceladas.
+async function rodarVerificarSefazAbertas(tenant: string | undefined, ids: string[] | undefined) {
+  const json = (obj: unknown, status = 200) =>
+    new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } })
+  const _uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (tenant && !_uuid.test(tenant)) return json({ error: 'verificar_sefaz_abertas: "tenant" inválido' }, 400)
+  const listaIds = Array.isArray(ids) ? ids.filter((x) => _uuid.test(String(x))).slice(0, 300) : []
+
+  let q = supabase.from('nfe_recebidas')
+    .select('id,tenant_id,numero,chave_acesso,sefaz_situacao')
+    .in('status', ['pronta', 'aguard_vinculacao', 'com_erro', 'aguard_recebimento'])
+    .is('excluida_em', null)
+    .not('chave_acesso', 'is', null)
+    .order('sefaz_verificado_em', { ascending: true, nullsFirst: true })
+    .limit(300)
+  if (tenant) q = q.eq('tenant_id', tenant)
+  if (listaIds.length) q = q.in('id', listaIds)
+  const { data: notas, error } = await q
+  if (error) return json({ error: 'leitura: ' + error.message }, 500)
+
+  const inicio = Date.now()
+  let verificadas = 0, canceladas = 0, denegadas = 0, autorizadas = 0, indefinidas = 0, erros = 0, puladas = 0
+  const canceladasLista: string[] = []
+  for (const n of notas || []) {
+    if (Date.now() - inicio > 45000) break
+    const chave = String(n.chave_acesso || '').replace(/\D/g, '')
+    if (chave.length !== 44 || String(n.sefaz_situacao || '').toLowerCase().includes('cancel')) { puladas++; continue }
+    verificadas++
+    try {
+      const res = await fetch(`${FOCUS_URL}/v2/nfes_recebidas/${chave}.json`, { headers: { 'Authorization': FOCUS_AUTH } })
+      const data = await res.json().catch(() => null)
+      const sit = String(data?.situacao || data?.status || data?.requisicao_nota_fiscal?.situacao || '').toLowerCase().trim()
+      if (!res.ok || !sit) { indefinidas++; continue }   // sem resposta clara: não grava nada
+      await supabase.from('nfe_recebidas')
+        .update({ sefaz_situacao: sit.substring(0, 40), sefaz_verificado_em: new Date().toISOString() })
+        .eq('id', n.id)
+      if (sit.includes('cancel')) { canceladas++; canceladasLista.push(String(n.numero || n.id)) }
+      else if (sit.includes('deneg')) denegadas++
+      else if (sit.includes('autoriz')) autorizadas++
+      else indefinidas++
+    } catch (e) { erros++; console.error('verificar_sefaz_abertas erro:', (e as Error).message) }
+  }
+  const total = (notas || []).length
+  console.log('VerificarSefazAbertas:', { total, verificadas, canceladas, denegadas, autorizadas, indefinidas, erros, puladas })
+  return json({ ok: true, total, verificadas, canceladas, denegadas, autorizadas, indefinidas, erros, puladas,
+    restantes: Math.max(0, total - verificadas - puladas), canceladasLista })
+}
+
 Deno.serve(async (req) => {
   const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type, apikey', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
@@ -522,10 +575,16 @@ Deno.serve(async (req) => {
     const _adminMode = body.backfill === true || body.pull === true
       || body.backfill_venc === true || body.amostra === true
       || body.verificar_situacao === true
+      || body.verificar_sefaz_abertas === true
     if (_adminMode && !secretOk(req, body)) {
       return new Response(JSON.stringify({ error: 'não autorizado (segredo inválido)' }), {
         status: 401, headers: { 'Content-Type': 'application/json', ...CORS },
       })
+    }
+
+    // Modo SITUAÇÃO NA SEFAZ das notas abertas (só aviso — grava sefaz_situacao, nunca o status)
+    if (body.verificar_sefaz_abertas === true) {
+      return await rodarVerificarSefazAbertas(body.tenant, body.ids)
     }
 
     // Modo BACKFILL (manual): { "backfill": true, "tenant": "<uuid>" } → carimba loja nas notas antigas
