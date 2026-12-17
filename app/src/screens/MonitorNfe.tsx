@@ -122,6 +122,8 @@ export function MonitorNfe() {
   // status EFETIVO: reavalia 'pronta'/'aguard_vinculacao' pelos vínculos atuais (um vínculo novo "cura" as outras notas do mesmo forn+código)
   const effStatus = (n: Nfe): string => {
     const s = n.status || ''
+    // 17/12: pendente SEFAZ que a SEFAZ informa como CANCELADA → mostra em "Cancelada" (só na tela; o XML nunca virá)
+    if (G_PEND.includes(s) && sefazCancelada(n)) return 'cancelada'
     if (s !== 'pronta' && s !== 'aguard_vinculacao') return s
     const its = itemsByNfe[n.id] || []
     if (!its.length) return s
@@ -160,7 +162,6 @@ export function MonitorNfe() {
     erro: baseFiltered.filter((n) => inGroup(effStatus(n), G_ERRO)).length,
     canc: baseFiltered.filter((n) => inGroup(effStatus(n), G_CANC)).length,
     sefazCanc: baseFiltered.filter((n) => inGroup(effStatus(n), G_PROC) && sefazCancelada(n)).length,
-    sefazCancPend: baseFiltered.filter((n) => inGroup(effStatus(n), G_PEND) && sefazCancelada(n)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [baseFiltered, itemsByNfe, ifv, ifvMap, fornecedores, recebimentoOn])
 
@@ -372,7 +373,7 @@ export function MonitorNfe() {
       </div>
 
       <div className="sit-row">
-        <label className="sit-chip"><input type="checkbox" checked={chkPend} style={{ accentColor: '#f59e0b' }} onChange={(e) => setChkPend(e.target.checked)} /><span className="dot" style={{ background: '#f59e0b' }} />Pendente SEFAZ <span className="cnt" style={{ color: '#f59e0b' }}>({cnt.pend}{cnt.sefazCancPend > 0 && <span style={{ color: C_SEFAZ_CANC }} title="Notas que a SEFAZ informa como canceladas — o XML nunca vai chegar"> · {cnt.sefazCancPend} cancelada{cnt.sefazCancPend > 1 ? 's' : ''} na SEFAZ</span>})</span></label>
+        <label className="sit-chip"><input type="checkbox" checked={chkPend} style={{ accentColor: '#f59e0b' }} onChange={(e) => setChkPend(e.target.checked)} /><span className="dot" style={{ background: '#f59e0b' }} />Pendente SEFAZ <span className="cnt" style={{ color: '#f59e0b' }}>({cnt.pend})</span></label>
         {recebimentoOn && <label className="sit-chip"><input type="checkbox" checked={chkReceber} style={{ accentColor: '#7c3aed' }} onChange={(e) => setChkReceber(e.target.checked)} /><span className="dot" style={{ background: '#7c3aed' }} />A receber <span className="cnt" style={{ color: '#7c3aed' }}>({cnt.receber})</span></label>}
         <label className="sit-chip"><input type="checkbox" checked={chkProc} style={{ accentColor: '#2563eb' }} onChange={(e) => setChkProc(e.target.checked)} /><span className="dot" style={{ background: '#2563eb' }} />Para processar <span className="cnt" style={{ color: '#2563eb' }}>({cnt.proc}{cnt.sefazCanc > 0 && <span style={{ color: C_SEFAZ_CANC }} title="Notas que a SEFAZ informa como canceladas — não processar"> · {cnt.sefazCanc} cancelada{cnt.sefazCanc > 1 ? 's' : ''} na SEFAZ</span>})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkErro} style={{ accentColor: '#dc2626' }} onChange={(e) => setChkErro(e.target.checked)} /><span className="dot" style={{ background: '#dc2626' }} />Com Erro <span className="cnt" style={{ color: '#dc2626' }}>({cnt.erro})</span></label>
