@@ -148,7 +148,9 @@ export function Entradas() {
       const { data, error } = await supabase.rpc('excluir_entrada_estoque', { p: { tenant_id: tenantId, entrada_id: e.id, chave: crypto.randomUUID(), ...(motivo ? { excecao_motivo: motivo } : {}) } }); if (error) throw error
       return data as { nivel?: string } | null
     },
-    onSuccess: (r) => {
+    onSuccess: (r, vars) => {
+      // 17/12: tira a linha da lista na hora (a recarga de todas as entradas da empresa demora alguns segundos)
+      qc.setQueryData<Entrada[]>(['ent-entradas', tenantId], (old) => old?.filter((x) => x.id !== vars.e.id))
       qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } }); setExc(null)
       showToast(r?.nivel === 'excecao' ? 'Entrada excluída como exceção autorizada. Custo médio marcado como provisório.' : 'Entrada excluída e saldo atualizado.', 'ok')
     },
