@@ -22,6 +22,8 @@ const ESP: [string, string, string][] = [
   ['excluir_entrada_com_dependencias', 'Excluir entrada manual com dependências', 'Excluir entrada manual de insumo que já teve saída depois — com justificativa.'],
   ['ajustar_custo_medio', 'Ajustar custo médio', 'Alterar o custo médio oficial de um insumo — exige categoria e justificativa; o impacto em R$ fica registrado na auditoria.'],
   ['reabrir_inventario', 'Reabrir inventário encerrado', 'Reabrir inventário para corrigir a contagem — com justificativa; o novo encerramento acerta só a diferença.'],
+  ['fechar_competencia', 'Fechar competência (mês)', 'Fechar o custo do mês da loja — o banco confere as regras e grava a fotografia do mês como uma versão.'],
+  ['reabrir_competencia', 'Reabrir competência (mês)', 'Reabrir um mês fechado para correção — exige motivo; a versão anterior fica guardada.'],
 ]
 const espLista = (esp: Esp) => ESP.filter(([k]) => esp[k]?.on).map(([k]) => ({ permissao: k, lojas: esp[k].lojas.length ? [...esp[k].lojas].sort() : null }))
 

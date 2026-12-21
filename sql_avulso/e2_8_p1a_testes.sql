@@ -30,19 +30,24 @@ begin
   values (p_t, v, p_l, 0, 0, now());
   return v;
 end $f$;
--- entrada pelo MOTOR (como root, canal sql_manual); tipo nfe/manual/transferencia
+-- entrada/saída pelo MOTOR (linha + estoque_movimentar, mesmo caminho dos SQLs manuais; não exige login)
 create or replace function pg_temp.ent(p_t uuid, p_l uuid, p_i uuid, p_tipo text, p_q numeric, p_c numeric, p_dia date) returns void language plpgsql as $f$
+declare v_id uuid; v_dt timestamptz := (p_dia + time '08:00') at time zone 'America/Manaus';
 begin
-  perform public.registrar_entrada_estoque(jsonb_build_object(
-    'tenant_id', p_t, 'insumo_id', p_i, 'loja_id', p_l, 'quantidade', p_q, 'custo_unitario', p_c,
-    'tipo', p_tipo, 'observacao', 'TESTE_E2_8', 'responsavel', 'TESTE_E2_8',
-    'criado_em', ((p_dia + time '08:00') at time zone 'America/Manaus')));
+  insert into public.entradas_estoque (tenant_id, insumo_id, loja_id, quantidade, custo_unitario, tipo, observacao, criado_em)
+  values (p_t, p_i, p_l, p_q, p_c, p_tipo, 'TESTE_E2_8', v_dt) returning id into v_id;
+  perform public.estoque_movimentar(p_tenant => p_t, p_loja => p_l, p_insumo => p_i, p_delta_qtd => p_q,
+    p_origem_tipo => 'teste_e2_8', p_valor_total => p_q * p_c, p_origem_id => v_id::text, p_documento => 'entradas_estoque',
+    p_motivo => 'TESTE_E2_8', p_data_movimento => v_dt);
 end $f$;
 create or replace function pg_temp.sai(p_t uuid, p_l uuid, p_i uuid, p_tipo text, p_q numeric, p_dia date) returns void language plpgsql as $f$
+declare v_id uuid; v_dt timestamptz := (p_dia + time '08:00') at time zone 'America/Manaus';
 begin
   insert into public.saidas_estoque (tenant_id, insumo_id, loja_id, quantidade, tipo, responsavel, motivo, criado_em)
-  values (p_t, p_i, p_l, p_q, p_tipo, 'TESTE_E2_8', 'TESTE_E2_8', (p_dia + time '08:00') at time zone 'America/Manaus');
-  update public.saldo_estoque set quantidade = quantidade - p_q where tenant_id = p_t and loja_id = p_l and insumo_id = p_i;
+  values (p_t, p_i, p_l, p_q, p_tipo, 'TESTE_E2_8', 'TESTE_E2_8', v_dt) returning id into v_id;
+  perform public.estoque_movimentar(p_tenant => p_t, p_loja => p_l, p_insumo => p_i, p_delta_qtd => -p_q,
+    p_origem_tipo => 'teste_e2_8', p_origem_id => v_id::text, p_documento => 'saidas_estoque',
+    p_motivo => 'TESTE_E2_8', p_data_movimento => v_dt);
 end $f$;
 create or replace function pg_temp.inv(p_t uuid, p_l uuid, p_dia date) returns uuid language plpgsql as $f$
 declare v uuid;
@@ -71,7 +76,7 @@ do $$
 declare
   T constant uuid := '00000000-0000-0000-0000-000000000001';
   v_l uuid; v_adm uuid; v_outro uuid; v_m0 date; v_m1 date; v_comp0 text; v_comp1 text; v_comp2 text;
-  A uuid; B uuid; C uuid; D uuid; v_io uuid; v_if uuid;
+  A uuid; B uuid; v_ic uuid; D uuid; v_io uuid; v_if uuid;
   v_res jsonb := '[]'::jsonb; c record; v_codes text; v_n int; v_snap0 text; v_snap1 text; v_x jsonb; v_e text;
   k int;
 begin
@@ -104,17 +109,16 @@ begin
     update public.estoque_validacao_config set ativo = false where tenant_id = T;
     A := pg_temp.novo_insumo(T, v_l, 'TESTE_E2_8 A', 'sim');
     B := pg_temp.novo_insumo(T, v_l, 'TESTE_E2_8 B', 'sim');
-    C := pg_temp.novo_insumo(T, v_l, 'TESTE_E2_8 C', 'nao');
+    v_ic := pg_temp.novo_insumo(T, v_l, 'TESTE_E2_8 C', 'nao');
     D := pg_temp.novo_insumo(T, v_l, 'TESTE_E2_8 D', 'sim');
     -- marco: A 10 @ 5 · B 4 @ 20 · C 3 @ 1 (fora do CMV) → valor 130
     v_io := pg_temp.inv(T, v_l, v_m0);
-    perform pg_temp.item(T, v_io, A, 10, 5); perform pg_temp.item(T, v_io, B, 4, 20); perform pg_temp.item(T, v_io, C, 3, 1);
+    perform pg_temp.item(T, v_io, A, 10, 5); perform pg_temp.item(T, v_io, B, 4, 20); perform pg_temp.item(T, v_io, v_ic, 3, 1);
     perform pg_temp.encerra(T, v_l, v_io, true);
     -- movimentos do mês
     perform pg_temp.ent(T, v_l, A, 'nfe', 20, 6, v_m1 + 4);
     perform pg_temp.ent(T, v_l, B, 'manual', 5, 22, v_m1 + 9);
-    perform pg_temp.ent(T, v_l, A, 'transferencia', 2, 6, v_m1 + 11);
-    perform pg_temp.ent(T, v_l, C, 'nfe', 10, 1, v_m1 + 4);
+    perform pg_temp.ent(T, v_l, v_ic, 'nfe', 10, 1, v_m1 + 4);
     perform pg_temp.sai(T, v_l, A, 'consumo', 15, v_m1 + 19);
     perform pg_temp.sai(T, v_l, B, 'perda', 1, v_m1 + 20);
     perform pg_temp.sai(T, v_l, A, 'transferencia', 3, v_m1 + 21);
@@ -163,12 +167,12 @@ begin
     select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1));
     v_res := v_res || jsonb_build_object('t', 'F02 sem ciência dos alertas recusado', 'ok', not c.ok and c.erro like '%ciência%', 'd', c.erro);
     select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true, 'motivo', 'TESTE_E2_8'));
-    -- esperado: EI 130 · compras 240 (A 120 + B 110 + D 10) · transf. entrada 12 · transf. saída 18 · EF 199,20 · CMV 164,80
-    v_res := v_res || jsonb_build_object('t', 'F03 fechar: EI 130 · compras 240 · EF 199,20 · CMV 164,80', 'ok',
+    -- esperado: EI 130 · compras 240 (A 120 + B 110 + D 10) · transf. saída 18 (entrada não aceita tipo transferência) · EF 199,20 · CMV 152,80
+    v_res := v_res || jsonb_build_object('t', 'F03 fechar: EI 130 · compras 240 · EF 199,20 · CMV 152,80', 'ok',
       c.ok and (c.r->>'estoque_inicial')::numeric = 130 and (c.r->>'compras')::numeric = 240
-           and (c.r->>'estoque_final')::numeric = 199.2 and (c.r->>'cmv')::numeric = 164.8, 'd', coalesce(c.r::text, c.erro));
+           and (c.r->>'estoque_final')::numeric = 199.2 and (c.r->>'cmv')::numeric = 152.8, 'd', coalesce(c.r::text, c.erro));
     perform pg_temp.root();
-    select count(*) into v_n from public.fechamento_custo where tenant_id = T and loja_id = v_l and competencia = v_comp1 and situacao = 'fechado' and round(cmv, 2) = 164.8;
+    select count(*) into v_n from public.fechamento_custo where tenant_id = T and loja_id = v_l and competencia = v_comp1 and situacao = 'fechado' and round(cmv, 2) = 152.8;
     v_res := v_res || jsonb_build_object('t', 'F04 cabeçalho fechado (travas atuais valem)', 'ok', v_n = 1, 'd', v_n::text);
     v_e := null;
     begin perform pg_temp.ent(T, v_l, A, 'manual', 1, 6, v_m1 + 5); exception when others then v_e := sqlerrm; end;
@@ -177,14 +181,16 @@ begin
     select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true));
     v_res := v_res || jsonb_build_object('t', 'F06 fechar de novo recusado (B02)', 'ok', not c.ok and c.erro like '%B02%', 'd', c.erro);
 
-    -- I · fotografia imutável
+    -- I · fotografia imutável + autorização interna desligada
     perform pg_temp.root();
+    v_res := v_res || jsonb_build_object('t', 'I04 autorização interna desligada após fechar e após recusa', 'ok',
+      coalesce(current_setting('aiko.fechamento', true), '') = '', 'd', coalesce(current_setting('aiko.fechamento', true), '(vazia)'));
     v_e := null; begin update public.fechamento_versao_itens set ef_valor = 0 where tenant_id = T; exception when others then v_e := sqlerrm; end;
-    v_res := v_res || jsonb_build_object('t', 'I01 itens imutáveis', 'ok', v_e like '%não podem ser alterados%', 'd', v_e);
+    v_res := v_res || jsonb_build_object('t', 'I01 itens imutáveis', 'ok', coalesce(v_e like '%não podem ser alterados%', false), 'd', coalesce(v_e, 'ALTEROU!'));
     v_e := null; begin update public.fechamento_versoes set cmv = 0 where tenant_id = T; exception when others then v_e := sqlerrm; end;
-    v_res := v_res || jsonb_build_object('t', 'I02 versão sem alteração direta', 'ok', v_e like '%bloqueada%', 'd', v_e);
+    v_res := v_res || jsonb_build_object('t', 'I02 versão sem alteração direta', 'ok', coalesce(v_e like '%bloqueada%', false), 'd', coalesce(v_e, 'ALTEROU!'));
     v_e := null; begin delete from public.fechamento_versoes where tenant_id = T; exception when others then v_e := sqlerrm; end;
-    v_res := v_res || jsonb_build_object('t', 'I03 versão não pode ser apagada', 'ok', v_e like '%não pode ser apagado%', 'd', v_e);
+    v_res := v_res || jsonb_build_object('t', 'I03 versão não pode ser apagada', 'ok', coalesce(v_e like '%não pode ser apagado%', false), 'd', coalesce(v_e, 'APAGOU!'));
 
     -- R · reabrir / desistir
     if v_outro is not null then
@@ -203,15 +209,39 @@ begin
       'd', coalesce(c.r::text, c.erro));
     perform pg_temp.como(v_adm);
     select * into c from pg_temp.chama('fechamento_desistir_revisao', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1));
-    v_res := v_res || jsonb_build_object('t', 'R04 desistir sem movimento: versão 1 volta a vigente', 'ok', c.ok and c.r->>'status' = 'vigente', 'd', coalesce(c.r::text, c.erro));
+    v_res := v_res || jsonb_build_object('t', 'R04 desistir sem mudança: versão 1 volta a vigente', 'ok', c.ok and c.r->>'status' = 'vigente', 'd', coalesce(c.r::text, c.erro));
+
+    -- R05 INCLUSÃO depois da reabertura → desistir recusado
     select * into c from pg_temp.chama('fechamento_reabrir', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'motivo', 'TESTE_E2_8 correção de nota'));
     perform pg_temp.root();
     perform pg_temp.ent(T, v_l, A, 'nfe', 5, 6, v_m1 + 24);
     perform pg_temp.como(v_adm);
     select * into c from pg_temp.chama('fechamento_desistir_revisao', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1));
-    v_res := v_res || jsonb_build_object('t', 'R05 desistir com movimento novo recusado', 'ok', not c.ok, 'd', c.erro);
+    v_res := v_res || jsonb_build_object('t', 'R05 INCLUSÃO de entrada → desistir recusado', 'ok', not c.ok and c.erro like '%feche novamente%', 'd', c.erro);
+
+    -- I05 erro DEPOIS de ligar a autorização interna (falha forçada só neste teste) → desligada e nada gravado
+    perform pg_temp.root();
+    create function public._teste_e2_8_falha() returns trigger language plpgsql as $t$
+    begin
+      if new.tenant_id = '00000000-0000-0000-0000-000000000001' then raise exception 'FALHA_FORCADA_TESTE'; end if;
+      return new;
+    end $t$;
+    create trigger trg_teste_e2_8_falha before insert on public.fechamento_versao_itens
+      for each row execute function public._teste_e2_8_falha();
+    perform pg_temp.como(v_adm);
+    select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true, 'motivo', 'TESTE_E2_8 falha forçada'));
+    perform pg_temp.root();
+    v_res := v_res || jsonb_build_object('t', 'I05 erro no meio do fechamento: autorização desligada, nada gravado, versão 1 segue em revisão', 'ok',
+      not c.ok and c.erro like '%FALHA_FORCADA_TESTE%'
+      and coalesce(current_setting('aiko.fechamento', true), '') = ''
+      and not exists (select 1 from public.fechamento_versoes where tenant_id = T and loja_id = v_l and competencia = v_comp1 and numero = 2)
+      and exists (select 1 from public.fechamento_versoes where tenant_id = T and loja_id = v_l and competencia = v_comp1 and numero = 1 and status = 'em_revisao'),
+      'd', c.erro);
+    drop trigger trg_teste_e2_8_falha on public.fechamento_versao_itens;
+    drop function public._teste_e2_8_falha();
 
     -- V · nova versão
+    perform pg_temp.como(v_adm);
     select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true, 'motivo', 'TESTE_E2_8 refechamento'));
     perform pg_temp.root();
     v_res := v_res || jsonb_build_object('t', 'V01 refechar: versão 2 vigente (compras 270), versão 1 substituída e guardada', 'ok',
@@ -219,6 +249,41 @@ begin
       and exists (select 1 from public.fechamento_versoes where tenant_id = T and loja_id = v_l and competencia = v_comp1 and numero = 1 and status = 'substituida')
       and exists (select 1 from public.fechamento_versoes where tenant_id = T and loja_id = v_l and competencia = v_comp1 and numero = 2 and status = 'vigente' and versao_anterior_id is not null),
       'd', coalesce(c.r::text, c.erro));
+
+    -- R06 ALTERAÇÃO depois da reabertura (consumo 15 → 14) → desistir recusado
+    perform pg_temp.como(v_adm);
+    select * into c from pg_temp.chama('fechamento_reabrir', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'motivo', 'TESTE_E2_8 correção de saída'));
+    perform pg_temp.root();
+    v_e := null;
+    begin
+      update public.saidas_estoque set quantidade = 14
+       where tenant_id = T and loja_id = v_l and insumo_id = A and tipo = 'consumo' and quantidade = 15;
+    exception when others then v_e := sqlerrm; end;
+    perform pg_temp.como(v_adm);
+    select * into c from pg_temp.chama('fechamento_desistir_revisao', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1));
+    v_res := v_res || jsonb_build_object('t', 'R06 ALTERAÇÃO de saída → desistir recusado', 'ok', v_e is null and not c.ok and c.erro like '%feche novamente%', 'd', coalesce(v_e, c.erro));
+    select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true, 'motivo', 'TESTE_E2_8 versão 3'));
+    v_res := v_res || jsonb_build_object('t', 'V02 refechar após alteração: versão 3 vigente', 'ok', c.ok and (c.r->>'numero')::int = 3, 'd', coalesce(c.r::text, c.erro));
+
+    -- R07 EXCLUSÃO depois da reabertura (apaga a saída de consumo depois da contagem) → desistir recusado
+    select * into c from pg_temp.chama('fechamento_reabrir', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'motivo', 'TESTE_E2_8 exclusão de saída'));
+    perform pg_temp.root();
+    v_e := null;
+    begin
+      delete from public.saidas_estoque
+       where tenant_id = T and loja_id = v_l and insumo_id = A and tipo = 'consumo' and quantidade = 1;
+    exception when others then v_e := sqlerrm; end;
+    perform pg_temp.como(v_adm);
+    select * into c from pg_temp.chama('fechamento_desistir_revisao', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1));
+    v_res := v_res || jsonb_build_object('t', 'R07 EXCLUSÃO de saída → desistir recusado', 'ok', v_e is null and not c.ok and c.erro like '%feche novamente%', 'd', coalesce(v_e, c.erro));
+    select * into c from pg_temp.chama('fechamento_fechar', jsonb_build_object('loja_id', v_l, 'competencia', v_comp1, 'ciencia_alertas', true, 'motivo', 'TESTE_E2_8 versão 4'));
+    perform pg_temp.root();
+    v_res := v_res || jsonb_build_object('t', 'V03 refechar após exclusão: versão 4 vigente, versões 1–3 guardadas como substituídas', 'ok',
+      c.ok and (c.r->>'numero')::int = 4
+      and (select count(*) from public.fechamento_versoes where tenant_id = T and loja_id = v_l and competencia = v_comp1 and status = 'substituida') = 3,
+      'd', coalesce(c.r::text, c.erro));
+    v_res := v_res || jsonb_build_object('t', 'I06 autorização interna desligada no fim de tudo', 'ok',
+      coalesce(current_setting('aiko.fechamento', true), '') = '', 'd', coalesce(current_setting('aiko.fechamento', true), '(vazia)'));
 
     -- S · sequência e acesso
     perform pg_temp.como(v_adm);
@@ -247,7 +312,8 @@ begin
     and not exists (select 1 from public.insumos where tenant_id = T and nome like 'TESTE_E2_8%')
     and not exists (select 1 from public.fechamento_versoes where tenant_id = T)
     and not exists (select 1 from public.estoque_marco_inicial where tenant_id = T)
-    and not exists (select 1 from public.permissoes_especiais where tenant_id = T and motivo = 'TESTE_E2_8'), '');
+    and not exists (select 1 from public.permissoes_especiais where tenant_id = T and motivo = 'TESTE_E2_8')
+    and to_regprocedure('public._teste_e2_8_falha()') is null, '');
 end $$;
 
 select teste, ok, detalhe from pg_temp.resultado order by teste;

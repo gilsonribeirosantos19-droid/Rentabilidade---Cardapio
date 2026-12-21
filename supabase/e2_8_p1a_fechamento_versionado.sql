@@ -19,11 +19,12 @@
 -- é completada com os movimentos até o fim do mês (ALERTA).
 -- Mês pelo horário de Manaus (igual à tela). Tudo-ou-nada: qualquer falha → nada é gravado.
 -- ════════════════════════════════════════════════════════════════════════════════════════════
-do $p1a$
+do $instalacao$
 declare
   v_falta text[] := '{}';
   v_con text; v_def text;
   v_s0 text; v_s1 text;
+  v_m0 text; v_m1 text;
 begin
   -- ── 0) PRÉ-REQUISITOS ────────────────────────────────────────────────────────────────────
   if exists (select 1 from public.implantacao_etapas where etapa = 'e2_8_p1a') then
@@ -51,6 +52,11 @@ begin
   -- fotografia de saldos/custos para provar que a instalação não mexe em estoque
   select md5(coalesce(string_agg(tenant_id::text || loja_id::text || insumo_id::text || quantidade::text || coalesce(custo_medio::text, '-'), ',' order by tenant_id, loja_id, insumo_id), ''))
     into v_s0 from public.saldo_estoque;
+  -- movimentos, inventários, cabeçalhos de fechamento e permissões concedidas: contagem antes
+  select concat_ws('|', (select count(*) from public.entradas_estoque), (select count(*) from public.saidas_estoque),
+                        (select count(*) from public.inventario_itens), (select count(*) from public.fechamento_custo),
+                        (select count(*) from public.permissoes_especiais))
+    into v_m0;
 
   -- ── 1) PERMISSÕES ESPECIAIS: 'fechar_competencia' (nova) + 'reabrir_competencia' (já existia na lista) ──
   select c.conname, pg_get_constraintdef(c.oid) into v_con, v_def
@@ -853,6 +859,14 @@ begin
   select md5(coalesce(string_agg(tenant_id::text || loja_id::text || insumo_id::text || quantidade::text || coalesce(custo_medio::text, '-'), ',' order by tenant_id, loja_id, insumo_id), ''))
     into v_s1 from public.saldo_estoque;
   if v_s0 is distinct from v_s1 then raise exception 'PARADO: saldos/custos mudaram durante a instalação. Nada foi alterado.'; end if;
+  select concat_ws('|', (select count(*) from public.entradas_estoque), (select count(*) from public.saidas_estoque),
+                        (select count(*) from public.inventario_itens), (select count(*) from public.fechamento_custo),
+                        (select count(*) from public.permissoes_especiais))
+    into v_m1;
+  if v_m0 is distinct from v_m1 then raise exception 'PARADO: movimentos/inventários/fechamentos/permissões mudaram durante a instalação (% → %). Nada foi alterado.', v_m0, v_m1; end if;
+  if exists (select 1 from public.estoque_marco_inicial) or exists (select 1 from public.fechamento_versoes) then
+    raise exception 'PARADO: a instalação não pode registrar marco nem versão de fechamento. Nada foi alterado.';
+  end if;
 
   insert into public.implantacao_etapas (etapa, instalada_em, validada_em, detalhe)
   values ('e2_8_p1a', now(), null, jsonb_build_object(
@@ -861,4 +875,4 @@ begin
     'metodologia', 'e2_8_p1a/2026-12-17',
     'marco', 'inventário de fechamento de nov/2026 (completo + custos validados) → 1º mês dez; senão 31/12 → jan; escolha por loja aprovada pelo dono antes de registrar',
     'permissoes', jsonb_build_array('fechar_competencia', 'reabrir_competencia')));
-end $p1a$;
+end $instalacao$;
