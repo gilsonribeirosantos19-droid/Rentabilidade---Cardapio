@@ -360,7 +360,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
               </div>
             ) : (
               <>
-                <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}><b>Saldo final = contado + entradas depois − saídas depois</b> (pela data de cada movimento). O que tem data do dia da contagem ou antes já está na contagem e não soma de novo. Os ajustes são lançados na <b>data da contagem</b>; falta de inventário entra como <b>ajuste</b> (não como perda).</p>
+                <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}><b>Saldo final = contado + entradas − saídas com data efetiva posterior à contagem.</b> Vale a data do movimento, não o dia em que foi digitado: o que tem data do dia da contagem ou anterior já está na contagem e não soma de novo. Os ajustes são lançados na <b>data da contagem</b>; falta de inventário entra como <b>ajuste</b> (não como perda).</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
                   {([
                     ['Contados', String(sim.totais.contados), '#0f172a', ''],
@@ -389,7 +389,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                 {sim.itens.length > 0 && (
                   <div style={{ maxHeight: 300, overflowY: 'auto', overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
                     <table className="tbl" style={{ width: '100%', minWidth: 0 }}>
-                      <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r">Entradas depois</th><th className="r">Saídas depois</th><th className="r">Saldo hoje</th><th className="r">Saldo final</th><th>Observação</th></tr></thead>
+                      <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r" title="Entradas com data efetiva posterior à contagem">Entradas posteriores</th><th className="r" title="Saídas com data efetiva posterior à contagem">Saídas posteriores</th><th className="r">Saldo hoje</th><th className="r">Saldo final</th><th>Observação</th></tr></thead>
                       <tbody>
                         {[...sim.itens].sort((a, b) => Number(b.negativo || Math.abs(b.divergencia) > 0.001) - Number(a.negativo || Math.abs(a.divergencia) > 0.001) || a.insumo.localeCompare(b.insumo)).map((x) => (
                           <tr key={x.insumo_id}>
@@ -468,7 +468,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       </div>
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
-          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r" title={pelaData ? 'Posição do estoque na data da contagem (a mesma conta usada no encerramento). O que entrou/saiu depois é preservado.' : 'Saldo do sistema quando o item entrou no inventário'}>{pelaData ? `Saldo em ${fmtD(inv?.data_final || inv?.data_inicial)}` : 'Saldo sistema'}</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
+          <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r" title={pelaData ? 'Posição do estoque na data da contagem (a mesma conta usada no encerramento). Os movimentos com data efetiva posterior à contagem são preservados.' : 'Saldo do sistema quando o item entrou no inventário'}>{pelaData ? `Saldo em ${fmtD(inv?.data_final || inv?.data_inicial)}` : 'Saldo sistema'}</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
           <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro):</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
           <tbody>
             {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>

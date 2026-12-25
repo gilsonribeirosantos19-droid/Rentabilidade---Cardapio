@@ -70,6 +70,10 @@ S4a antecipada para as funções críticas; R1c diferencia comprovada × suspeit
 dependências do motor, inventários, custo de aquisição e transferências; R3 dividida (R3a independe da contabilidade);
 saneamento em 3 fases; CD preparado e desativado. **Próximo passo: proposta técnica da R1c (sem implementar).**
 
+**Status 25/12:** R1c modo ATIVO no Sushi PN (Mori/Joya em observação). Encerramento do inventário pela regra nova (contado + entradas − saídas com **data efetiva posterior à contagem**) e proteção de compra com data anterior a inventário encerrado (retida para conferência) ATIVAS juntas só no Sushi PN (25/12 11:09) — testes 25/25 e 18/18 no Supabase. Mori e Joya aguardam definição dos responsáveis pela liberação.
+
+**Transferências — situação em 25/12 (diagnóstico só leitura + teste no tenant de Testes):** as transferências entre lojas **NÃO FUNCIONAM**. Comprovado: a função atual grava entrada do tipo `transferencia`, que a tabela de entradas não aceita (aceita só manual, nfe, ajuste, devolução), então toda transferência é recusada por inteiro, em todas as empresas; ela também não passa pelo motor; o envio do CD usa a mesma função. Nenhuma transferência gravada na história das empresas reais. O teste de 25/12 comprovou **apenas que a falha não deixa movimentação pela metade** — não que a transferência funcione. Não comprovado: desde quando falha e se houve tentativas (falha não deixa registro). Correção = E2.7.
+
 ---
 
 ## 1. Objetivo
