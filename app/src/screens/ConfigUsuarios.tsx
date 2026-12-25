@@ -25,6 +25,8 @@ const ESP: [string, string, string][] = [
   ['fechar_competencia', 'Fechar competência (mês)', 'Fechar o custo do mês da loja — o banco confere as regras e grava a fotografia do mês como uma versão.'],
   ['reabrir_competencia', 'Reabrir competência (mês)', 'Reabrir um mês fechado para correção — exige motivo; a versão anterior fica guardada.'],
   ['liberar_suspeita_duplicidade', 'Liberar entrada com suspeita de duplicidade', 'Decidir se uma entrada parecida com outra já lançada (manual × NF-e) é outra compra ou a mesma — com motivo; liberar ou recusar entradas retidas. Fica registrado quem decidiu.'],
+  ['transferir_estoque', 'Transferir estoque', 'Transferir entre lojas pelo custo médio da origem — é preciso a permissão nas DUAS lojas (origem e destino).'],
+  ['estornar_transferencia', 'Estornar transferência', 'Desfazer uma transferência por contra-lançamento nas duas lojas, pelo valor registrado — com motivo; é preciso a permissão nas DUAS lojas.'],
 ]
 const espLista = (esp: Esp) => ESP.filter(([k]) => esp[k]?.on).map(([k]) => ({ permissao: k, lojas: esp[k].lojas.length ? [...esp[k].lojas].sort() : null }))
 

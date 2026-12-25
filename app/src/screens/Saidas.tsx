@@ -17,7 +17,15 @@ import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import Paginacao from '../components/Paginacao'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
-type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string }
+type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string; transferencia_id?: string | null }
+// E2.7 · transferência pelo motor: simulação (só leitura) → confirmação → gravação com chave contra repetição
+type TransfProb = { codigo: string; mensagem: string }
+type TransfSim = { ok?: boolean; problemas?: TransfProb[]; item?: string; origem?: string; destino?: string; quantidade?: number; custo_unitario?: number | null; valor?: number | null
+  origem_qtd_antes?: number; origem_qtd_depois?: number; destino_qtd_antes?: number; destino_qtd_depois?: number; destino_custo_antes?: number; destino_custo_depois?: number | null }
+type TransfPend = { f: SaiForm; q: number; origem: string; destino: string; data: string; sim: TransfSim; chave: string; erro: string }
+type TransfReg = { id: string; saida_id: string; situacao: string }
+const msgTransfNaoInstalada = (m: string) => /transferir_estoque_simular|estornar_transferencia/.test(m) && /find|exist|encontr/i.test(m)
+  ? 'A transferência pelo motor ainda não está instalada neste banco. Nada foi gravado.' : m
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
 type SaiForm = { insumo_id: string; quantidade: string; tipo: string; responsavel: string; data: string; motivo: string; destino: string }
 
@@ -57,6 +65,8 @@ export function Saidas() {
   const [porPag, setPorPag] = useState(10)
   const [modal, setModal] = useState(false)
   const [detalhe, setDetalhe] = useState<Saida | null>(null)
+  const [transf, setTransf] = useState<TransfPend | null>(null)
+  const [estorno, setEstorno] = useState<Saida | null>(null)
   const { toast, setToast, showToast } = useToastTipo(2800)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['sai-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida,unidade_compra').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
@@ -64,6 +74,9 @@ export function Saidas() {
   const { data: saidas = [], isLoading } = useQuery({ queryKey: ['sai-saidas', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Saida>((f, t) => supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).order('criado_em', { ascending: false }).order('id').range(f, t)) })
   // Parâmetro Estoque › "Permitir estoque negativo": se 'nao', bloqueia saída que supera o saldo (default = permite, como no HTML)
   const { data: params = [] } = useQuery({ queryKey: ['sai-params', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('chave,valor').eq('tenant_id', tenantId).eq('modulo', 'estoque'); return (data ?? []) as { chave: string; valor: string }[] } })
+  // registros de transferência (E2.7): só para saber qual saída é a ORIGINAL (botão Estornar). Sem a tabela → lista vazia.
+  const { data: transfRegs = [] } = useQuery({ queryKey: ['sai-transf', tenantId], enabled: !!tenantId, queryFn: async () => { const { data, error } = await supabase.from('transferencias_estoque').select('id,saida_id,situacao').eq('tenant_id', tenantId); return error ? [] : (data ?? []) as TransfReg[] } })
+  const transfPorSaida = useMemo(() => new Map(transfRegs.map((t) => [t.saida_id, t])), [transfRegs])
   const permiteNeg = useMemo(() => (params.find((p) => p.chave === 'permitir_negativo')?.valor) !== 'nao', [params])
   // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
   const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId, lojaId)
@@ -120,10 +133,13 @@ export function Saidas() {
       }
       const dataStr = f.data || hojeStr()
       if (f.tipo === 'transferencia' && destinoId) {
-        // TRANSFERÊNCIA ATÔMICA (tudo-ou-nada no banco): saída origem + entrada destino + os 2 saldos.
-        // A função lê os saldos DENTRO da transação (resolve o cache velho e não perde estoque em falha parcial).
-        const { error } = await supabase.rpc('transferir_estoque', { p_tenant: tenantId, p_insumo: f.insumo_id, p_origem: lojaId, p_destino: destinoId, p_qtd: q, p_data: dataStr + 'T12:00:00.000Z', p_motivo: (f.motivo || '').trim() || null, p_responsavel: (f.responsavel || '').trim() || null })
-        if (error) throw error
+        // E2.7: primeiro SIMULA (só leitura) e mostra a confirmação; a gravação é no botão "Confirmar transferência".
+        // A chave é gerada uma vez por confirmação: clique duplo/reenvio não lança de novo.
+        const pData = dataStr + 'T12:00:00.000Z'
+        const { data: sim, error } = await supabase.rpc('transferir_estoque_simular', { p: { tenant_id: tenantId, insumo_id: f.insumo_id, origem_id: lojaId, destino_id: destinoId, quantidade: q, data: pData } })
+        if (error) throw new Error(msgTransfNaoInstalada(error.message))
+        setTransf({ f, q, origem: lojaId, destino: destinoId, data: pData, sim: (sim || {}) as TransfSim, chave: crypto.randomUUID(), erro: '' })
+        return '__simulado__'
       } else {
         // saída normal (consumo/perda) ATÔMICA (M2/M3): saída + débito do saldo numa transação com
         // trava no banco. A checagem de saldo negativo é autoritativa dentro da RPC. Custo médio não muda.
@@ -137,11 +153,28 @@ export function Saidas() {
       return f.tipo
     },
     onSuccess: (tipo) => {
+      if (tipo === '__simulado__') return   // abre a confirmação; o formulário continua aberto e preenchido
       qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|said|entrad/i.test(k) } })
       setModal(false)
       showToast(tipo === 'transferencia' ? 'Transferência registrada (saída + entrada no destino)!' : 'Saída registrada!', 'ok')
     },
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(traduzirErroValidacao(e.message), 'err') },
+  })
+
+  const invalidaEstoque = () => qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|said|entrad|transf/i.test(k) } })
+  const transfMut = useMutation({
+    mutationFn: async (t: TransfPend) => {
+      const { data, error } = await supabase.rpc('transferir_estoque', { p_tenant: tenantId, p_insumo: t.f.insumo_id, p_origem: t.origem, p_destino: t.destino, p_qtd: t.q, p_data: t.data,
+        p_motivo: (t.f.motivo || '').trim() || null, p_responsavel: (t.f.responsavel || '').trim() || null, p_chave: t.chave })
+      if (error) throw error
+      return (data || {}) as { duplicada?: boolean }
+    },
+    onSuccess: (r) => {
+      invalidaEstoque(); setTransf(null); setModal(false)
+      showToast(r.duplicada ? 'Esta transferência já estava registrada — não foi lançada de novo.' : 'Transferência registrada: saída na origem e entrada no destino pelo mesmo valor.', 'ok')
+    },
+    // não gravou: mantém a confirmação e o formulário preenchidos, com o motivo e o próximo passo
+    onError: (e: Error) => setTransf((p) => (p ? { ...p, erro: msgTransfNaoInstalada(e.message) } : p)),
   })
 
   const detRows = (s: Saida): [string, string][] => { const ins = insMap[s.insumo_id]; const u = ins?.unidade_medida || ins?.unidade_compra || 'un'; return [['Insumo', ins?.nome || '—'], ['Quantidade', `${qtd(s.quantidade)} ${u}`], ['Tipo', s.tipo || '—'], ['Motivo', s.motivo || '—'], ['Responsável', s.responsavel || '—'], ['Data', fmtDH(s.criado_em)]] }
@@ -198,7 +231,12 @@ export function Saidas() {
                     <td className="r mono">{qtd(s.quantidade)}</td>
                     <td style={{ color: '#64748b' }}>{u}</td>
                     <td style={{ color: '#64748b' }}>{s.responsavel || '—'}</td>
-                    <td className="c"><button className="icon-btn" title="Ver detalhes" onClick={() => setDetalhe(s)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></button></td>
+                    <td className="c" style={{ whiteSpace: 'nowrap' }}><button className="icon-btn" title="Ver detalhes" onClick={() => setDetalhe(s)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></button>
+                      {(() => { const tr = s.tipo === 'transferencia' ? transfPorSaida.get(s.id) : undefined; if (!tr) return null
+                        return tr.situacao === 'estornada'
+                          ? <span className="badge-pill" style={{ background: '#f1f5f9', color: '#64748b', marginLeft: 6 }}>Estornada</span>
+                          : canEdit ? <button className="icon-btn" title="Estornar transferência (contra-lançamento nas duas lojas)" style={{ marginLeft: 4 }} onClick={() => setEstorno(s)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg></button> : null })()}
+                    </td>
                   </tr>
                 )
               })}
@@ -209,6 +247,9 @@ export function Saidas() {
       </div>
 
       {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={QTD_ESTRITA} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
+      {transf && <TransfConfirm t={transf} saving={transfMut.isPending} onClose={() => setTransf(null)} onConfirm={() => transfMut.mutate(transf)} />}
+      {estorno && transfPorSaida.get(estorno.id) && <EstornoModal transfId={transfPorSaida.get(estorno.id)!.id} nome={insMap[estorno.insumo_id]?.nome || 'Insumo'} qtdTxt={qtd(estorno.quantidade)}
+        onClose={() => setEstorno(null)} onDone={() => { invalidaEstoque(); setEstorno(null); showToast('Transferência estornada: contra-lançamento nas duas lojas pelo valor registrado.', 'ok') }} />}
       {conf.modal}
       {detalhe && <DetailModal title="Saída" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
       {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
@@ -243,6 +284,9 @@ function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave
           </div>
           <div className="fg" style={{ margin: 0 }} />
         </div>}
+        {f.tipo === 'transferencia' && <div style={{ fontSize: 12, color: '#475569', background: '#f0f9ff', border: '1px solid #bae6fd', borderRadius: 8, padding: '8px 12px', marginBottom: 14 }}>
+          Diferença no recebimento: o destino confere o recebido e só então lança a diferença como perda ou ajuste, com motivo citando a transferência.
+        </div>}
         <div className="row2" style={{ marginBottom: 14 }}>
           <div className="fg" style={{ margin: 0 }}><label>Responsável</label><input type="text" placeholder="Nome do responsável" value={f.responsavel} onChange={(e) => set('responsavel', e.target.value)} /></div>
           <div className="fg" style={{ margin: 0 }}><label>Data *</label><input type="date" value={f.data} onChange={(e) => set('data', e.target.value)} /></div>
@@ -253,6 +297,76 @@ function SaidaModal({ insumos, lojas, getSaldo, saving, estrito, onClose, onSave
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
           <button className="btn-pri" disabled={saving} onClick={() => (estrito && probQ ? setAviso(probQ) : onSave(f))}>{saving ? 'Salvando…' : 'Registrar saída'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const num4 = (v?: number | null) => v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+const cus = (v?: number | null) => v == null ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
+const caixaErro = { color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 } as const
+
+function TransfConfirm({ t, saving, onClose, onConfirm }: { t: TransfPend; saving: boolean; onClose: () => void; onConfirm: () => void }) {
+  const sim = t.sim; const probs = sim.problemas || []
+  const linha = (k: string, v: string) => <tr><td style={{ color: '#64748b', padding: '4px 10px 4px 0' }}>{k}</td><td className="mono" style={{ padding: '4px 0' }}>{v}</td></tr>
+  return (
+    <div className="ov" style={{ zIndex: 1001 }} onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2>Confirmar transferência</h2>
+        <table style={{ fontSize: 13, marginBottom: 12 }}><tbody>
+          {linha('Item', sim.item || '—')}
+          {linha('De → Para', (sim.origem || '—') + ' → ' + (sim.destino || '—'))}
+          {linha('Quantidade', num4(sim.quantidade ?? t.q))}
+          {linha('Custo unitário (custo médio da origem, congelado)', cus(sim.custo_unitario))}
+          {linha('Valor total', sim.valor == null ? '—' : brl(sim.valor))}
+          {linha('Origem: saldo', num4(sim.origem_qtd_antes) + ' → ' + num4(sim.origem_qtd_depois))}
+          {linha('Destino: saldo', num4(sim.destino_qtd_antes) + ' → ' + num4(sim.destino_qtd_depois))}
+          {linha('Destino: custo médio', cus(sim.destino_custo_antes) + ' → ' + cus(sim.destino_custo_depois))}
+        </tbody></table>
+        {probs.length > 0 && <div style={caixaErro}>
+          <b>Não é possível transferir. Nada foi gravado.</b>
+          <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>{probs.map((p, i) => <li key={i}>{p.mensagem}</li>)}</ul>
+          <div style={{ marginTop: 6 }}>Volte, corrija e tente de novo — o formulário continua preenchido.</div>
+        </div>}
+        {t.erro && <div style={caixaErro}>
+          <b>A transferência não foi gravada.</b> {t.erro}
+          <div style={{ marginTop: 6 }}>O formulário continua preenchido. Corrija o que a mensagem indica, ou tente de novo — repetir não lança em dobro.</div>
+        </div>}
+        <div className="modal-foot">
+          <button className="btn-sec" onClick={onClose}>Voltar</button>
+          <div style={{ flex: 1 }} />
+          <button className="btn-pri" disabled={saving || probs.length > 0} onClick={onConfirm}>{saving ? 'Gravando…' : 'Confirmar transferência'}</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function EstornoModal({ transfId, nome, qtdTxt, onClose, onDone }: { transfId: string; nome: string; qtdTxt: string; onClose: () => void; onDone: () => void }) {
+  const [motivo, setMotivo] = useState('')
+  const [chave] = useState(() => crypto.randomUUID())   // uma chave por janela: clique duplo não estorna em dobro
+  const [erro, setErro] = useState('')
+  const mut = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc('estornar_transferencia', { p: { transferencia_id: transfId, motivo: motivo.trim(), chave } })
+      if (error) throw error
+    },
+    onSuccess: onDone,
+    onError: (e: Error) => setErro(msgTransfNaoInstalada(e.message)),
+  })
+  const curto = motivo.trim().length < 10
+  return (
+    <div className="ov" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
+        <h2>Estornar transferência</h2>
+        <div className="saldo-info">{nome} · {qtdTxt}. O estorno faz o contra-lançamento nas duas lojas pelo valor registrado; os lançamentos originais ficam guardados.</div>
+        <div className="fg"><label>Motivo do estorno * (mínimo 10 letras)</label><textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Por que esta transferência está sendo desfeita?" /></div>
+        {erro && <div style={caixaErro}><b>O estorno não foi feito. Nada foi gravado.</b> {erro}</div>}
+        <div className="modal-foot">
+          <button className="btn-sec" onClick={onClose}>Cancelar</button>
+          <div style={{ flex: 1 }} />
+          <button className="btn-pri" disabled={mut.isPending || curto} onClick={() => { setErro(''); mut.mutate() }}>{mut.isPending ? 'Estornando…' : 'Estornar'}</button>
         </div>
       </div>
     </div>
