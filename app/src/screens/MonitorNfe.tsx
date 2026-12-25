@@ -18,6 +18,7 @@ import { montarRastreioMonitor } from '../lib/nfeRastreio'
 import './fiscal.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
+import { R1cNotaDecisao, R1cPendencias, type R1cDecItem, type R1cRecusaNota } from '../components/R1c'
 
 // Período: rótulos do dropdown com busca ↔ valor interno
 const PER_OPTS = ['Todos', 'Mês Atual', 'Mês Anterior', 'Período']
@@ -87,6 +88,8 @@ export function MonitorNfe() {
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [vinc, setVinc] = useState<Item | null>(null)
   const [xmlOpen, setXmlOpen] = useState(false)
+  // R1c: nota recusada pela conferência de duplicidade → janela de decisão (nada foi gravado)
+  const [r1cNota, setR1cNota] = useState<{ nota: Nfe; recusa: R1cRecusaNota } | null>(null)
   const { toast, setToast, showToast } = useToastTipo(3000)
 
   const { data: nfes = [], isLoading } = useQuery({ queryKey: ['mon-nfe', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Nfe>((f, t) => supabase.from('nfe_recebidas').select('*').eq('tenant_id', tenantId).is('excluida_em', null).order('data_emissao', { ascending: false }).order('id').range(f, t)) })
@@ -190,25 +193,15 @@ export function MonitorNfe() {
   const [refreshing, setRefreshing] = useState(false)
   const atualizar = async () => { setRefreshing(true); try { await qc.invalidateQueries({ predicate: (q) => typeof q.queryKey[0] === 'string' && /^mon-/i.test(q.queryKey[0] as string) }) } finally { setRefreshing(false) } }
 
-  // grava 1 entrada de NF-e ATÔMICA (M2/M3): reusa a RPC registrar_entrada_estoque (entrada + saldo
-  // com custo médio + histórico + vínculo numa transação com trava). origem='nfe' e documento_ref
-  // levam o número da nota; nfe_numero e chave_acesso já vêm em `dados` (anti-duplicação + estorno).
-  async function registrarEntradaNfe(insId: string, loja: string, fornId: string | null, fornNome: string | undefined, dados: any) {
-    const { error } = await supabase.rpc('registrar_entrada_estoque', { p_entrada: {
-      tenant_id: tenantId, insumo_id: insId, loja_id: loja,
-      fornecedor_id: fornId, fornecedor_nome: fornNome || null,
-      origem: 'nfe', documento_ref: dados.nfe_numero || null,
-      ...dados,
-    } })
-    if (error) throw error
-  }
-
-  // processa 1 NF-e (gravação no estoque) — com trava anti-duplicação
-  async function processarUma(n: Nfe): Promise<{ ok: boolean; msg?: string }> {
+  // processa 1 NF-e: monta TODOS os itens e manda a NOTA INTEIRA ao banco (r1c_processar_nota) numa transação só.
+  // O banco confere duplicidade de todos os itens antes; se algum for recusado, NENHUM entra e a recusa fica
+  // registrada. Se der erro no meio, volta tudo atrás (acabou o "grava item a item e estorna se falhar").
+  // Empresa em observação: a conferência só registra (igual a hoje) e a nota entra inteira.
+  async function processarUma(n: Nfe, decisoes?: Record<number, R1cDecItem>): Promise<{ ok: boolean; msg?: string; recusa?: R1cRecusaNota }> {
     if (effStatus(n) !== 'pronta') return { ok: false, msg: `NF-e ${n.numero}: não está "Pronta".` }
     const loja = n.loja_id || lojaId
     if (!loja) return { ok: false, msg: `NF-e ${n.numero}: sem loja (selecione uma loja no topo).` }
-    const { data: its } = await supabase.from('nfe_itens').select('*').eq('nfe_id', n.id)
+    const { data: its } = await supabase.from('nfe_itens').select('*').eq('nfe_id', n.id).order('id')   // ordem fixa: a decisão de cada item vai pelo índice
     const items = (its ?? []) as Item[]
     if (!items.length) return { ok: false, msg: `NF-e ${n.numero}: sem itens.` }
     // anti-duplicação (chave de acesso, senão número/série)
@@ -225,7 +218,7 @@ export function MonitorNfe() {
     // CUSTO REAL: impostos destacados (ICMS-ST, IPI), frete/outras e desconto da nota entram no custo dos itens,
     // rateados pelo valor: fator = total da nota ÷ soma dos produtos (lib/nfeCusto.ts). Fator 1 = nada muda.
     const fx = fatorCustoNota(n.valor_total, items)
-    let okItens = 0; const falhas: string[] = []
+    const payloads: Record<string, any>[] = []; const nomes: string[] = []; const falhas: string[] = []
     for (const it of items) {
       const v = resolveVinc(it, fornId)
       if (!v) { falhas.push(`• ${it.descricao_nfe || 'item'}: sem vínculo com um insumo`); continue }
@@ -234,25 +227,34 @@ export function MonitorNfe() {
       const qtdCompra = it.qtd_recebida != null ? Number(it.qtd_recebida) : (it.quantidade || 0)
       const qtdEst = +(qtdCompra * fator).toFixed(6)
       const custoUnit = custoUnitarioReal(it.valor_unitario, fx.fator, fator)
-      try {
-        // R1: registra a conversão EFETIVAMENTE usada (só registro — não muda quantidade nem custo)
-        const rastreio = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
-        await registrarEntradaNfe(v.insumo_id, loja, fornId, fornNome, { quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe', nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`, criado_em: dataStr + 'T12:00:00.000Z', rastreio })
-        okItens++
-        // override de conta gerencial (aba Apropriação) → grava na entrada p/ o DRE usar a conta efetiva
-        if (it.conta_gerencial_id) {
-          let uq = supabase.from('entradas_estoque').update({ conta_gerencial_id: it.conta_gerencial_id }).eq('tenant_id', tenantId).eq('insumo_id', v.insumo_id)
-          uq = n.chave_acesso ? uq.eq('chave_acesso', n.chave_acesso) : uq.eq('nfe_numero', `${n.numero}/${n.serie}`)
-          await uq
-        }
-      } catch (e) { falhas.push(`• ${it.descricao_nfe || 'item'}: ${(e as Error).message}`); console.warn('item falhou', it.descricao_nfe, e) }
+      if (!(qtdEst > 0)) { falhas.push(`• ${it.descricao_nfe || 'item'}: quantidade zero`); continue }
+      if (!(custoUnit > 0)) { falhas.push(`• ${it.descricao_nfe || 'item'}: valor zero (bonificação?)`); continue }
+      // R1: registra a conversão EFETIVAMENTE usada (só registro — não muda quantidade nem custo)
+      const rastreio = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
+      payloads.push({
+        tenant_id: tenantId, insumo_id: v.insumo_id, loja_id: loja, fornecedor_id: fornId, fornecedor_nome: fornNome || null,
+        origem: 'nfe', documento_ref: `${n.numero}/${n.serie}`,
+        quantidade: qtdEst, unidade_compra: it.unidade_nfe || null, fator_conversao: fator, custo_unitario: custoUnit, tipo: 'nfe',
+        nfe_numero: `${n.numero}/${n.serie}`, chave_acesso: n.chave_acesso || null, observacao: `NF-e ${n.numero}/${n.serie}`,
+        criado_em: dataStr + 'T12:00:00.000Z', rastreio,
+        // override de conta gerencial (aba Apropriação) → o banco grava na entrada, na mesma transação
+        ...(it.conta_gerencial_id ? { conta_gerencial_id: it.conta_gerencial_id } : {}),
+      })
+      nomes.push(insMap[v.insumo_id]?.nome || it.descricao_nfe || 'item')
     }
-    if (okItens < items.length) { await supabase.rpc('estornar_nfe', { p_nfe_id: n.id }).then(() => {}, () => {}); return { ok: false, msg: `NF-e ${n.numero}: falha em ${items.length - okItens} item(ns), revertida.\n${falhas.join('\n')}` } }
-    await supabase.from('nfe_recebidas').update({ status: 'processada', processada_em: new Date().toISOString() }).eq('id', n.id)
+    if (falhas.length) return { ok: false, msg: `NF-e ${n.numero}: não processada — nada foi gravado.\n${falhas.join('\n')}` }
+    const envio = payloads.map((p, i) => decisoes?.[i] ? { ...p, r1c_decisao: decisoes[i] } : p)
+    const { data, error } = await supabase.rpc('r1c_processar_nota', { p: { tenant_id: tenantId, nfe_id: n.id, itens: envio } })
+    if (error) return { ok: false, msg: `NF-e ${n.numero}: não processada — nada foi gravado. ${error.message}` }
+    const d = (data ?? {}) as Record<string, any>
+    if (d.ja_processada) return { ok: true, msg: `NF-e ${n.numero}: já estava processada — nada foi gravado de novo.` }
+    if (d.ok === false) return { ok: false, msg: `NF-e ${n.numero}: ${d.mensagem || 'recusada'}`, recusa: { numero: n.numero, itens: payloads, nomes, recusas: (d.recusas || []) as R1cRecusaNota['recusas'] } }
+    const nRet = Array.isArray(d.retidas) ? d.retidas.length : 0
+    const ret = nRet ? ` ${nRet} item(ns) RETIDO(s) para conciliação ("é a mesma compra") — não entraram no estoque.` : ''
     // informa quando o custo foi ajustado (ou quando o ajuste foi barrado por dado suspeito)
-    if (fx.aplicado) return { ok: true, msg: `NF-e ${n.numero}: custo inclui impostos/frete/desconto da nota (${fx.fator >= 1 ? '+' : ''}${((fx.fator - 1) * 100).toFixed(1).replace('.', ',')}% sobre o preço dos produtos).` }
-    if (fx.motivo && fx.somaProdutos > 0 && (Number(n.valor_total) || 0) > 0) return { ok: true, msg: `NF-e ${n.numero}: ⚠ ${fx.motivo}.` }
-    return { ok: true }
+    if (fx.aplicado) return { ok: true, msg: `NF-e ${n.numero}: custo inclui impostos/frete/desconto da nota (${fx.fator >= 1 ? '+' : ''}${((fx.fator - 1) * 100).toFixed(1).replace('.', ',')}% sobre o preço dos produtos).${ret}` }
+    if (fx.motivo && fx.somaProdutos > 0 && (Number(n.valor_total) || 0) > 0) return { ok: true, msg: `NF-e ${n.numero}: ⚠ ${fx.motivo}.${ret}` }
+    return { ok: true, msg: ret ? `NF-e ${n.numero}:${ret}` : undefined }
   }
 
   const invalidarTudo = () => qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /mon-|sald|entrad|inc-|est-|sai-|ent-/i.test(k) } })
@@ -264,13 +266,19 @@ export function MonitorNfe() {
     if (cancSefaz.length && !confirm(`ATENÇÃO: ${cancSefaz.length} nota(s) constam como CANCELADAS na SEFAZ (${cancSefaz.map((n) => n.numero).join(', ')}).\nNota cancelada normalmente foi substituída por outra — processar pode DUPLICAR o estoque.\n\nProcessar mesmo assim?`)) return
     if (!confirm(`Processar ${notas.length} nota(s)? As entradas serão lançadas no estoque (média de custo recalculada).`)) return
     setBusy(true); setProg({ done: 0, total: notas.length })
-    let ok = 0, fail = 0; const msgs: string[] = []
-    for (let i = 0; i < notas.length; i++) { const r = await processarUma(notas[i]); if (r.ok) ok++; else { fail++; if (r.msg) msgs.push(r.msg) }; if (r.msg && r.ok) msgs.push(r.msg); setProg({ done: i + 1, total: notas.length }) }
+    let ok = 0, fail = 0; const msgs: string[] = []; let primeiraRecusa: { nota: Nfe; recusa: R1cRecusaNota } | null = null; let nRecusa = 0
+    for (let i = 0; i < notas.length; i++) {
+      const r = await processarUma(notas[i]); if (r.ok) ok++; else { fail++; if (r.msg) msgs.push(r.msg) }; if (r.msg && r.ok) msgs.push(r.msg)
+      if (r.recusa) { nRecusa++; if (!primeiraRecusa) primeiraRecusa = { nota: notas[i], recusa: r.recusa } }
+      setProg({ done: i + 1, total: notas.length })
+    }
     setPicked(new Set()); await invalidarTudo(); setBusy(false); setProg(null)
+    // R1c: abre a decisão da 1ª nota recusada (as outras continuam em "Para processar")
+    if (primeiraRecusa) { setR1cNota(primeiraRecusa); if (nRecusa > 1) msgs.push(`${nRecusa - 1} outra(s) nota(s) também recusada(s) na conferência de duplicidade — processe uma de cada vez.`) }
     const ajustadas = msgs.filter((m) => m.includes('custo inclui')).length
     showToast(`${ok} processada(s)${ajustadas ? ` · ${ajustadas} com impostos/frete somados ao custo` : ''}${fail ? ` · ${fail} com problema` : ''}.`, fail ? 'err' : 'ok')
     if (msgs.length) console.warn('Monitor:\n' + msgs.join('\n'))
-    if (fail && msgs.length) alert('Por que não processou:\n\n' + msgs.join('\n\n'))
+    if (fail && msgs.length && !(primeiraRecusa && fail === 1)) alert('Por que não processou:\n\n' + msgs.join('\n\n'))
   }
 
   // Soft-delete: não apaga de vez — move p/ a lixeira (aba Fiscal › Excluídas), onde
@@ -307,7 +315,8 @@ export function MonitorNfe() {
       // lança no estoque lendo a qtd_recebida recém-gravada (passo a nota já com recebida_em)
       const r = await processarUma({ ...selNfe, recebida_em: agora })
       setReceb({}); await invalidarTudo()
-      showToast(r.ok ? 'Recebimento confirmado — entrou no estoque!' : ('Recebido, mas: ' + (r.msg || 'falha ao lançar')), r.ok ? 'ok' : 'err')
+      if (r.recusa) setR1cNota({ nota: { ...selNfe, recebida_em: agora }, recusa: r.recusa })
+      showToast(r.ok ? 'Recebimento confirmado — entrou no estoque!' : ('Recebido, mas NÃO entrou no estoque: ' + (r.msg || 'falha ao lançar')), r.ok ? 'ok' : 'err')
     } catch (e: any) { showToast('Erro: ' + e.message, 'err') } finally { setConfBusy(false) }
   }
   void now
@@ -379,11 +388,15 @@ export function MonitorNfe() {
         <label className="sit-chip"><input type="checkbox" checked={chkErro} style={{ accentColor: '#dc2626' }} onChange={(e) => setChkErro(e.target.checked)} /><span className="dot" style={{ background: '#dc2626' }} />Com Erro <span className="cnt" style={{ color: '#dc2626' }}>({cnt.erro})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkCanc} style={{ accentColor: '#94a3b8' }} onChange={(e) => setChkCanc(e.target.checked)} /><span className="dot" style={{ background: '#94a3b8' }} />Cancelada <span className="cnt" style={{ color: '#94a3b8' }}>({cnt.canc})</span></label>
         <div className="act-r">
+          {tenantId && <R1cPendencias tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
           <button className={'b-del' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={excluirSel}>🗑 Excluir (<span>{nSel}</span>)</button>
           <button className={'b-proc' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={() => processarSel()}>▷ {busy ? `Processando ${prog?.done ?? 0}/${prog?.total ?? 0}…` : `Processar selecionadas (${nSel})`}</button>
         </div>
       </div>
 
+      {r1cNota && <R1cNotaDecisao recusa={r1cNota.recusa} unidade={(i) => insMap[r1cNota.recusa.itens[i]?.insumo_id]?.unidade_medida || ''}
+        onProcessar={async (dec) => { const r = await processarUma(r1cNota.nota, dec); await invalidarTudo(); return r }}
+        onClose={(proc) => { setR1cNota(null); if (proc) showToast('Nota processada.', 'ok') }} />}
       <div className="tabs">
         <button className={'tab-btn' + (tab === 'nfe' ? ' active' : '')} onClick={() => setTab('nfe')}>📄 DANFE <span className="tab-cnt">{lista.length}</span></button>
         <button className={'tab-btn' + (tab === 'itens' ? ' active' : '')} onClick={() => setTab('itens')}>≣ ITENS NF <span className="tab-cnt">{sel ? itens.length : 0}</span></button>

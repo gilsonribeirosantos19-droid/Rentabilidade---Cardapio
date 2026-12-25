@@ -9,7 +9,7 @@ export const temCredenciais = !!E2E_EMAIL && !!E2E_SENHA
 // Faz login e espera cair no sistema (a barra de topo só existe logado). Robusto p/ o CI (mais
 // lento): espera até 30s pela .topbar OU detecta o banner de erro e falha com mensagem clara.
 export async function login(page: Page) {
-  await page.goto('/')
+  await page.goto('/app')   // direto no ERP (a raiz '/' agora é o lançador de módulos)
   await page.locator('input[type="email"]').fill(E2E_EMAIL!)
   await page.locator('input[type="password"]').fill(E2E_SENHA!)
   await page.getByRole('button', { name: 'Entrar' }).click()

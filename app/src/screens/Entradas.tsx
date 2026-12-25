@@ -16,12 +16,18 @@ import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEsto
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import { fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
 import Paginacao from '../components/Paginacao'
+import { interpretarEntrada, proximoPasso, justOk, type R1cResultado, type R1cPar } from '../lib/r1c'
+import { R1cAviso, R1cPares, R1cJustificativa, R1cPendencias } from '../components/R1c'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
 type Saida = { insumo_id: string; loja_id?: string | null }
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
 type Forn = { id: string; nome: string }
+// R1c: decisão sobre suspeita de duplicidade (quem tem a permissão) ou esclarecimento (vai para conferência)
+type R1cExtra = { decisao?: { tipo: 'outra_compra'; justificativa: string; referencias: string[] }; esclarecimento?: string }
+// resultado do salvar: situação + (na suspeita) os lançamentos parecidos e se o usuário pode decidir
+export type SalvarRes = { res: R1cResultado; pares: R1cPar[]; podeDecidir: boolean }
 type EntForm = { insumo_id: string; fornecedor_id: string; data: string; qtd: string; unidade: string; fator: string; custo: string; lote: string; validade: string; obs: string }
 
 const qtd = (v?: number | null) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
@@ -100,7 +106,7 @@ export function Entradas() {
   const page = filtrada.slice(start, start + porPag)
 
   const saveMut = useMutation({
-    mutationFn: async (f: EntForm) => {
+    mutationFn: async ({ f, extra }: { f: EntForm; extra?: R1cExtra }): Promise<SalvarRes> => {
       if (!lojaId) throw new Error('Selecione uma loja específica no topo (não "Todas as lojas") para registrar a entrada.')
       if (!f.insumo_id) throw new Error('Selecione um insumo.')
       const qtd_ = parseFloat(f.qtd) || 0, fator = parseFloat(f.fator) || 1, custo = parseFloat(f.custo) || 0
@@ -110,7 +116,7 @@ export function Entradas() {
       const qtdEst = +(qtd_ * fator).toFixed(4)
       const custoUnit = +(custo / fator).toFixed(6)
       if (!validPronto) throw new Error('Carregando configurações… tente de novo em instantes.')
-      if (valid.ativo) {
+      if (valid.ativo && !extra) {   // reenvio com decisão: os dados já foram conferidos na 1ª tentativa
         const ins = insMap[f.insumo_id]; const unB = (ins?.unidade_medida || 'un').toLowerCase()
         const ok = await conf.pedir([{ chave: f.insumo_id, nome: ins?.nome || 'Insumo', unidade: unB, quantidade: qtdEst,
           detalhe: `${fmtQtdUn(qtd_)} embalagem(ns) × ${fmtQtdUn(fator)} ${unB} · ${brl(custoUnit)}/${unB} · total ${brl(custo * qtd_)}` }])
@@ -121,17 +127,37 @@ export function Entradas() {
       // ATÔMICO (M2/M3): entrada + saldo (custo médio ponderado) numa transação com trava de linha
       // no banco (RPC registrar_entrada_estoque). Acaba o lost-update de quantidade/custo entre
       // entradas concorrentes. Histórico e preço-do-vínculo continuam best-effort dentro da função.
-      const { error: e1 } = await supabase.rpc('registrar_entrada_estoque', { p_entrada: {
+      // R1c: a resposta diz se GRAVOU, RECUSOU (nada gravado) ou RETEVE (não entra até alguém decidir).
+      // 'chave' nova por tentativa: reenvio da mesma tentativa nunca grava duas vezes.
+      const pEnt = {
         tenant_id: tenantId, insumo_id: f.insumo_id, loja_id: lojaId,
         fornecedor_id: f.fornecedor_id || null, fornecedor_nome: fornNome,
         quantidade: qtdEst, quantidade_fornecedor: qtd_, unidade_compra: f.unidade.trim() || null,
         fator_conversao: fator, custo_unitario: custoUnit, lote: f.lote.trim() || null,
         validade: f.validade || null, tipo: 'manual', observacao: f.obs.trim() || null,
         responsavel: usuario?.nome || null, criado_em: dataStr + 'T12:00:00.000Z', origem: 'manual',
+      }
+      const { data, error: e1 } = await supabase.rpc('registrar_entrada_estoque', { p_entrada: {
+        ...pEnt, chave: crypto.randomUUID(),
+        ...(extra?.decisao ? { r1c_decisao: extra.decisao } : {}),
+        ...(extra?.esclarecimento ? { r1c_esclarecimento: extra.esclarecimento } : {}),
       } })
       if (e1) throw e1
+      const res = interpretarEntrada(data)
+      let pares: R1cPar[] = [], podeDecidir = false
+      if (res.status === 'recusada' && res.codigo === 'R1C_SUSPEITA') {
+        // só leitura: quais lançamentos parecidos o banco encontrou e se este usuário pode decidir nesta loja
+        const { data: c } = await supabase.rpc('r1c_conferir_entradas', { p: { itens: [pEnt] } })
+        const c0 = Array.isArray(c) ? c[0] : null
+        pares = (c0?.pares || []) as R1cPar[]; podeDecidir = !!c0?.pode_decidir
+      }
+      return { res, pares, podeDecidir }
     },
-    onSuccess: () => { qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|said|entrad|insumo-forn/i.test(k) } }); setModal(false); setDup(null); showToast('Entrada registrada!', 'ok') },
+    onSuccess: ({ res }) => {
+      if (res.status === 'recusada') return                  // a janela continua aberta, com os dados digitados e o motivo
+      qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|said|entrad|insumo-forn|r1c-pend/i.test(k) } }); setModal(false); setDup(null)
+      showToast(res.status === 'retida' ? 'Entrada RETIDA para conferência — não entrou no estoque. Acompanhe em "Conferências pendentes".' : 'Entrada registrada!', 'ok')
+    },
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(traduzirErroValidacao(e.message), 'err') },
   })
 
@@ -179,6 +205,7 @@ export function Entradas() {
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>
         {/* espaçador: numa linha só empurra a ação pra direita; se a barra quebrar, a 2ª linha começa pela esquerda */}
         <div style={{ flex: '1 0 0', marginLeft: -10 }} />
+        {tenantId && <R1cPendencias tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={() => qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /sald|entrad/i.test(k) } })} />}
         {canEdit
           // sempre com a aparência normal (antes ficava desbotado em "Todas as lojas" e parecia quebrado); sem loja, o clique avisa
           ? <button className="btn-pri" title={!lojaId ? 'Selecione uma loja específica no topo' : ''} onClick={() => { if (!lojaId) { showToast('Selecione uma loja específica no topo para registrar a entrada.', 'err'); return } setDup(null); setModal(true) }}>
@@ -231,7 +258,7 @@ export function Entradas() {
         <Paginacao total={total} pag={pagAtual} porPag={porPag} opcoes={[20, 50, 100]} onPag={setPag} onPorPag={(n) => { setPorPag(n); setPag(1) }} />
       </div>
 
-      {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={(f) => saveMut.mutate(f)} estrito={valid.ativo} />}
+      {modal && <EntradaModal tenantId={tenantId!} insumos={insumos} fornecedores={fornecedores} getSaldo={getSaldo} inicial={dup} saving={saveMut.isPending} onClose={() => { setModal(false); setDup(null) }} onSave={async (f, extra) => { try { return await saveMut.mutateAsync({ f, extra }) } catch { return null } }} estrito={valid.ativo} />}
       {conf.modal}
       {detalhe && <DetailModal title="Entrada" rows={detRows(detalhe)} onClose={() => setDetalhe(null)} />}
       {exc && (
@@ -262,9 +289,14 @@ export function Entradas() {
   )
 }
 
-function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, saving, onClose, onSave, estrito }: { tenantId: string; insumos: Insumo[]; fornecedores: Forn[]; getSaldo: (id: string) => Saldo; inicial: EntForm | null; saving: boolean; onClose: () => void; onSave: (f: EntForm) => void; estrito?: boolean }) {
+function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, saving, onClose, onSave, estrito }: { tenantId: string; insumos: Insumo[]; fornecedores: Forn[]; getSaldo: (id: string) => Saldo; inicial: EntForm | null; saving: boolean; onClose: () => void; onSave: (f: EntForm, extra?: R1cExtra) => Promise<SalvarRes | null>; estrito?: boolean }) {
   const [f, setF] = useState<EntForm>(inicial || { insumo_id: '', fornecedor_id: '', data: hojeStr(), qtd: '', unidade: '', fator: '1', custo: '', lote: '', validade: '', obs: '' })
-  const set = (k: keyof EntForm, v: string) => setF((p) => ({ ...p, [k]: v }))
+  // R1c: recusa mostrada aqui; mexer em qualquer campo apaga o aviso (os dados digitados nunca se perdem)
+  const [r1c, setR1c] = useState<SalvarRes | null>(null)
+  const [r1cJust, setR1cJust] = useState('')
+  const set = (k: keyof EntForm, v: string) => { setR1c(null); setF((p) => ({ ...p, [k]: v })) }
+  const salvar = async (extra?: R1cExtra) => { const r = await onSave(f, extra); setR1c(r && r.res.status === 'recusada' ? r : null) }
+  const suspeita = r1c?.res.codigo === 'R1C_SUSPEITA' && r1c.pares.length > 0
   const [probQ, setProbQ] = useState<string | null>(null); const [probC, setProbC] = useState<string | null>(null); const [aviso, setAviso] = useState('')   // modo estrito
   const insSel = insumos.find((i) => i.id === f.insumo_id)
   const insByName = new Map(insumos.map((i) => [i.nome, i.id]))
@@ -311,10 +343,18 @@ function EntradaModal({ tenantId, insumos, fornecedores, getSaldo, inicial, savi
           <div className="fg" style={{ margin: 0 }}><label>Observação</label><input type="text" placeholder="Opcional..." value={f.obs} onChange={(e) => set('obs', e.target.value)} /></div>
         </div>
         {aviso && <div style={{ color: '#b91c1c', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '8px 12px', fontSize: 12.5, marginBottom: 10 }}>{aviso}</div>}
+        {r1c && <R1cAviso status="recusada" mensagem={r1c.res.mensagem} passo={proximoPasso(r1c.res.codigo, { tipo: 'manual', podeDecidir: r1c.podeDecidir })}>
+          <R1cPares pares={r1c.pares} un={unBase} />
+          {suspeita && <R1cJustificativa value={r1cJust} onChange={setR1cJust} />}
+        </R1cAviso>}
         <div className="modal-foot">
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
-          <button className="btn-pri" disabled={saving} onClick={() => ((QTD_ESTRITA && probQ) || (estrito && probC) ? setAviso((probQ || probC)!) : onSave(f))}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>
+          {suspeita
+            ? (r1c!.podeDecidir
+                ? <button className="btn-pri" disabled={saving || !justOk(r1cJust)} title="Grava a entrada registrando que você conferiu: é outra compra" onClick={() => salvar({ decisao: { tipo: 'outra_compra', justificativa: r1cJust.trim(), referencias: r1c!.pares.map((p) => p.referencia_entrada_id) } })}>{saving ? 'Gravando…' : 'É outra compra — gravar'}</button>
+                : <button className="btn-pri" disabled={saving || !justOk(r1cJust)} title="A entrada fica RETIDA (não entra no estoque) até quem tem a permissão decidir" onClick={() => salvar({ esclarecimento: r1cJust.trim() })}>{saving ? 'Enviando…' : 'Enviar para conferência'}</button>)
+            : <button className="btn-pri" disabled={saving} onClick={() => ((QTD_ESTRITA && probQ) || (estrito && probC) ? setAviso((probQ || probC)!) : salvar())}>{saving ? 'Salvando…' : 'Salvar entrada'}</button>}
         </div>
       </div>
     </div>
