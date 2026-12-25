@@ -24,7 +24,7 @@ type Inv = { id: string; loja_id?: string; grupo_id?: string; status?: string; t
 type InvItem = { id: string; tenant_id?: string; inventario_id: string; insumo_id: string; qtd_sistema?: number; qtd_contada?: number | null; custo_medio?: number }
 type Grupo = { id: string; nome: string; tipo?: string; ativo?: boolean; itens?: { insumo_id: string }[] }
 // simulação do encerramento (calculada no banco — mesma conta da confirmação)
-type SimItem = { insumo_id: string; insumo: string; contada: number; ajuste: number; mov_depois: number; saldo_atual: number; saldo_final: number; divergencia: number; valor: number; negativo: boolean }
+type SimItem = { insumo_id: string; insumo: string; contada: number; ajuste: number; mov_depois: number; saldo_atual: number; saldo_final: number; divergencia: number; valor: number; negativo: boolean; entradas_depois?: number; saidas_depois?: number; acerto_saldo?: number }
 type SimInv = {
   loja?: string; data_contagem: string; nivel: 'ok' | 'bloqueado'; bloqueios: string[]; orientacoes: string[]; avisos: string[]; assinatura: string
   totais: { contados: number; nao_contados: number; contados_zero: number; sem_mudanca: number; faltas: number; faltas_valor: number; sobras: number; sobras_valor: number; negativos: number; divergencias: number }
@@ -360,7 +360,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
               </div>
             ) : (
               <>
-                <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}>Os ajustes são lançados na <b>data da contagem</b>; o que entrou e saiu depois é preservado. Falta de inventário entra como <b>ajuste</b> (não como perda).</p>
+                <p style={{ fontSize: 12.5, color: '#64748b', margin: '0 0 10px' }}><b>Saldo final = contado + entradas depois − saídas depois</b> (pela data de cada movimento). O que tem data do dia da contagem ou antes já está na contagem e não soma de novo. Os ajustes são lançados na <b>data da contagem</b>; falta de inventário entra como <b>ajuste</b> (não como perda).</p>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8, marginBottom: 10 }}>
                   {([
                     ['Contados', String(sim.totais.contados), '#0f172a', ''],
@@ -386,18 +386,20 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     {sim.avisos.map((a, i) => <div key={i}>• {a}</div>)}
                   </div>
                 )}
-                {sim.itens.some((x) => x.negativo || Math.abs(x.divergencia) > 0.001) && (
-                  <div style={{ maxHeight: 260, overflowY: 'auto', overflowX: 'hidden', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+                {sim.itens.length > 0 && (
+                  <div style={{ maxHeight: 300, overflowY: 'auto', overflowX: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
                     <table className="tbl" style={{ width: '100%', minWidth: 0 }}>
-                      <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r">Ajuste</th><th className="r">Saldo depois</th><th>Ocorrência registrada</th></tr></thead>
+                      <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r">Entradas depois</th><th className="r">Saídas depois</th><th className="r">Saldo hoje</th><th className="r">Saldo final</th><th>Observação</th></tr></thead>
                       <tbody>
-                        {sim.itens.filter((x) => x.negativo || Math.abs(x.divergencia) > 0.001).map((x) => (
+                        {[...sim.itens].sort((a, b) => Number(b.negativo || Math.abs(b.divergencia) > 0.001) - Number(a.negativo || Math.abs(a.divergencia) > 0.001) || a.insumo.localeCompare(b.insumo)).map((x) => (
                           <tr key={x.insumo_id}>
                             <td>{x.insumo}</td>
                             <td className="r mono">{qtd(x.contada)}</td>
-                            <td className="r mono">{x.ajuste > 0 ? '+' : ''}{qtd(x.ajuste)}</td>
-                            <td className="r mono" style={{ color: x.saldo_final < 0 ? '#e11d48' : undefined }}>{qtd(x.saldo_final)}</td>
-                            <td style={{ fontSize: 12 }}><div style={{ whiteSpace: 'normal' }}>{[x.negativo ? 'Saldo negativo' : '', Math.abs(x.divergencia) > 0.001 ? `Difere do histórico em ${qtd(x.divergencia)}` : ''].filter(Boolean).join(' · ')}</div></td>
+                            <td className="r mono">{x.entradas_depois ? '+' + qtd(x.entradas_depois) : '—'}</td>
+                            <td className="r mono">{x.saidas_depois ? '−' + qtd(x.saidas_depois) : '—'}</td>
+                            <td className="r mono">{qtd(x.saldo_atual)}</td>
+                            <td className="r mono" style={{ fontWeight: 600, color: x.saldo_final < 0 ? '#e11d48' : undefined }}>{qtd(x.saldo_final)}</td>
+                            <td style={{ fontSize: 12 }}><div style={{ whiteSpace: 'normal' }}>{[x.negativo ? 'Saldo negativo (registrado)' : '', Math.abs(x.divergencia) > 0.001 ? `Saldo guardado difere do histórico em ${qtd(x.divergencia)} — acertado e registrado` : ''].filter(Boolean).join(' · ')}</div></td>
                           </tr>
                         ))}
                       </tbody>
