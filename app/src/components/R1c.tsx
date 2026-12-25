@@ -51,7 +51,17 @@ export function R1cJustificativa({ value, onChange, placeholder }: { value: stri
   )
 }
 
-type Conf = { id: string; tenant_id: string; loja_id: string; insumo_id: string; pendencia_id: string; evento: string; decisao?: string | null; pedido?: any; justificativa?: string | null; usuario_nome?: string | null; criado_em: string; referencias?: R1cPar[] }
+type Conf = { id: string; tenant_id: string; loja_id: string; insumo_id: string; pendencia_id: string; evento: string; decisao?: string | null; pedido?: any; justificativa?: string | null; usuario_nome?: string | null; criado_em: string; referencias?: any[]; classe?: string | null; regra?: string | null }
+// simulação da liberação de uma compra com data anterior a um inventário encerrado (inv_retro_simular)
+type InvSim = { tratamento: 'estava_na_contagem' | 'recebida_depois'; inventario?: { inventario_id: string; data_contagem: string; contado: number } | null
+  entrada: { quantidade: number; custo_unitario: number; valor: number }
+  estoque_hoje: { antes: { quantidade: number; custo_medio: number; valor: number }; depois: { quantidade: number; custo_medio: number; valor: number } }
+  compras: { competencia: string; valor_a_mais: number }
+  ajuste_inventario?: { data: string; contado: number; quantidade_a_mais_de_falta: number; valor: number } | null
+  retificacao: string[]; erro_motor?: string | null; pode_liberar: boolean }
+const dBR = (d?: string | null) => d ? d.slice(0, 10).split('-').reverse().join('/') : '—'
+const hojeManaus = () => new Date(Date.now() - 4 * 3600e3).toISOString().slice(0, 10)
+const maisUmDia = (d: string) => new Date(Date.parse(d.slice(0, 10) + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10)
 
 // Botão + janela "Conferências pendentes": entradas RETIDAS aguardando quem tem a permissão
 // "liberar entrada com suspeita de duplicidade". Liberar = grava pela função central (conferida de novo);
@@ -60,12 +70,13 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
   const qc = useQueryClient()
   const { lojas, lojaId } = useLoja()
   const [aberto, setAberto] = useState(false)
-  const [acao, setAcao] = useState<{ p: Conf; tipo: 'liberar' | 'recusar'; just: string; pares?: R1cPar[]; msg?: { status: R1cStatus; mensagem?: string; passo?: string } } | null>(null)
+  const [acao, setAcao] = useState<{ p: Conf; tipo: 'liberar' | 'recusar'; just: string; pares?: R1cPar[]; msg?: { status: R1cStatus; mensagem?: string; passo?: string }
+    receb?: 'contagem' | 'depois'; dataReceb?: string; sim?: InvSim | null; simErro?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const { data: regs = [] } = useQuery({
     queryKey: ['r1c-pend', tenantId], enabled: !!tenantId, refetchInterval: 60000,
     queryFn: async () => {
-      const { data, error } = await supabase.from('r1c_conferencias').select('id,tenant_id,loja_id,insumo_id,pendencia_id,evento,decisao,pedido,justificativa,usuario_nome,criado_em,referencias')
+      const { data, error } = await supabase.from('r1c_conferencias').select('id,tenant_id,loja_id,insumo_id,pendencia_id,evento,decisao,pedido,justificativa,usuario_nome,criado_em,referencias,classe,regra')
         .eq('tenant_id', tenantId).in('evento', ['retida', 'liberada', 'recusada']).order('criado_em', { ascending: false }).limit(1000)
       if (error) return [] as Conf[]          // banco sem o passo 2: a tela fica como antes
       return (data ?? []) as Conf[]
@@ -88,8 +99,20 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
 
   if (!abertas.length) return null
 
+  const ehInv = (p?: Conf | null) => p?.classe === 'inventario'
+  const invDe = (p: Conf) => (Array.isArray(p.referencias) ? p.referencias[0] : null) as { inventario_id?: string; data_contagem?: string } | null
+  // simulação exata (o banco faz os movimentos de verdade e desfaz): quantidade, custo médio e valores
+  const simular = async (p: Conf, receb: 'contagem' | 'depois', dataReceb?: string) => {
+    setAcao((a) => a && a.p.id === p.id ? { ...a, receb, dataReceb, sim: undefined, simErro: undefined } : a)
+    const arg: Record<string, unknown> = { pendencia_id: p.pendencia_id }
+    if (receb === 'depois' && dataReceb) arg.data_recebimento = dataReceb
+    const { data, error } = await supabase.rpc('inv_retro_simular', { p: arg })
+    setAcao((a) => a && a.p.id === p.id && a.receb === receb && a.dataReceb === dataReceb
+      ? { ...a, sim: error ? null : (data as InvSim), simErro: error?.message } : a)
+  }
   const iniciar = async (p: Conf, tipo: 'liberar' | 'recusar') => {
     setAcao({ p, tipo, just: '' })
+    if (tipo === 'liberar' && ehInv(p)) simular(p, 'contagem')
     if (tipo === 'liberar') {
       // pares de AGORA (o banco confere de novo na liberação)
       const { data } = await supabase.rpc('r1c_conferir_entradas', { p: { itens: [p.pedido] } })
@@ -103,11 +126,16 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
     try {
       const body: Record<string, unknown> = { pendencia_id: acao.p.pendencia_id, decisao: acao.tipo, justificativa: acao.just.trim() }
       if (acao.tipo === 'liberar') body.referencias = (acao.pares || []).map((x) => x.referencia_entrada_id)
+      if (acao.tipo === 'liberar' && ehInv(acao.p)) body.inv_decisao = {
+        inventario_id: acao.sim?.inventario?.inventario_id ?? null,
+        data_recebimento: acao.receb === 'depois' ? acao.dataReceb : null }
       const { data, error } = await supabase.rpc('r1c_decidir_pendencia', { p: body })
       if (error) { setAcao({ ...acao, msg: { status: 'recusada', mensagem: error.message, passo: proximoPasso('R1C_ERRO', { tipo: 'manual', podeDecidir: true }) } }); return }
       const d = (data ?? {}) as Record<string, any>
       if (d.ok === false) { setAcao({ ...acao, msg: { status: 'recusada', mensagem: d.mensagem, passo: proximoPasso(d.codigo, { tipo: 'manual', podeDecidir: true }) } }); return }
-      setAcao({ ...acao, msg: d.liberada ? { status: 'gravada', mensagem: 'Entrada liberada e gravada no estoque.' } : { status: 'retida', mensagem: 'Entrada recusada: não entrou no estoque. A decisão ficou registrada.' } })
+      setAcao({ ...acao, msg: d.liberada ? { status: 'gravada', mensagem: ehInv(acao.p)
+        ? (acao.sim?.tratamento === 'estava_na_contagem' ? 'Compra gravada na data dela e compensada no ajuste do inventário: a quantidade de hoje não mudou.' : 'Compra gravada na data real do recebimento e somada ao estoque.')
+        : 'Entrada liberada e gravada no estoque.' } : { status: 'retida', mensagem: 'Entrada recusada: não entrou no estoque. A decisão ficou registrada.' } })
       await qc.invalidateQueries({ queryKey: ['r1c-pend'] }); onMudou?.()
     } finally { setBusy(false) }
   }
@@ -115,7 +143,7 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
   const pd = acao?.p.pedido || {}
   return (
     <>
-      <button type="button" onClick={() => { setAberto(true); setAcao(null) }} title="Entradas retidas por suspeita de duplicidade, aguardando decisão"
+      <button type="button" onClick={() => { setAberto(true); setAcao(null) }} title="Entradas retidas (suspeita de duplicidade ou data anterior a inventário encerrado), aguardando decisão"
         style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 8, padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', alignSelf: 'flex-end' }}>
         ⏸ Conferências pendentes ({abertas.length})
       </button>
@@ -123,7 +151,7 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
         <div onClick={() => !busy && setAberto(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.4)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: 'min(860px, 96vw)', maxHeight: '90vh', overflowY: 'auto', padding: 22, boxShadow: '0 20px 60px rgba(15,23,42,.25)', color: '#0f172a' }}>
             <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Conferências pendentes</h2>
-            <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 12 }}>Entradas <b>retidas</b> por suspeita de duplicidade. Nenhuma delas entrou no estoque. Liberar exige a permissão "liberar entrada com suspeita de duplicidade" na loja.</div>
+            <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 12 }}>Entradas <b>retidas</b> por suspeita de duplicidade ou por terem data anterior a um inventário já encerrado. Nenhuma delas entrou no estoque. Liberar exige a permissão "liberar entrada com suspeita de duplicidade" na loja.</div>
             {!acao ? (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
                 <thead><tr style={{ textAlign: 'left', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}><th style={{ padding: 6 }}>Retida em</th><th>Loja</th><th>Insumo</th><th>Tipo</th><th style={{ textAlign: 'right', paddingRight: 12 }}>Qtd × custo</th><th style={{ paddingLeft: 12 }}>Por / motivo</th><th></th></tr></thead>
@@ -134,7 +162,8 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
                       <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{new Date(p.criado_em).toLocaleString('pt-BR', { timeZone: 'America/Manaus', dateStyle: 'short', timeStyle: 'short' })}</td>
                       <td>{lojaNome(p.loja_id)}</td>
                       <td>{nomeInsumo(p.insumo_id)}</td>
-                      <td>{p.decisao === 'mesma_compra' ? 'NF-e · "é a mesma compra" (conciliação)' : pe.tipo === 'manual' ? 'Entrada manual' : 'NF-e'}</td>
+                      <td>{ehInv(p) ? <span style={{ color: '#7c2d12' }}>{pe.tipo === 'manual' ? 'Entrada manual' : 'NF-e'} · data {dBR(pe.criado_em)} anterior ao inventário de {dBR(invDe(p)?.data_contagem)} (encerrado)</span>
+                        : p.decisao === 'mesma_compra' ? 'NF-e · "é a mesma compra" (conciliação)' : pe.tipo === 'manual' ? 'Entrada manual' : 'NF-e'}</td>
                       <td style={{ textAlign: 'right', whiteSpace: 'nowrap', paddingRight: 12 }}>{qt(pe.quantidade)} × {brl(pe.custo_unitario)}</td>
                       <td style={{ color: '#475569', paddingLeft: 12, paddingRight: 8 }}>{p.usuario_nome || '—'}{p.justificativa ? ' · ' + p.justificativa : ''}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
@@ -153,16 +182,20 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
                   <b>{acao.tipo === 'liberar' ? 'Liberar' : 'Recusar'}</b> · {nomeInsumo(acao.p.insumo_id)} · {lojaNome(acao.p.loja_id)} · {qt(pd.quantidade)} × {brl(pd.custo_unitario)}
                 </div>
                 <div style={{ fontSize: 12.5, color: '#475569', marginBottom: 6 }}>
-                  {acao.tipo === 'liberar'
+                  {ehInv(acao.p) ? (acao.tipo === 'liberar'
+                    ? <>Esta compra tem data <b>{dBR(pd.criado_em)}</b>, anterior ao inventário de <b>{dBR(invDe(acao.p)?.data_contagem)}</b>, que já foi encerrado e contou este item. Informe quando a mercadoria chegou de verdade:</>
+                    : 'Recusar = a compra não entra no estoque. A decisão fica registrada.')
+                  : acao.tipo === 'liberar'
                     ? (acao.p.decisao === 'mesma_compra' ? 'Liberar = o item da nota ENTRA no estoque como outra compra (a entrada manual continua).' : 'Liberar = a entrada é gravada no estoque como outra compra.')
                     : (acao.p.decisao === 'mesma_compra' ? 'Recusar = confirma que o item da nota NÃO entra (a entrada manual já representa a compra).' : 'Recusar = a entrada não entra no estoque.')}
                 </div>
-                {acao.tipo === 'liberar' && (acao.pares ? <R1cPares pares={acao.pares} /> : <div style={{ fontSize: 12, color: '#94a3b8' }}>Conferindo lançamentos parecidos…</div>)}
+                {acao.tipo === 'liberar' && ehInv(acao.p) && <InvRetroLiberar acao={acao} contagem={invDe(acao.p)?.data_contagem} onEscolha={(r, d) => simular(acao.p, r, d)} />}
+                {acao.tipo === 'liberar' && (acao.pares ? (acao.pares.length || !ehInv(acao.p) ? <R1cPares pares={acao.pares} /> : null) : <div style={{ fontSize: 12, color: '#94a3b8' }}>Conferindo lançamentos parecidos…</div>)}
                 {acao.msg ? <div style={{ marginTop: 10 }}><R1cAviso status={acao.msg.status} mensagem={acao.msg.mensagem} passo={acao.msg.passo} /></div>
                   : <R1cJustificativa value={acao.just} onChange={(v) => setAcao({ ...acao, just: v })} />}
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
                   <button type="button" style={BTN_SEC} disabled={busy} onClick={() => setAcao(null)}>{acao.msg ? 'Voltar à lista' : 'Cancelar'}</button>
-                  {!acao.msg && <button type="button" disabled={busy || !justOk(acao.just) || (acao.tipo === 'liberar' && !acao.pares)} onClick={confirmar}
+                  {!acao.msg && <button type="button" disabled={busy || !justOk(acao.just) || (acao.tipo === 'liberar' && !acao.pares) || (acao.tipo === 'liberar' && ehInv(acao.p) && !(acao.sim && acao.sim.pode_liberar !== false && !acao.sim.retificacao?.length && !acao.sim.erro_motor))} onClick={confirmar}
                     style={{ ...BTN_PRI, ...(acao.tipo === 'recusar' ? { background: '#dc2626' } : {}), ...(busy || !justOk(acao.just) ? { opacity: .55 } : {}) }}>{busy ? 'Enviando…' : acao.tipo === 'liberar' ? 'Confirmar liberação' : 'Confirmar recusa'}</button>}
                 </div>
               </div>
@@ -172,6 +205,48 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
         </div>
       )}
     </>
+  )
+}
+
+// Escolha da data real do recebimento + simulação do efeito (quantidade, custo médio e valores).
+function InvRetroLiberar({ acao, contagem, onEscolha }: { acao: { receb?: 'contagem' | 'depois'; dataReceb?: string; sim?: InvSim | null; simErro?: string }; contagem?: string; onEscolha: (r: 'contagem' | 'depois', d?: string) => void }) {
+  const s = acao.sim
+  const min = contagem ? maisUmDia(contagem) : undefined
+  const td: React.CSSProperties = { padding: '4px 8px', borderBottom: '1px solid #f1f5f9', textAlign: 'right', whiteSpace: 'nowrap' }
+  return (
+    <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12, margin: '6px 0 10px', fontSize: 12.5 }}>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 6, cursor: 'pointer' }}>
+        <input type="radio" checked={acao.receb !== 'depois'} onChange={() => onEscolha('contagem')} />
+        <span><b>Chegou antes ou no dia da contagem</b> — já estava no estoque contado. A compra entra na data dela e é compensada no ajuste do inventário; a quantidade de hoje não muda.</span>
+      </label>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center', cursor: 'pointer', flexWrap: 'wrap' }}>
+        <input type="radio" checked={acao.receb === 'depois'} onChange={() => onEscolha('depois', acao.dataReceb || min)} />
+        <span><b>Chegou depois da contagem</b>, em</span>
+        <input type="date" value={acao.dataReceb || min || ''} min={min} max={hojeManaus()} onChange={(e) => e.target.value && onEscolha('depois', e.target.value)}
+          style={{ height: 28, border: '1px solid #cbd5e1', borderRadius: 6, padding: '0 6px', fontSize: 12.5 }} />
+        <span style={{ color: '#64748b' }}>— entra nessa data e soma no estoque.</span>
+      </label>
+      <div style={{ marginTop: 10 }}>
+        {acao.simErro ? <R1cAviso status="recusada" mensagem={acao.simErro} />
+          : s === undefined ? <div style={{ color: '#94a3b8' }}>Simulando o efeito…</div>
+          : !s ? null : <>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>Simulação {s.tratamento === 'estava_na_contagem' ? '— já estava na contagem' : '— chegou depois'}</div>
+            <table style={{ borderCollapse: 'collapse', fontSize: 12.5 }}>
+              <thead><tr style={{ color: '#64748b' }}><th style={{ ...td, textAlign: 'left' }}>Estoque de hoje</th><th style={td}>Quantidade</th><th style={td}>Custo médio</th><th style={td}>Valor</th></tr></thead>
+              <tbody>
+                <tr><td style={{ ...td, textAlign: 'left' }}>Antes</td><td style={td}>{qt(s.estoque_hoje.antes.quantidade)}</td><td style={td}>{brl(s.estoque_hoje.antes.custo_medio)}</td><td style={td}>{brl(s.estoque_hoje.antes.valor)}</td></tr>
+                <tr><td style={{ ...td, textAlign: 'left' }}>Depois</td><td style={td}><b>{qt(s.estoque_hoje.depois.quantidade)}</b></td><td style={td}><b>{brl(s.estoque_hoje.depois.custo_medio)}</b></td><td style={td}><b>{brl(s.estoque_hoje.depois.valor)}</b></td></tr>
+              </tbody>
+            </table>
+            <div style={{ marginTop: 6, color: '#475569' }}>
+              Compras de {s.compras.competencia.split('-').reverse().join('/')}: + {brl(s.compras.valor_a_mais)} ({qt(s.entrada.quantidade)} × {brl(s.entrada.custo_unitario)}).
+              {s.ajuste_inventario && <> Inventário de {dBR(s.ajuste_inventario.data)}: a contagem ({qt(s.ajuste_inventario.contado)}) não muda; o ajuste passa a registrar {qt(s.ajuste_inventario.quantidade_a_mais_de_falta)} a mais de falta ({brl(s.ajuste_inventario.valor)}).</>}
+            </div>
+            {s.retificacao?.length > 0 && <div style={{ marginTop: 8 }}><R1cAviso status="retida" mensagem={'Não pode ser liberada agora: mexeria em ' + s.retificacao.join(' e ') + '. Continua retida para o procedimento de retificação.'} /></div>}
+            {s.erro_motor && <div style={{ marginTop: 8 }}><R1cAviso status="recusada" mensagem={s.erro_motor} /></div>}
+          </>}
+      </div>
+    </div>
   )
 }
 
