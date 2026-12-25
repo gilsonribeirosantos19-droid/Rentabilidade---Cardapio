@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useToastTipo } from '../lib/toast'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
@@ -67,6 +67,7 @@ export function Saidas() {
   const [detalhe, setDetalhe] = useState<Saida | null>(null)
   const [transf, setTransf] = useState<TransfPend | null>(null)
   const [estorno, setEstorno] = useState<Saida | null>(null)
+  const transfEnviando = useRef(false)   // clique duplo: o 2º clique não chega a enviar (a chave já protege o banco)
   const { toast, setToast, showToast } = useToastTipo(2800)
 
   const { data: insumos = [] } = useQuery({ queryKey: ['sai-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida,unidade_compra').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
@@ -247,7 +248,7 @@ export function Saidas() {
       </div>
 
       {modal && <SaidaModal insumos={insumos} lojas={lojas.filter((l) => l.id !== lojaId)} getSaldo={getSaldo} saving={saveMut.isPending} estrito={QTD_ESTRITA} onClose={() => setModal(false)} onSave={(f) => saveMut.mutate(f)} />}
-      {transf && <TransfConfirm t={transf} saving={transfMut.isPending} onClose={() => setTransf(null)} onConfirm={() => transfMut.mutate(transf)} />}
+      {transf && <TransfConfirm t={transf} saving={transfMut.isPending} onClose={() => setTransf(null)} onConfirm={() => { if (transfEnviando.current) return; transfEnviando.current = true; transfMut.mutate(transf, { onSettled: () => { transfEnviando.current = false } }) }} />}
       {estorno && transfPorSaida.get(estorno.id) && <EstornoModal transfId={transfPorSaida.get(estorno.id)!.id} nome={insMap[estorno.insumo_id]?.nome || 'Insumo'} qtdTxt={qtd(estorno.quantidade)}
         onClose={() => setEstorno(null)} onDone={() => { invalidaEstoque(); setEstorno(null); showToast('Transferência estornada: contra-lançamento nas duas lojas pelo valor registrado.', 'ok') }} />}
       {conf.modal}
