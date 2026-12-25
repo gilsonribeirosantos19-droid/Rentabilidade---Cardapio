@@ -284,7 +284,7 @@ export function Entradas() {
           </div>
         </div>
       )}
-      {toast && <div className={'toast ' + toast.tipo}>{toast.msg}</div>}
+      {toast && <div className={'toast ' + toast.tipo} style={toast.msg.startsWith('Entrada RETIDA') ? { background: '#f59e0b', color: '#1c1100' } : undefined}>{toast.msg}</div>}
     </div>
   )
 }

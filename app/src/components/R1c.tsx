@@ -126,7 +126,7 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
             <div style={{ fontSize: 12.5, color: '#64748b', marginBottom: 12 }}>Entradas <b>retidas</b> por suspeita de duplicidade. Nenhuma delas entrou no estoque. Liberar exige a permissão "liberar entrada com suspeita de duplicidade" na loja.</div>
             {!acao ? (
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-                <thead><tr style={{ textAlign: 'left', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}><th style={{ padding: 6 }}>Retida em</th><th>Loja</th><th>Insumo</th><th>Tipo</th><th style={{ textAlign: 'right' }}>Qtd × custo</th><th>Por / motivo</th><th></th></tr></thead>
+                <thead><tr style={{ textAlign: 'left', color: '#64748b', borderBottom: '1px solid #e2e8f0' }}><th style={{ padding: 6 }}>Retida em</th><th>Loja</th><th>Insumo</th><th>Tipo</th><th style={{ textAlign: 'right', paddingRight: 12 }}>Qtd × custo</th><th style={{ paddingLeft: 12 }}>Por / motivo</th><th></th></tr></thead>
                 <tbody>{abertas.map((p) => {
                   const pe = p.pedido || {}; const pode = !!perm[p.loja_id]
                   return (
@@ -135,8 +135,8 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
                       <td>{lojaNome(p.loja_id)}</td>
                       <td>{nomeInsumo(p.insumo_id)}</td>
                       <td>{p.decisao === 'mesma_compra' ? 'NF-e · "é a mesma compra" (conciliação)' : pe.tipo === 'manual' ? 'Entrada manual' : 'NF-e'}</td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{qt(pe.quantidade)} × {brl(pe.custo_unitario)}</td>
-                      <td style={{ color: '#475569' }}>{p.usuario_nome || '—'}{p.justificativa ? ' · ' + p.justificativa : ''}</td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap', paddingRight: 12 }}>{qt(pe.quantidade)} × {brl(pe.custo_unitario)}</td>
+                      <td style={{ color: '#475569', paddingLeft: 12, paddingRight: 8 }}>{p.usuario_nome || '—'}{p.justificativa ? ' · ' + p.justificativa : ''}</td>
                       <td style={{ whiteSpace: 'nowrap' }}>
                         {pode ? <>
                           <button type="button" onClick={() => iniciar(p, 'liberar')} style={{ fontSize: 12, padding: '3px 8px', marginRight: 4, borderRadius: 6, border: '1px solid #86efac', background: '#f0fdf4', color: '#166534', cursor: 'pointer' }}>Liberar</button>
@@ -247,7 +247,7 @@ export function R1cNotaDecisao({ recusa, unidade, onProcessar, onClose }: { recu
         </>}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 12 }}>
           <button type="button" style={BTN_SEC} disabled={busy} onClick={() => onClose(!!fim && fim.status === 'gravada')}>{fim ? 'Fechar' : 'Fechar sem processar'}</button>
-          {!fim && (bloqueantes.length === 0 || soErro) && <button type="button" disabled={!podeProcessar} onClick={processar} style={{ ...BTN_PRI, ...(!podeProcessar ? { opacity: .55, cursor: 'default' } : {}) }}>{busy ? 'Processando…' : soErro ? 'Tentar de novo' : 'Processar a nota com estas decisões'}</button>}
+          {!fim && ((bloqueantes.length === 0 && todosPodem) || soErro) && <button type="button" disabled={!podeProcessar} onClick={processar} style={{ ...BTN_PRI, ...(!podeProcessar ? { opacity: .55, cursor: 'default' } : {}) }}>{busy ? 'Processando…' : soErro ? 'Tentar de novo' : 'Processar a nota com estas decisões'}</button>}
         </div>
       </div>
     </div>
