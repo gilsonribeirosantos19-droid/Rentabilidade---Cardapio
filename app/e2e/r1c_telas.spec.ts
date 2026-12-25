@@ -11,7 +11,8 @@ const URL = process.env.VITE_SUPA_URL
 const KEY = process.env.VITE_SUPA_KEY
 const T = '00000000-0000-0000-0000-000000000001'
 const MARCA = 'TESTE_R1C_TELA'
-const rodar = process.env.R1C_E2E === '1'
+const rodar = process.env.R1C_E2E === '1' && process.env.R1C_E2E_PERM !== '1'
+const rodarPerm = process.env.R1C_E2E === '1' && process.env.R1C_E2E_PERM === '1'
 const chave44 = () => Array.from({ length: 44 }, () => Math.floor(Math.random() * 10)).join('')
 const sufixo = new Date().toISOString().slice(5, 19).replace(/\D/g, '')
 
@@ -176,5 +177,181 @@ test.describe('R1c — telas (tenant de Testes, usuário sem a permissão de lib
     expect((await sb.from('entradas_estoque').select('id', { count: 'exact', head: true }).eq('chave_acesso', k2)).count, 'falha: nada entra').toBe(0)
     expect((await confs(ins2)).filter((c) => c.evento === 'falha' && c.codigo === 'R1C_NOTA_ERRO').length, 'falha registrada').toBe(1)
     expect(erros, 'erros de JS: ' + erros.join(' | ')).toEqual([])
+  })
+})
+
+// ── COM a permissão (concedida temporariamente ao robô, só no tenant de Testes) ────────────────
+async function preparar() {
+  sb = createClient(URL!, KEY!)
+  const { error } = await sb.auth.signInWithPassword({ email: E2E_EMAIL!, password: E2E_SENHA! })
+  if (error) throw error
+  const { data: ls } = await sb.from('lojas').select('id,nome').order('nome')
+  loja = (ls || [])[0] as { id: string; nome: string }
+  const { data: c } = await sb.from('insumos').select('categoria').not('categoria', 'is', null).limit(1)
+  catModelo = (c?.[0]?.categoria as string) || null
+}
+// nota 'pronta' com itens já vinculados
+async function criarNota(itens: { ins: string; q: number; v: number }[]) {
+  const { data: forn } = await sb.from('fornecedores').select('id,nome,cnpj').not('cnpj', 'is', null).limit(1)
+  const f = forn![0] as { id: string; nome: string; cnpj: string }
+  const k = chave44(); const numero = '7' + String(Date.now()).slice(-6)
+  const { data: nota, error: en } = await sb.from('nfe_recebidas').insert({ tenant_id: T, loja_id: loja.id, numero, serie: '1', chave_acesso: k, cnpj_emitente: f.cnpj, nome_emitente: f.nome, data_emissao: new Date().toISOString(), valor_total: itens.reduce((a, i) => a + i.q * i.v, 0), status: 'pronta', fonte: 'upload', recebida_em: new Date().toISOString() }).select('id').single()
+  if (en) throw new Error('nota: ' + en.message)
+  let n = 0
+  for (const it of itens) {
+    n++
+    const cod = 'R1CP' + numero + n
+    const { data: vinc, error: ev } = await sb.from('insumo_fornecedores').insert({ tenant_id: T, insumo_id: it.ins, fornecedor_id: f.id, codigo_fornecedor: cod, descricao_fornecedor: MARCA, qtd_por_embalagem: 1 }).select('id').single()
+    if (ev) throw new Error('vínculo: ' + ev.message)
+    const { error: ei } = await sb.from('nfe_itens').insert({ tenant_id: T, nfe_id: nota.id, n_item: n, descricao_nfe: MARCA + ' item ' + n, codigo_item_fornecedor: cod, quantidade: it.q, unidade_nfe: 'KG', valor_unitario: it.v, valor_total: it.q * it.v, vinculacao_id: vinc.id })
+    if (ei) throw new Error('item: ' + ei.message)
+  }
+  return { id: nota.id as string, numero, chave: k }
+}
+async function abrirMonitorEProcessar(page: Page, numero: string) {
+  page.on('dialog', (d) => d.accept())
+  await login(page)
+  await abrirTela(page, 'Fiscal', 'Monitor NF-e')
+  await escolherLoja(page)
+  await page.getByPlaceholder('Nº da NF, valor ou fornecedor…').fill(numero)
+  const linha = page.locator('tr').filter({ hasText: numero })
+  await expect(linha).toBeVisible({ timeout: 20000 })
+  await linha.locator('input.chk').check()
+  await page.getByRole('button', { name: /Processar selecionadas/ }).click()
+  await expect(page.getByText(new RegExp('NF-e ' + numero + ' — conferência de duplicidade'))).toBeVisible({ timeout: 30000 })
+}
+const nChave = async (k: string) => (await sb.from('entradas_estoque').select('id', { count: 'exact', head: true }).eq('chave_acesso', k)).count
+async function abrirEntradaManual(page: Page, nome: string, q: string, v: string) {
+  await page.getByRole('button', { name: 'Entrada manual' }).click()
+  const modal = page.locator('.ent-modal')
+  await modal.locator('.fg').filter({ hasText: 'Insumo *' }).locator('.ass-btn').click()
+  await page.locator('.ass-q').fill(nome)
+  await page.locator('.ass-opt').filter({ hasText: nome }).first().click()
+  await modal.locator('.fg').filter({ hasText: 'Quantas embalagens' }).locator('input').fill(q)
+  await modal.locator('input[placeholder="0,00"]').fill(v)
+  await modal.getByRole('button', { name: 'Salvar entrada' }).click()
+  const conf = page.getByRole('button', { name: /Confirmar e gravar|Aprovar e gravar/ })
+  if (await conf.isVisible({ timeout: 2500 }).catch(() => false)) await conf.click()
+  return modal
+}
+
+test.describe('R1c — telas COM a permissão de liberar (tenant de Testes)', () => {
+  test.skip(!rodarPerm || !temCredenciais || !URL || !KEY, 'rode com R1C_E2E=1 R1C_E2E_PERM=1 (robô com a permissão)')
+  test.describe.configure({ mode: 'serial' })
+  test.beforeAll(async () => {
+    await preparar()
+    const { data: perm } = await sb.rpc('tem_permissao_especial', { p_permissao: 'liberar_suspeita_duplicidade', p_loja: loja.id })
+    expect(perm, 'o robô PRECISA ter a permissão neste teste').toBeTruthy()
+  })
+
+  test('Entrada Manual: suspeita → "É outra compra — gravar" exige motivo e grava uma vez', async ({ page }) => {
+    const nome = `Teste R1c Perm ${sufixo} A`
+    const ins = await novoInsumo(nome)
+    await registrar({ insumo_id: ins, tipo: 'nfe', origem: 'nfe', quantidade: 10, custo_unitario: 5, chave_acesso: chave44(), criado_em: new Date(Date.now() - 2 * 864e5).toISOString() })
+    const erros: string[] = []; page.on('pageerror', (e) => erros.push(String(e)))
+    await login(page)
+    await abrirTela(page, 'Estoque', 'Entradas', 'Lançamentos')
+    await escolherLoja(page)
+    const modal = await abrirEntradaManual(page, nome, '10', '5')
+    await expect(modal.getByText('Recusada — nada foi gravado')).toBeVisible({ timeout: 15000 })
+    const gravar = modal.getByRole('button', { name: 'É outra compra — gravar' })
+    await expect(gravar).toBeDisabled()
+    await modal.locator('textarea').fill('Compra avulsa no mercado, outra nota fiscal')
+    await gravar.click()
+    await expect(page.getByText('Entrada registrada!')).toBeVisible({ timeout: 15000 })
+    await expect(modal).toBeHidden()
+    expect(await nEntradas(ins), 'NF-e + a manual liberada').toBe(2)
+    const cs = await confs(ins) as { evento: string; justificativa?: string }[]
+    expect(cs.filter((c) => c.evento === 'bloqueada').length, '1 recusa antes da decisão').toBe(1)
+    expect(cs.filter((c) => c.justificativa === 'Compra avulsa no mercado, outra nota fiscal').length, 'decisão registrada com o motivo').toBeGreaterThanOrEqual(1)
+    expect(erros, 'erros de JS: ' + erros.join(' | ')).toEqual([])
+  })
+
+  test('Conferências pendentes: liberar uma (entra) e recusar outra (não entra), com registro', async ({ page }) => {
+    // retidas criadas ANTES (pelo robô sem a permissão, no teste anterior) — pega 2 abertas
+    const { data: regs } = await sb.from('r1c_conferencias').select('pendencia_id,evento,insumo_id,loja_id').eq('tenant_id', T).in('evento', ['retida', 'liberada', 'recusada'])
+    const fechadas = new Set((regs || []).filter((r: any) => r.evento !== 'retida').map((r: any) => r.pendencia_id))
+    const abertas = (regs || []).filter((r: any) => r.evento === 'retida' && !fechadas.has(r.pendencia_id) && r.loja_id === loja.id) as any[]
+    const ids = [...new Set(abertas.map((r) => r.insumo_id))]
+    const { data: ins } = await sb.from('insumos').select('id,nome').in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).like('nome', 'Teste R1c Tela%')
+    const alvo = (ins || []) as { id: string; nome: string }[]
+    expect(alvo.length, 'precisa de 2 pendências abertas de teste').toBeGreaterThanOrEqual(2)
+    const [a, b] = alvo
+    const antesA = await nEntradas(a.id), antesB = await nEntradas(b.id)
+    const erros: string[] = []; page.on('pageerror', (e) => erros.push(String(e)))
+    await login(page)
+    await abrirTela(page, 'Estoque', 'Entradas', 'Lançamentos')
+    await escolherLoja(page)
+    await page.getByRole('button', { name: /Conferências pendentes \(\d+\)/ }).click()
+    await page.locator('tr').filter({ hasText: a.nome }).getByRole('button', { name: 'Liberar' }).click()
+    const ok1 = page.getByRole('button', { name: 'Confirmar liberação' })
+    await expect(ok1).toBeDisabled()
+    await page.locator('textarea').fill('Conferido com a loja: é outra compra')
+    await ok1.click()
+    await expect(page.getByText('Entrada liberada e gravada no estoque.')).toBeVisible({ timeout: 15000 })
+    await page.getByRole('button', { name: 'Voltar à lista' }).click()
+    await page.locator('tr').filter({ hasText: b.nome }).getByRole('button', { name: 'Recusar' }).click()
+    await page.locator('textarea').fill('Conferido com a loja: era a mesma compra')
+    await page.getByRole('button', { name: 'Confirmar recusa' }).click()
+    await expect(page.getByText(/Entrada recusada: não entrou no estoque/)).toBeVisible({ timeout: 15000 })
+    await page.getByRole('button', { name: 'Voltar à lista' }).click()
+    for (const x of [a, b]) await expect(page.locator('tr').filter({ hasText: x.nome }).filter({ has: page.getByRole('button', { name: 'Recusar' }) })).toHaveCount(0)
+    expect(await nEntradas(a.id), 'liberada: entrou 1').toBe((antesA ?? 0) + 1)
+    expect(await nEntradas(b.id), 'recusada: não entrou').toBe(antesB)
+    expect((await confs(a.id)).filter((c) => c.evento === 'liberada').length).toBe(1)
+    expect((await confs(b.id)).filter((c) => c.evento === 'recusada').length).toBe(1)
+    // decidir de novo a mesma pendência: recusado, nada duplica
+    const pend = abertas.find((r) => r.insumo_id === a.id).pendencia_id
+    const { data: de } = await sb.rpc('r1c_decidir_pendencia', { p: { pendencia_id: pend, decisao: 'liberar', justificativa: 'Tentando liberar de novo a mesma', referencias: [] } })
+    expect((de as any)?.ok, JSON.stringify(de)).toBe(false)
+    expect(await nEntradas(a.id), 'nada duplicou').toBe((antesA ?? 0) + 1)
+    expect(erros, 'erros de JS: ' + erros.join(' | ')).toEqual([])
+  })
+
+  test('Monitor: "É outra compra" → a nota inteira entra (2 itens), uma vez só', async ({ page }) => {
+    const insS = await novoInsumo(`Teste R1c Perm ${sufixo} D`)
+    const insN = await novoInsumo(`Teste R1c Perm ${sufixo} E`)
+    await registrar({ insumo_id: insS, tipo: 'manual', origem: 'manual', quantidade: 6, custo_unitario: 9, criado_em: new Date(Date.now() - 864e5).toISOString() })
+    const nota = await criarNota([{ ins: insS, q: 6, v: 9 }, { ins: insN, q: 2, v: 3 }])
+    await abrirMonitorEProcessar(page, nota.numero)
+    await page.getByText('É outra compra (entra no estoque)').click()
+    const proc = page.getByRole('button', { name: 'Processar a nota com estas decisões' })
+    await expect(proc).toBeDisabled()
+    await page.locator('textarea').fill('Duas compras no mesmo dia, notas diferentes')
+    await proc.click()
+    await expect(page.getByText('Gravada — entrou no estoque')).toBeVisible({ timeout: 30000 })
+    expect(await nChave(nota.chave), 'os 2 itens entraram').toBe(2)
+    expect((await sb.from('nfe_recebidas').select('status').eq('id', nota.id).single()).data?.status).toBe('processada')
+    expect(await nEntradas(insS), 'manual + item da nota').toBe(2)
+    const { data: r2, error: e2 } = await sb.rpc('r1c_processar_nota', { p: { tenant_id: T, nfe_id: nota.id, itens: [{ tenant_id: T, loja_id: loja.id, insumo_id: insN, tipo: 'nfe', origem: 'nfe', quantidade: 2, custo_unitario: 3, chave_acesso: nota.chave, observacao: MARCA }] } })
+    expect(JSON.stringify(r2 ?? e2?.message)).toMatch(/ja_processada|já estava processada/)
+    expect(await nChave(nota.chave), 'reprocessar não grava de novo').toBe(2)
+  })
+
+  test('Monitor: "É a mesma compra" → item retido, o outro entra, manual intacta; recusar na pendência encerra', async ({ page }) => {
+    const nomeS = `Teste R1c Perm ${sufixo} F`
+    const insS = await novoInsumo(nomeS)
+    const insN = await novoInsumo(`Teste R1c Perm ${sufixo} G`)
+    const { data: man } = await registrar({ insumo_id: insS, tipo: 'manual', origem: 'manual', quantidade: 6, custo_unitario: 9, criado_em: new Date(Date.now() - 864e5).toISOString() })
+    const nota = await criarNota([{ ins: insS, q: 6, v: 9 }, { ins: insN, q: 2, v: 3 }])
+    await abrirMonitorEProcessar(page, nota.numero)
+    await page.getByText(/É a mesma compra/).click()
+    await page.locator('textarea').fill('A loja lançou esta mesma nota à mão antes')
+    await page.getByRole('button', { name: 'Processar a nota com estas decisões' }).click()
+    await expect(page.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible({ timeout: 30000 })
+    await expect(page.getByText(/Gravada — entrou no estoque|Retida — não entrou/).first()).toBeVisible()
+    expect(await nChave(nota.chave), 'só o item normal entrou').toBe(1)
+    expect(await nEntradas(insS), 'só a manual (item retido)').toBe(1)
+    expect((await sb.from('entradas_estoque').select('id').eq('id', (man as any).entrada_id)).data?.length, 'manual intacta').toBe(1)
+    await page.getByRole('button', { name: 'Fechar', exact: true }).click()
+    await page.getByRole('button', { name: /Conferências pendentes \(\d+\)/ }).click()
+    const linha = page.locator('tr').filter({ hasText: nomeS })
+    await expect(linha.getByText(/é a mesma compra/)).toBeVisible()
+    await linha.getByRole('button', { name: 'Recusar' }).click()
+    await page.locator('textarea').fill('Confirmado: a manual já representa a compra')
+    await page.getByRole('button', { name: 'Confirmar recusa' }).click()
+    await expect(page.getByText(/Entrada recusada: não entrou no estoque/)).toBeVisible({ timeout: 15000 })
+    expect(await nEntradas(insS), 'continua só a manual').toBe(1)
+    expect((await confs(insS)).filter((c) => c.evento === 'recusada').length).toBe(1)
   })
 })

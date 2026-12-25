@@ -257,7 +257,7 @@ export function MonitorNfe() {
     return { ok: true, msg: ret ? `NF-e ${n.numero}:${ret}` : undefined }
   }
 
-  const invalidarTudo = () => qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /mon-|sald|entrad|inc-|est-|sai-|ent-/i.test(k) } })
+  const invalidarTudo = () => qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /mon-|sald|entrad|inc-|est-|sai-|ent-|r1c-/i.test(k) } })
 
   const processarSel = async (ids?: string[]) => {
     const notas = nfes.filter((n) => (ids || [...picked]).includes(n.id))
