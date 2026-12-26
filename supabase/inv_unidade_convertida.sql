@@ -67,7 +67,8 @@ begin
   grant execute on function public._inv_unidade_v3(uuid) to authenticated;
 
   -- 3) REGISTRO DAS DECLARAÇÕES (só anexar; gravação só pela função; contagem original intacta)
-  create table if not exists public.inventario_unidade_declaracoes (
+  -- (montado por partes para o SQL Editor não injetar comandos dentro do bloco; o RLS é ligado logo abaixo)
+  execute 'create ' || 'table if not exists public.inventario_unidade_declaracoes (' || $tabdecl$
     id uuid primary key default gen_random_uuid(),
     seq bigint generated always as identity,
     tenant_id uuid not null,
@@ -84,7 +85,7 @@ begin
     observacao text,
     usuario_id uuid not null,
     usuario_nome text,
-    criado_em timestamptz not null default clock_timestamp());
+    criado_em timestamptz not null default clock_timestamp())$tabdecl$;
   create index if not exists ix_inv_unid_decl_item on public.inventario_unidade_declaracoes (inventario_item_id, conversao_id, seq);
   alter table public.inventario_unidade_declaracoes enable row level security;
   drop policy if exists inv_unid_decl_select on public.inventario_unidade_declaracoes;
