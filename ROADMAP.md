@@ -5,7 +5,7 @@
 > **Regra de ouro:** cada etapa tem autorizações separadas para **preparar**, **instalar** e **publicar**;
 > nenhuma correção retroativa (saldo, custo, ficha, histórico) sem autorização específica.
 
-**Última atualização:** 15/12/2026 — **E2.6b encerrada** (registro `e2_6b_s3` GRAVADO 15/12 10:24 — 4 ajustes pelo motor) + **revisão completa do roadmap** (§0). Nenhuma implementação nova até o alinhamento da revisão.
+**Última atualização:** 26/12/2026 — Mori saneado para o inventário de 31/12 (inventário 13/12 encerrado, 31/10 cancelado, gêmeo Pé de Porco × Pe Suino resolvido); MCP do Supabase conectado só leitura. Ver "Status 26/12" (§0.3).
 
 **Legenda:** ✅ concluída · 🔄 em andamento · ⏳ próxima · 📋 planejada · ⏸️ adiada · 🔁 em paralelo
 
@@ -71,6 +71,8 @@ dependências do motor, inventários, custo de aquisição e transferências; R3
 saneamento em 3 fases; CD preparado e desativado. **Próximo passo: proposta técnica da R1c (sem implementar).**
 
 **Status 25/12:** R1c modo ATIVO no Sushi PN (Mori/Joya em observação). Encerramento do inventário pela regra nova (contado + entradas − saídas com **data efetiva posterior à contagem**) e proteção de compra com data anterior a inventário encerrado (retida para conferência) ATIVAS juntas só no Sushi PN (25/12 11:09) — testes 25/25 e 18/18 no Supabase. Mori e Joya aguardam definição dos responsáveis pela liberação.
+
+**Status 26/12:** proteções ATIVAS nas 3 empresas reais (R1c modo ativo + compra com data anterior a inventário encerrado + encerramento pela regra nova): Sushi PN desde 25/12 11:09; **Mori e Joya desde 25/12 20:34** (liberação: conta Djalma só no Mori, Djalma Pinheiro só na Joya; dono = responsável). Transferências (E2.7) ligadas só no Sushi PN (Compras + dono), 1ª transferência real ainda não ocorreu; Mori/Joya desligadas; CD desligado. **Mori 26/12:** Pé de Porco custo R$ 1.240 → R$ 15,99 (nota Masterfrigo); notas Masterfrigo (cód. 012247) passam a cair no Pé de Porco; Pe Suino (gêmeo) zerado e inativado; inventário 31/10 cancelado (superado); Shoyu Sachê P e Tare Sache retirados da contagem de 13/12 (contados em caixa, unidade virou sachê em 20/12); **inventário 13/12 ENCERRADO pelo dono** — ajuste −R$ 141.957 (consumo de 30/09 a 13/12 nunca lançado como saída), igual à simulação; Mori sem inventário aberto. **Falta para a virada:** revisão integrada 30/12 (inclui corrigir a trava "unidade mudou depois da contagem", que manda corrigir a contagem mas não tem como liberar); inventário 31/12 em todas as lojas nos cadastros certos (sachês por sachê; gêmeos com confirmação da loja); itens contados sem custo (só com custo comprovado); notas pendentes com o Compras (classe 5 fora); aprovação dos marcos loja a loja. Fechamento oficial começa em janeiro/2027.
 
 **Transferências — situação em 25/12 (diagnóstico só leitura + teste no tenant de Testes):** as transferências entre lojas **NÃO FUNCIONAM**. Comprovado: a função atual grava entrada do tipo `transferencia`, que a tabela de entradas não aceita (aceita só manual, nfe, ajuste, devolução), então toda transferência é recusada por inteiro, em todas as empresas; ela também não passa pelo motor; o envio do CD usa a mesma função. Nenhuma transferência gravada na história das empresas reais. O teste de 25/12 comprovou **apenas que a falha não deixa movimentação pela metade** — não que a transferência funcione. Não comprovado: desde quando falha e se houve tentativas (falha não deixa registro). Correção = E2.7.
 
@@ -248,6 +250,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 
 | Data | Atualização |
 |---|---|
+| 26/12/2026 | Mori: Pé de Porco custo corrigido (R$ 1.240 → 15,99), vínculo Masterfrigo → Pé de Porco, Pe Suino inativado, inventário 31/10 cancelado, 2 sachês retirados do 13/12, **13/12 encerrado** (−R$ 141.957, conferido = simulação). Supabase MCP só leitura conectado (conferências feitas direto por mim; alterações seguem com o dono). Achado p/ revisão 30/12: trava de unidade convertida sem caminho de liberação. |
 | 11/12/2026 | Roadmap oficial criado. Decisões do dono: (a) E2.7 antes da R2; (b) estabilização como etapa própria, com pré-requisitos resolvidos antes/dentro da E2.7 (§4); (c) contabilidade iniciada em paralelo. E2.6b parte 1 instalada, testes 19/19, V3 aprovada. |
 | 11/12/2026 | Respostas da contabilidade (Sushi PN) recebidas: Lucro Real trimestral; ST/DIFAL integram; frete rateado pelo valor; data = recebimento. Pendentes de esclarecimento: crédito de ICMS/PIS/COFINS × "integra"; CBS/IBS; transferências CD→loja; mudança de regime; ZFM; precisão. Nenhuma regra implementada. |
 | 11/12/2026 | R2: dono mudou a abordagem — metodologia própria do AIKO baseada no CPC 16 e nos ERPs de mercado (Protheus, Omie, Sankhya, SAP B1); contabilidade valida só particularidades tributárias. Estudo preparado (só pesquisa/planejamento; cronograma inalterado; CD preparado, fora da operação). |
