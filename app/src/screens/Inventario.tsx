@@ -370,7 +370,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                 <b style={{ color: '#3730a3' }}>Unidade alterada depois da contagem</b>
                 <div style={{ color: '#475569', margin: '2px 0 8px' }}>Informe, item por item, em qual unidade a contagem foi feita. A contagem digitada não é alterada: o sistema converte pelo fator registrado na conversão. <b>Se não tiver certeza, marque “Não sei”</b> e peça a recontagem — não escolha por suposição.</div>
                 <table className="tbl" style={{ width: '100%', minWidth: 0, background: '#fff' }}>
-                  <thead><tr><th>Insumo</th><th>Mudança</th><th className="r">Contado</th><th>Situação</th><th></th></tr></thead>
+                  <thead><tr><th>Insumo</th><th>Mudança</th><th className="r">Contado</th><th style={{ width: '45%' }}>Situação · em qual unidade foi contado?</th></tr></thead>
                   <tbody>
                     {sim.conversoes.map((c) => {
                       const ua = c.un_antes || 'unidade antiga', un = c.un_depois || 'unidade nova'
@@ -382,14 +382,14 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                       return (
                         <tr key={c.insumo_id}>
                           <td>{c.insumo}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>{ua} → {un}{c.fator ? ` · fator ${c.fator}` : ''}{c.conversao_em ? ` · ${fmtD(c.conversao_em)}` : ''}</td>
+                          <td style={{ whiteSpace: 'normal' }}>{ua} → {un}{c.fator ? ` · fator ${c.fator}` : ''}{c.conversao_em ? ` · ${fmtD(c.conversao_em)}` : ''}</td>
                           <td className="r mono">{qtd(c.contada_original)}</td>
-                          <td style={{ whiteSpace: 'normal' }}>{sit}</td>
-                          <td style={{ whiteSpace: 'nowrap' }}>{c.situacao !== 'erro' && c.conversao_id && (<>
-                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'antiga' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'antiga' })}>Contei em {ua}</button>{' '}
-                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'nova' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'nova' })}>Contei em {un}</button>{' '}
+                          <td style={{ whiteSpace: 'normal' }}>{sit}
+                          {c.situacao !== 'erro' && c.conversao_id && (<div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'antiga' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'antiga' })}>Contei em {ua}</button>
+                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'nova' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'nova' })}>Contei em {un}</button>
                             <button className="btn-sec" style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'nao_sei' })}>Não sei</button>
-                          </>)}</td>
+                          </div>)}</td>
                         </tr>
                       )
                     })}
@@ -436,7 +436,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <table className="tbl" style={{ width: '100%', minWidth: 0 }}>
                       <thead><tr><th>Insumo</th><th className="r">Contado</th><th className="r" title="Entradas com data efetiva posterior à contagem">Entradas posteriores</th><th className="r" title="Saídas com data efetiva posterior à contagem">Saídas posteriores</th><th className="r">Saldo hoje</th><th className="r">Saldo final</th><th>Observação</th></tr></thead>
                       <tbody>
-                        {[...sim.itens].sort((a, b) => Number(b.negativo || Math.abs(b.divergencia) > 0.001) - Number(a.negativo || Math.abs(a.divergencia) > 0.001) || a.insumo.localeCompare(b.insumo)).map((x) => (
+                        {sim.itens.filter((x) => x && x.insumo_id).sort((a, b) => Number(b.negativo || Math.abs(b.divergencia) > 0.001) - Number(a.negativo || Math.abs(a.divergencia) > 0.001) || (a.insumo || '').localeCompare(b.insumo || '')).map((x) => (
                           <tr key={x.insumo_id}>
                             <td>{x.insumo}</td>
                             <td className="r mono">{qtd(x.contada)}</td>

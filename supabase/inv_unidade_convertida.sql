@@ -428,8 +428,7 @@ $oe$,
 $ne$,
 
     $of$      'negativo', v_final < 0);$of$,
-    $nf$      'negativo', v_final < 0)
-      || case when v_cx is not null then jsonb_build_object('conversao', v_cx) else '{}'::jsonb end;$nf$,
+    $nf$      'negativo', v_final < 0, 'conversao', v_cx) - (case when v_cx is null then 'conversao' else '' end);  -- 1 objeto por item; sem conversão = igual a hoje (sem a chave)$nf$,
 
     $og$    'itens', v_itens,$og$,
     $ng$    'itens', v_itens,
