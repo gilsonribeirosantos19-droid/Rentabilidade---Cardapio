@@ -253,6 +253,7 @@ Análise feita em 11/12/2026 para não construir a transferência e refazê-la d
 
 | Data | Atualização |
 |---|---|
+| 26/12/2026 | **Tratamento de unidade convertida depois da contagem**: instalado no banco ligado SÓ no Testes (empresas reais sem mudança: lista vazia). Testes no Supabase: U 20/20 + regressões regra v2 18/18, R1d 25/25, gêmeos 13/13, inventário pelo motor 21/21. Tela (declarar a unidade contada) pronta no preview. Ativação nas empresas reais depende de autorização separada. |
 | 26/12/2026 | Mori: Pé de Porco custo corrigido (R$ 1.240 → 15,99), vínculo Masterfrigo → Pé de Porco, Pe Suino inativado, inventário 31/10 cancelado, 2 sachês retirados do 13/12, **13/12 encerrado** (−R$ 141.957, conferido = simulação). Supabase MCP só leitura conectado (conferências feitas direto por mim; alterações seguem com o dono). Achado p/ revisão 30/12: trava de unidade convertida sem caminho de liberação. |
 | 11/12/2026 | Roadmap oficial criado. Decisões do dono: (a) E2.7 antes da R2; (b) estabilização como etapa própria, com pré-requisitos resolvidos antes/dentro da E2.7 (§4); (c) contabilidade iniciada em paralelo. E2.6b parte 1 instalada, testes 19/19, V3 aprovada. |
 | 11/12/2026 | Respostas da contabilidade (Sushi PN) recebidas: Lucro Real trimestral; ST/DIFAL integram; frete rateado pelo valor; data = recebimento. Pendentes de esclarecimento: crédito de ICMS/PIS/COFINS × "integra"; CBS/IBS; transferências CD→loja; mudança de regime; ZFM; precisão. Nenhuma regra implementada. |
