@@ -17,7 +17,7 @@ const TELAS: { modulo: string; grupo?: string; tela: string; full?: boolean }[] 
   { modulo: 'Gestão', tela: 'CMV Teórico × Real' },
   { modulo: 'Gestão', grupo: 'DRE de Compras', tela: 'Demonstrativo' },
   { modulo: 'PDV', tela: 'Faturamento' },
-  { modulo: 'Configurações', tela: 'Geral' },
+  { modulo: 'Configurações', tela: 'Geral', crumb: 'Configurações Gerais' },   // título do cabeçalho desde 08/12
   { modulo: 'Fiscal', tela: 'Monitor NF-e', full: true },
 ]
 
@@ -36,7 +36,7 @@ test.describe('navegação logada', () => {
         // tela cheia (Fiscal) não tem breadcrumb — basta ter renderizado algo e não ter quebrado
         await expect(page.locator('.main')).not.toBeEmpty()
       } else {
-        await expect(page.locator('.topbar .crumb')).toContainText(t.tela, { timeout: 15_000 })
+        await expect(page.locator('.topbar .crumb')).toContainText((t as { crumb?: string }).crumb ?? t.tela, { timeout: 15_000 })
       }
     }
 

@@ -6,6 +6,7 @@ import { useLoja } from '../lib/loja'
 import { Archive, Boxes, ShoppingCart, Percent, TriangleAlert, FileWarning, ClipboardList, ClipboardCheck, FileCheck2, Bell, Store, Layers, ChevronRight } from 'lucide-react'
 import { Panel, KpiStrip, StatusBadge, type Tone } from '../components/ds'
 import { usePerms } from '../lib/perms'
+import { useFechamentoVigente, oficialDoPeriodo } from '../lib/fechamentoOficial'
 import './inicio.css'
 
 type Insumo = { id: string; nome: string; participa_cmv?: string }
@@ -18,7 +19,8 @@ const brl = (v?: number | null) => Number(v || 0).toLocaleString('pt-BR', { styl
 
 export function Inicio() {
   const { tenantId } = useAuth()
-  const { lojas, lojaId } = useLoja()
+  const { lojas, lojasVenda, lojaId } = useLoja()
+  const { data: vigentes = [] } = useFechamentoVigente(tenantId)
   const now = new Date()
   const iniMesISO = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
   const iniMesDia = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`
@@ -92,7 +94,10 @@ export function Inicio() {
   const critico = insumosCmv.filter((i) => { const s = getSaldo(i.id); return (s.quantidade || 0) > 0 && s.minimo != null && (s.quantidade || 0) <= (s.minimo || 0) }).length
   const vSaidaMes = saidasL.filter((s) => (s.criado_em || '') >= iniMesISO && s.tipo === 'consumo').reduce((acc, s) => acc + (s.quantidade || 0) * (getSaldo(s.insumo_id).custo_medio || 0), 0)
   const fatMes = byLoja(faturamentos as { loja_id?: string | null; faturado?: number }[]).reduce((s, f) => s + (f.faturado || 0), 0)
-  const cmvPct = fatMes > 0 ? (vSaidaMes / fatMes * 100).toFixed(1) : null
+  // Regra 26/12: CMV de mês FECHADO = versão vigente do fechamento; mês aberto = provisório (saídas × custo médio atual).
+  const ofMes = oficialDoPeriodo(vigentes, iniMesDia.slice(0, 7), lojaId ? [lojaId] : lojasVenda.map((l) => l.id))
+  const cmvPct = ofMes.tipo === 'oficial' ? (ofMes.faturamento > 0 ? (ofMes.cmv / ofMes.faturamento * 100).toFixed(1) : null)
+    : fatMes > 0 ? (vSaidaMes / fatMes * 100).toFixed(1) : null
 
   // ---- Cobertura (Estoque Crítico / Ruptura Prevista) ----
   const cobertura = useMemo(() => {
@@ -156,7 +161,7 @@ export function Inicio() {
           { key: 'mp', icon: Boxes, label: 'Matéria-prima', value: brl(k.valEst), sub: 'Itens que entram no CMV', tone: k.valEst < 0 ? 'danger' : undefined },
           { key: 'cmp', icon: ShoppingCart, label: 'Compras do mês', value: brl(k.compMes), title: `${k.compSemQtd} entradas nos últimos 7 dias`,
             sub: <>Semana: {brl(k.compSem)}{cmpSem && <span style={{ color: cmpSem.up ? 'var(--ok)' : 'var(--danger)' }}> {cmpSem.up ? '↑' : '↓'}{cmpSem.pct.replace('.', ',')}%</span>}</> },
-          { key: 'cmv', icon: Percent, label: 'CMV real', value: cmvPct != null ? pct(+cmvPct) : '—', tone: cmvAcima ? 'danger' : undefined, sub: cmvPct == null ? 'Sem faturamento no mês' : 'Meta: 28,0%' },
+          { key: 'cmv', icon: Percent, label: ofMes.tipo === 'oficial' ? 'CMV do mês (oficial)' : 'CMV do mês (provisório)', value: cmvPct != null ? pct(+cmvPct) : '—', tone: cmvAcima ? 'danger' : undefined, title: ofMes.tipo === 'oficial' ? 'Fechamento oficial do mês (versão vigente)' : 'Mês aberto: saídas de consumo × custo médio atual ÷ faturamento. O oficial sai no fechamento.', sub: cmvPct == null ? 'Sem faturamento no mês' : 'Meta: 28,0%' },
           { key: 'ps', icon: TriangleAlert, label: 'Perdas da semana', value: k.perdSem, tone: k.perdSem > 0 ? 'danger' : undefined,
             sub: cmpPerd ? <span style={{ color: cmpPerd.good ? 'var(--ok)' : 'var(--danger)' }}>{cmpPerd.good ? '↓' : '↑'} {cmpPerd.pct.replace('.', ',')}% vs semana anterior</span> : 'registros' },
           { key: 'pm', icon: FileWarning, label: 'Perdas do mês', value: k.perdMes, tone: k.perdMes > 0 ? 'danger' : undefined, sub: 'registros' },
@@ -187,7 +192,7 @@ export function Inicio() {
               <li className={go ? 'go' : undefined} onClick={go}><span className={'dot ' + (critico > 0 ? 't-warn' : 't-ok')} /><span className="lbl">Estoque crítico<small>Abaixo do mínimo</small></span><span className={'n' + (critico > 0 ? ' t-warn' : '')}>{critico}</span><span className="chev">{go && <ChevronRight size={15} />}</span></li>
             </> })()}
             <li><span className="dot t-ok" /><span className="lbl">Inventários atrasados<small>Tudo em dia</small></span><span className="n">0</span><span className="chev" /></li>
-            {cmvAcima && <li><span className="dot t-danger" /><span className="lbl">CMV acima da meta<small>CMV real {pct(+cmvPct!)} · meta 28,0%</small></span><span className="n t-danger">!</span><span className="chev" /></li>}
+            {cmvAcima && <li><span className="dot t-danger" /><span className="lbl">CMV acima da meta<small>CMV do mês {pct(+cmvPct!)}{ofMes.tipo === 'oficial' ? ' (oficial)' : ' (provisório)'} · meta 28,0%</small></span><span className="n t-danger">!</span><span className="chev" /></li>}
           </ul>
         </Panel>
 
@@ -212,7 +217,7 @@ export function Inicio() {
       <Panel icon={Store} title="Posição por unidade" sub="— mês atual" right={lojasFilt.length === lojas.length ? `${lojas.length} unidades` : `Exibindo ${lojasFilt.length} loja(s)`} flush className="inc2-unid">
         <div className="inc2-scroll">
           <table className="ds-tbl">
-            <thead><tr><th>Unidade</th><th className="r">Valor do estoque</th><th className="r">Compras do mês</th><th className="r">CMV (R$)</th><th className="r">Fora do CMV</th><th className="r">Perdas (R$)</th><th className="r">CMV real</th><th className="r">Inventários</th></tr></thead>
+            <thead><tr><th>Unidade</th><th className="r">Valor do estoque</th><th className="r">Compras do mês</th><th className="r" title="Compras do mês dos itens que entram no CMV (não é o CMV apurado)">Compras MP (R$)</th><th className="r">Fora do CMV</th><th className="r">Perdas (R$)</th><th className="r" title="Provisório: consumo do mês × custo médio atual ÷ faturamento. O CMV oficial sai no fechamento.">CMV prov.</th><th className="r">Inventários</th></tr></thead>
             <tbody>
               {lojasFilt.length === 0 ? <tr><td colSpan={8} className="ds-empty">Sem lojas cadastradas</td></tr>
                 : lojasFilt.map((loja) => {

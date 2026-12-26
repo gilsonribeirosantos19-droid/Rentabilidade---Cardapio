@@ -8,6 +8,7 @@ import { custoDoInsumo } from '../lib/cost'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brlZero as brl } from '../lib/format'
+import { useFechamentoVigente, oficialDoPeriodo, competenciaExata, mesBR } from '../lib/fechamentoOficial'
 import './cmv.css'
 
 type Insumo = { id: string; nome?: string; categoria?: string; unidade_medida?: string; unidade_compra?: string; rendimento_pct?: number }
@@ -48,7 +49,8 @@ const PERIODO_TIPO: Record<string, string> = { 'Personalizado': 'periodo', 'Mês
 
 export function CmvTeoricoReal() {
   const { tenantId } = useAuth()
-  const { lojaId, cdIds } = useLoja()
+  const { lojaId, cdIds, lojasVenda } = useLoja()
+  const { data: vigentes = [] } = useFechamentoVigente(tenantId)
   const ini = periodoRange('mes_atual')!
   const [de, setDe] = useState(ini.de)
   const [ate, setAte] = useState(ini.ate)
@@ -233,6 +235,15 @@ export function CmvTeoricoReal() {
     return { totalFat, totalTeo, totalReal, dif, divPct, insAll, comDiv, rows }
   }, [data, cmRows, lojaId, cdIds, de, ate])
 
+  // Mês fechado → o "Real" do comparativo é o CMV OFICIAL da versão vigente (regra 26/12). Linhas por insumo seguem pelas saídas.
+  const oficial = useMemo(() => oficialDoPeriodo(vigentes, competenciaExata(de, ate), lojaId ? [lojaId] : lojasVenda.map((l) => l.id)), [vigentes, de, ate, lojaId, lojasVenda])
+  const kb = useMemo(() => {
+    if (!calc) return null
+    if (oficial.tipo !== 'oficial') return { fat: calc.totalFat, real: calc.totalReal, dif: calc.dif, divPct: calc.divPct }
+    const dif = oficial.cmv - calc.totalTeo
+    return { fat: oficial.faturamento, real: oficial.cmv, dif, divPct: calc.totalTeo > 0 ? dif / calc.totalTeo * 100 : 0 }
+  }, [calc, oficial])
+
   const rows = useMemo(() => {
     if (!calc) return []
     let r = calc.rows
@@ -294,12 +305,19 @@ export function CmvTeoricoReal() {
       </div>
 
       <div className="kbar">
-        <div className="it"><span className="k">Faturamento</span><span className="v">{brl(calc?.totalFat)}</span></div>
+        <div className="it"><span className="k">Faturamento</span><span className="v">{brl(kb?.fat)}</span></div>
         <div className="it"><span className="k">CMV Teórico</span><span className="v">{brl(calc?.totalTeo)}</span></div>
-        <div className="it"><span className="k">CMV Real</span><span className="v">{brl(calc?.totalReal)}</span></div>
-        <div className="it"><span className="k">Diferença</span><span className="v" style={{ color: (calc?.dif ?? 0) > 0 ? '#e11d48' : (calc?.dif ?? 0) < 0 ? '#16a34a' : '#0f172a' }}>{calc ? (calc.dif >= 0 ? '+' : '') + brl(calc.dif) : 'R$ 0,00'}</span></div>
-        <div className="it"><span className="k">Divergência</span><span className="v" style={{ color: Math.abs(calc?.divPct ?? 0) > 10 ? '#e11d48' : Math.abs(calc?.divPct ?? 0) > 5 ? '#f97316' : '#16a34a' }}>{(calc && calc.divPct >= 0 ? '+' : '') + (calc?.divPct ?? 0).toFixed(1)}%</span></div>
+        <div className="it" data-cmv-real={oficial.tipo}><span className="k">{oficial.tipo === 'oficial' ? 'CMV Real (oficial)' : 'CMV Real (provisório)'}</span><span className="v">{brl(kb?.real)}</span></div>
+        <div className="it"><span className="k">Diferença</span><span className="v" style={{ color: (kb?.dif ?? 0) > 0 ? '#e11d48' : (kb?.dif ?? 0) < 0 ? '#16a34a' : '#0f172a' }}>{kb ? (kb.dif >= 0 ? '+' : '') + brl(kb.dif) : 'R$ 0,00'}</span></div>
+        <div className="it"><span className="k">Divergência</span><span className="v" style={{ color: Math.abs(kb?.divPct ?? 0) > 10 ? '#e11d48' : Math.abs(kb?.divPct ?? 0) > 5 ? '#f97316' : '#16a34a' }}>{(kb && kb.divPct >= 0 ? '+' : '') + (kb?.divPct ?? 0).toFixed(1)}%</span></div>
         <div className="it"><span className="k">Prod. c/ divergência</span><span className="v" style={{ color: '#f97316' }}>{calc?.comDiv ?? 0} / {calc?.insAll ?? 0}</span></div>
+      </div>
+      <div data-cmv-fonte={oficial.tipo} style={{ fontSize: 12, color: '#475569', margin: '-4px 2px 8px' }}>
+        {oficial.tipo === 'oficial'
+          ? <>CMV Real e faturamento = <b>fechamento oficial de {mesBR(oficial.competencia)}</b> ({oficial.versoes.length === 1 ? 'versão vigente ' + oficial.versoes[0].numero : 'versões vigentes de ' + oficial.versoes.length + ' lojas'}). As linhas por insumo abaixo mostram o consumo pelas saídas (movimento) e não somam o CMV oficial, que é apurado por inventário.</>
+          : oficial.tipo === 'parcial'
+            ? <>Provisório: {mesBR(oficial.competencia)} fechado em {oficial.fechadas} de {oficial.total} lojas — o oficial só aparece com todas fechadas. CMV Real = saídas do período × custo médio.</>
+            : <>Provisório: CMV Real = saídas do período × custo médio. O oficial aparece quando o período for um mês inteiro já fechado.</>}
       </div>
 
       <div className="tbl-card">
@@ -310,7 +328,7 @@ export function CmvTeoricoReal() {
                 <th rowSpan={2} style={{ width: 280 }}>Insumo</th>
                 <th rowSpan={2} style={{ width: 40 }}>UN.</th>
                 <th colSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,.12)' }}>Consumo Teórico (Ficha)</th>
-                <th colSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,.12)' }}>Consumo Real (Estoque)</th>
+                <th colSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,.12)' }}>Consumo pelas saídas (movimento)</th>
                 <th rowSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,.12)', width: 90 }}>%</th>
                 <th colSpan={2} style={{ textAlign: 'center', borderLeft: '1px solid rgba(255,255,255,.12)' }}>Diferença</th>
               </tr>
