@@ -314,13 +314,16 @@ export function CmvTeoricoReal() {
       </div>
       <div data-cmv-fonte={oficial.tipo} style={{ fontSize: 12, color: '#475569', margin: '-4px 2px 8px' }}>
         {oficial.tipo === 'oficial'
-          ? <>CMV Real e faturamento = <b>fechamento oficial de {mesBR(oficial.competencia)}</b> ({oficial.versoes.length === 1 ? 'versão vigente ' + oficial.versoes[0].numero : 'versões vigentes de ' + oficial.versoes.length + ' lojas'}). As linhas por insumo abaixo mostram o consumo pelas saídas (movimento) e não somam o CMV oficial, que é apurado por inventário.</>
+          ? <>CMV Real e faturamento = <b>fechamento oficial de {mesBR(oficial.competencia)}</b> ({oficial.versoes.length === 1 ? 'versão vigente ' + oficial.versoes[0].numero : 'versões vigentes de ' + oficial.versoes.length + ' lojas'}).</>
           : oficial.tipo === 'parcial'
             ? <>Provisório: {mesBR(oficial.competencia)} fechado em {oficial.fechadas} de {oficial.total} lojas — o oficial só aparece com todas fechadas. CMV Real = saídas do período × custo médio.</>
             : <>Provisório: CMV Real = saídas do período × custo médio. O oficial aparece quando o período for um mês inteiro já fechado.</>}
       </div>
 
       <div className="tbl-card">
+        <div data-aviso-linhas style={{ padding: '8px 12px', fontSize: 12, color: '#334155', background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+          <b>As linhas abaixo não são o detalhamento do CMV oficial.</b> Mostram o consumo pelas saídas lançadas (movimento) × custo médio. O CMV oficial é apurado por inventário (estoque inicial + compras ± transferências − estoque final) e o detalhe por item fica no Fechamento de Custo.
+        </div>
         <div className="tbl-scroll">
           <table>
             <thead>

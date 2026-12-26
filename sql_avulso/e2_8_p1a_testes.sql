@@ -310,8 +310,8 @@ begin
   insert into pg_temp.resultado values ('Z01 tenant de testes intacto, nada de teste sobrou',
     v_snap0 = v_snap1
     and not exists (select 1 from public.insumos where tenant_id = T and nome like 'TESTE_E2_8%')
-    and not exists (select 1 from public.fechamento_versoes where tenant_id = T)
-    and not exists (select 1 from public.estoque_marco_inicial where tenant_id = T)
+    and not exists (select 1 from public.fechamento_versoes where tenant_id = T and loja_id = v_l)   -- a loja de prova (Loja Teste 3) tem fechamento real de propósito
+    and not exists (select 1 from public.estoque_marco_inicial where tenant_id = T and loja_id = v_l)
     and not exists (select 1 from public.permissoes_especiais where tenant_id = T and motivo = 'TESTE_E2_8')
     and to_regprocedure('public._teste_e2_8_falha()') is null, '');
 end $$;
