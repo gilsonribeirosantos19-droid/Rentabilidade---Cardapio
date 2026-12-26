@@ -9,7 +9,10 @@ import { usePortalLoja } from './portalLoja'
 // (NPS, Google, Clube, CMV, R$/Peixe, R$/kg Camarão). Cada um com valor + meta.
 // A meta do Clube é automática (50% da meta de faturamento) — não se digita aqui.
 
-type Row = { indicador: string; valor?: number | null; meta?: number | null; atualizado_em?: string }
+type Row = { indicador: string; valor?: number | null; meta?: number | null; atualizado_em?: string; referencia?: string | null }
+
+// CMV do painel é MANUAL (dono 26/12): fica com o mês de referência e a origem visíveis na TV
+const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
 
 // tipo: brl (R$), num (inteiro), dec (decimal, ex nota), pct (%)
 const INDS: { key: string; label: string; hint?: string; tipo: 'brl' | 'num' | 'dec' | 'pct'; metaAuto?: boolean; metaDefault?: number }[] = [
@@ -32,6 +35,7 @@ export function PortalIndicadores() {
   const qc = useQueryClient()
   const [val, setVal] = useState<Record<string, string>>({})
   const [meta, setMeta] = useState<Record<string, string>>({})
+  const [refCmv, setRefCmv] = useState('')
   const { toast, setToast, showToast } = useToastErr(2600, 5000)
 
   const { data: rows = [] } = useQuery({ queryKey: ['pind', tenantId, lojaId], enabled: !!tenantId && !!lojaId, queryFn: async () => { const { data } = await supabase.from('painel_indicadores').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId!); return (data ?? []) as Row[] } })
@@ -41,13 +45,14 @@ export function PortalIndicadores() {
   useEffect(() => {
     const v: Record<string, string> = {}, m: Record<string, string> = {}
     INDS.forEach((i) => { v[i.key] = toStr(rowMap[i.key]?.valor); m[i.key] = toStr(rowMap[i.key]?.meta ?? (rowMap[i.key] ? null : i.metaDefault)) })
-    setVal(v); setMeta(m)
+    setVal(v); setMeta(m); setRefCmv(rowMap.cmv?.referencia || mesAnterior())
   }, [rowMap])
 
   const salvar = useMutation({
     mutationFn: async () => {
       if (!lojaId) throw new Error('Sua conta não está ligada a uma loja.')
-      const up = INDS.map((i) => ({ tenant_id: tenantId, loja_id: lojaId, indicador: i.key, valor: parseNum(val[i.key]) || null, meta: i.metaAuto ? null : (parseNum(meta[i.key]) || null), atualizado_em: new Date().toISOString() }))
+      if (parseNum(val.cmv) && !/^\d{4}-(0[1-9]|1[0-2])$/.test(refCmv)) throw new Error('Informe o mês de referência do CMV.')
+      const up = INDS.map((i) => ({ tenant_id: tenantId, loja_id: lojaId, indicador: i.key, valor: parseNum(val[i.key]) || null, meta: i.metaAuto ? null : (parseNum(meta[i.key]) || null), atualizado_em: new Date().toISOString(), referencia: i.key === 'cmv' && parseNum(val.cmv) ? refCmv : null }))
       const { error } = await supabase.from('painel_indicadores').upsert(up, { onConflict: 'tenant_id,loja_id,indicador' }); if (error) throw error
     },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pind'] }); showToast('Indicadores salvos! O painel já atualiza.') },
@@ -68,7 +73,13 @@ export function PortalIndicadores() {
           <tbody>
             {INDS.map((i) => (
               <tr key={i.key}>
-                <td><div style={{ fontWeight: 600 }}>{i.label}</div>{i.hint && <div style={{ fontSize: 11.5, color: '#94a3b8' }}>{i.hint}</div>}</td>
+                <td><div style={{ fontWeight: 600 }}>{i.label}</div>{i.hint && <div style={{ fontSize: 11.5, color: '#94a3b8' }}>{i.hint}</div>}
+                  {i.key === 'cmv' && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4, fontSize: 11.5, color: '#475569' }}>
+                      Mês de referência <input type="month" className="p-field" style={{ width: 140, height: 26 }} value={refCmv} onChange={(e) => setRefCmv(e.target.value)} />
+                    </label>
+                  )}
+                </td>
                 <td>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     {prefixo(i.tipo) && <span style={{ color: '#94a3b8', fontSize: 13 }}>{prefixo(i.tipo)}</span>}

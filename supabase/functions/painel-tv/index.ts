@@ -69,7 +69,10 @@ Deno.serve(async (req) => {
   const { data: metaSem } = await supabase.from('metas_semana').select('dia_semana,valor,canal').eq('tenant_id', tenant).eq('loja_id', lojaId)
   const { data: metaExc } = await supabase.from('metas_excecao').select('data,valor').eq('tenant_id', tenant).eq('loja_id', lojaId).gte('data', ini).lte('data', hoje)
   const { data: rec } = await supabase.from('recebimento_vendas').select('data,faturado,pessoas,qtd_comandas').eq('tenant_id', tenant).eq('loja_id', lojaId).eq('status', 'processado').gte('data', ini).lte('data', hoje)
-  const { data: inds } = await supabase.from('painel_indicadores').select('indicador,valor,meta').eq('tenant_id', tenant).eq('loja_id', lojaId)
+  // referencia (mês do CMV manual) + atualizado_em = origem visível no painel. Sem a coluna nova → lê como antes.
+  let inds: any[] | null; let eInds: unknown
+  ;({ data: inds, error: eInds } = await supabase.from('painel_indicadores').select('indicador,valor,meta,referencia,atualizado_em').eq('tenant_id', tenant).eq('loja_id', lojaId))
+  if (eInds) ({ data: inds } = await supabase.from('painel_indicadores').select('indicador,valor,meta,atualizado_em').eq('tenant_id', tenant).eq('loja_id', lojaId))
 
   const semMap: Record<string, number> = {}; const canais: string[] = []
   for (const s of metaSem || []) { const c = (s as any).canal || 'total'; semMap[`${(s as any).dia_semana}|${c}`] = Number((s as any).valor) || 0; if (c !== 'total' && (Number((s as any).valor) || 0) > 0 && !canais.includes(c)) canais.push(c) }
@@ -96,8 +99,8 @@ Deno.serve(async (req) => {
   // ticket GERAL da loja = Total Faturado ÷ Comandas (regra do iComanda pro ticket da loja)
   const tk = recMap[hoje]?.com ? recMap[hoje].fat / recMap[hoje].com : 0
 
-  const indMap: Record<string, { valor: number | null; meta: number | null }> = {}
-  for (const i of inds || []) indMap[(i as any).indicador] = { valor: (i as any).valor, meta: (i as any).meta }
+  const indMap: Record<string, { valor: number | null; meta: number | null; referencia?: string | null; atualizado_em?: string | null }> = {}
+  for (const i of inds || []) indMap[(i as any).indicador] = { valor: (i as any).valor, meta: (i as any).meta, referencia: (i as any).referencia ?? null, atualizado_em: (i as any).atualizado_em ?? null }
   const clubeMetaAuto = mes.meta * 0.5   // meta do clube = 50% da meta de faturamento do mês
 
   // ---- RANKING DE GARÇONS (ao vivo do iComanda) — ticket do dia + acumulado do mês ----
