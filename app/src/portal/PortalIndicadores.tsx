@@ -11,8 +11,7 @@ import { usePortalLoja } from './portalLoja'
 
 type Row = { indicador: string; valor?: number | null; meta?: number | null; atualizado_em?: string; referencia?: string | null }
 
-// CMV do painel é MANUAL (dono 26/12): fica com o mês de referência e a origem visíveis na TV
-const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` }
+// CMV do painel é MANUAL (dono 26/12): fica com o mês de referência e a origem visíveis na TV (mês nunca é suposto)
 
 // tipo: brl (R$), num (inteiro), dec (decimal, ex nota), pct (%)
 const INDS: { key: string; label: string; hint?: string; tipo: 'brl' | 'num' | 'dec' | 'pct'; metaAuto?: boolean; metaDefault?: number }[] = [
@@ -45,7 +44,7 @@ export function PortalIndicadores() {
   useEffect(() => {
     const v: Record<string, string> = {}, m: Record<string, string> = {}
     INDS.forEach((i) => { v[i.key] = toStr(rowMap[i.key]?.valor); m[i.key] = toStr(rowMap[i.key]?.meta ?? (rowMap[i.key] ? null : i.metaDefault)) })
-    setVal(v); setMeta(m); setRefCmv(rowMap.cmv?.referencia || mesAnterior())
+    setVal(v); setMeta(m); setRefCmv(rowMap.cmv?.referencia || '')   // NUNCA pré-preenche: registro antigo sem mês continua sem mês até alguém informar
   }, [rowMap])
 
   const salvar = useMutation({
