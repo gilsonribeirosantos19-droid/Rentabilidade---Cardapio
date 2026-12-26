@@ -6,6 +6,7 @@ import { login, abrirTela, temCredenciais } from './helpers'
 // navegador (nada é gravado no banco). Roda no tenant de Testes (robô), "Todas as lojas" = Loja Teste 1 + 2.
 const L1 = '4f0f604a-b378-438f-a058-e9d67db48fe0'
 const L2 = 'd6b18dee-f53a-449f-994e-55cf048f105e'
+const L3 = 'c12f5e39-7196-4bc6-8a49-88bce9334a7d'   // Loja Teste 3 (Prova Fechamento) — tem 11/2026 fechado de verdade desde 26/12
 
 const hoje = new Date()
 const ant = new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1)
@@ -22,24 +23,24 @@ async function simularVigentes(page: Page, linhas: unknown[]) {
   })
 }
 
-async function abrirCmvMesAnterior(page: Page) {
+async function abrirCmvMesAnterior(page: Page, periodo = 'Mês Anterior') {
   await login(page)
   await abrirTela(page, 'Gestão', 'CMV Teórico × Real')
   await expect(page.locator('[data-cmv-real]')).toBeVisible({ timeout: 20_000 })
   await page.locator('.ds-field').filter({ hasText: 'Período' }).locator('input, button').first().click()
-  await page.getByText('Mês Anterior', { exact: true }).last().click()
+  await page.getByText(periodo, { exact: true }).last().click()
 }
 
 test.describe('CMV oficial × fechamento vigente', () => {
   test.skip(!temCredenciais, 'sem credenciais E2E')
 
   test('mês fechado em todas as lojas → Real = soma das versões vigentes', async ({ page }) => {
-    await simularVigentes(page, [versao(L1, 1234.56, 6000, 2), versao(L2, 765.44, 4000)])
+    await simularVigentes(page, [versao(L1, 1234.56, 6000, 2), versao(L2, 765.44, 4000), versao(L3, 100, 0)])
     await abrirCmvMesAnterior(page)
     const real = page.locator('[data-cmv-real]')
     await expect(real).toHaveAttribute('data-cmv-real', 'oficial', { timeout: 20_000 })
     await expect(real).toContainText('CMV Real (oficial)')
-    await expect(real).toContainText('2.000,00')
+    await expect(real).toContainText('2.100,00')
     await expect(page.locator('.kbar .it').filter({ hasText: 'Faturamento' })).toContainText('10.000,00')
     await expect(page.locator('[data-cmv-fonte]')).toContainText(`fechamento oficial de ${MES}`)
     await page.screenshot({ path: 'e2e-evidencias/cmv/1-oficial.png', fullPage: false })
@@ -50,13 +51,13 @@ test.describe('CMV oficial × fechamento vigente', () => {
     await abrirCmvMesAnterior(page)
     await expect(page.locator('[data-cmv-real]')).toHaveAttribute('data-cmv-real', 'parcial', { timeout: 20_000 })
     await expect(page.locator('[data-cmv-real]')).toContainText('CMV Real (provisório)')
-    await expect(page.locator('[data-cmv-fonte]')).toContainText(`${MES} fechado em 1 de 2 lojas`)
+    await expect(page.locator('[data-cmv-fonte]')).toContainText(`${MES} fechado em 1 de 3 lojas`)
     await expect(page.locator('[data-cmv-real]')).not.toContainText('1.234,56')
     await page.screenshot({ path: 'e2e-evidencias/cmv/2-parcial.png', fullPage: false })
   })
 
-  test('sem fechamento (banco real do Testes) → provisório; Visão geral rotula CMV do mês como provisório', async ({ page }) => {
-    await abrirCmvMesAnterior(page)
+  test('sem fechamento (banco real do Testes, mês atual) → provisório; Visão geral rotula CMV do mês como provisório', async ({ page }) => {
+    await abrirCmvMesAnterior(page, 'Mês Atual')
     await expect(page.locator('[data-cmv-real]')).toHaveAttribute('data-cmv-real', 'provisorio', { timeout: 20_000 })
     await expect(page.locator('[data-cmv-real]')).toContainText('CMV Real (provisório)')
     await page.screenshot({ path: 'e2e-evidencias/cmv/3-provisorio.png', fullPage: false })
