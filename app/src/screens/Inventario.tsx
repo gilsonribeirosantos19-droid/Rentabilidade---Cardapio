@@ -29,7 +29,10 @@ type SimInv = {
   loja?: string; data_contagem: string; nivel: 'ok' | 'bloqueado'; bloqueios: string[]; orientacoes: string[]; avisos: string[]; assinatura: string
   totais: { contados: number; nao_contados: number; contados_zero: number; sem_mudanca: number; faltas: number; faltas_valor: number; sobras: number; sobras_valor: number; negativos: number; divergencias: number }
   itens: SimItem[]
+  conversoes?: SimConv[]
 }
+// item com unidade convertida depois da contagem: a pessoa declara em que unidade contou (o banco converte pelo fator registrado)
+type SimConv = { insumo_id: string; insumo: string; conversao_id: string | null; conversao_em: string | null; fator: number | null; un_antes: string | null; un_depois: string | null; contada_original: number; situacao: 'ok' | 'aguarda_declaracao' | 'nao_sei' | 'erro'; motivo: string | null; unidade_declarada: 'antiga' | 'nova' | 'nao_sei' | null; declarada_por: string | null; declarada_em: string | null; contada_convertida: number | null }
 type Posicao = { insumo_id: string; posicao_na_data: number; mov_depois: number; custo: number; ajuste_lancado: number | null; encerrado_motor: boolean }
 type Ocorr = { id: string; insumo_id: string; tipo: 'saldo_negativo' | 'divergencia_estrutural'; quantidade: number; situacao: string }
 const OCORR_LABEL: Record<string, string> = { saldo_negativo: 'Saldo negativo após o inventário', divergencia_estrutural: 'Saldo guardado ≠ histórico de movimentações' }
@@ -300,6 +303,16 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     onSuccess: () => { setSim(null); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /inv-|sald|entrad|said/i.test(k) } }); showToast('Inventário encerrado e estoque ajustado.', 'ok'); onBack() },
     onError: (e: Error) => showToast('Erro: ' + e.message, 'err'),
   })
+  // UNIDADE CONVERTIDA DEPOIS DA CONTAGEM: declarar em qual unidade foi contado e simular de novo (nada vem escolhido por padrão)
+  const declMut = useMutation({
+    mutationFn: async (p: { c: SimConv; un: 'antiga' | 'nova' | 'nao_sei' }) => {
+      if (p.un === 'nao_sei' && !confirm(`${p.c.insumo}: marcar que não dá para confirmar a unidade da contagem?\n\nO inventário continua bloqueado. O item precisa ser recontado na unidade nova (${p.c.un_depois || ''}) ou ficar sem contagem neste inventário.`)) throw new Error('__cancel__')
+      const { error } = await supabase.rpc('declarar_unidade_contagem', { p_inventario_id: invId, p_insumo_id: p.c.insumo_id, p_conversao_id: p.c.conversao_id, p_unidade: p.un })
+      if (error) throw error
+    },
+    onSuccess: () => { encMut.mutate() },
+    onError: (e: Error) => { if (e.message !== '__cancel__') showToast('Erro: ' + e.message, 'err') },
+  })
   // REABRIR: permissão especial por loja (concedida pela diretoria em Usuários) + justificativa
   const { data: podeReabrir = false } = useQuery({
     queryKey: ['inv-pode-reabrir', inv?.loja_id], enabled: !!inv?.loja_id && !isAtivo,
@@ -352,6 +365,38 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
         <div className="ov" onClick={() => { if (!confMut.isPending) setSim(null) }}>
           <div className="modal" style={{ maxWidth: 860, width: 'min(860px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
             <h2>Encerrar inventário{sim.loja ? ` — ${sim.loja}` : ''} · {fmtD(sim.data_contagem)}</h2>
+            {!!sim.conversoes?.length && (
+              <div data-testid="inv-conversoes" style={{ border: '1px solid #c7d2fe', background: '#eef2ff', borderRadius: 8, padding: '10px 12px', marginBottom: 10, fontSize: 12.5 }}>
+                <b style={{ color: '#3730a3' }}>Unidade alterada depois da contagem</b>
+                <div style={{ color: '#475569', margin: '2px 0 8px' }}>Informe, item por item, em qual unidade a contagem foi feita. A contagem digitada não é alterada: o sistema converte pelo fator registrado na conversão. <b>Se não tiver certeza, marque “Não sei”</b> e peça a recontagem — não escolha por suposição.</div>
+                <table className="tbl" style={{ width: '100%', minWidth: 0, background: '#fff' }}>
+                  <thead><tr><th>Insumo</th><th>Mudança</th><th className="r">Contado</th><th>Situação</th><th></th></tr></thead>
+                  <tbody>
+                    {sim.conversoes.map((c) => {
+                      const ua = c.un_antes || 'unidade antiga', un = c.un_depois || 'unidade nova'
+                      const ocupado = declMut.isPending || encMut.isPending || confMut.isPending
+                      const sit = c.situacao === 'erro' ? <span style={{ color: '#b91c1c', fontWeight: 600 }}>Erro na conversão: {c.motivo} — corrigir pela origem (não há liberação)</span>
+                        : c.situacao === 'nao_sei' ? <span style={{ color: '#b45309', fontWeight: 600 }}>Conferência solicitada: reconte na unidade nova ({un}) ou apague a contagem do item</span>
+                        : c.situacao === 'aguarda_declaracao' ? <span style={{ color: '#b45309', fontWeight: 600 }}>Falta informar a unidade{c.motivo ? ` (${c.motivo})` : ''}</span>
+                        : <span style={{ color: '#15803d' }}>Contado em {c.unidade_declarada === 'antiga' ? ua : un} = <b className="mono">{qtd(c.contada_convertida)} {un}</b>{c.declarada_por ? ` · informado por ${c.declarada_por}` : ''}</span>
+                      return (
+                        <tr key={c.insumo_id}>
+                          <td>{c.insumo}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{ua} → {un}{c.fator ? ` · fator ${c.fator}` : ''}{c.conversao_em ? ` · ${fmtD(c.conversao_em)}` : ''}</td>
+                          <td className="r mono">{qtd(c.contada_original)}</td>
+                          <td style={{ whiteSpace: 'normal' }}>{sit}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>{c.situacao !== 'erro' && c.conversao_id && (<>
+                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'antiga' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'antiga' })}>Contei em {ua}</button>{' '}
+                            <button className={c.situacao === 'ok' && c.unidade_declarada === 'nova' ? 'btn-pri' : 'btn-sec'} style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'nova' })}>Contei em {un}</button>{' '}
+                            <button className="btn-sec" style={{ height: 26, padding: '0 8px', fontSize: 12 }} disabled={ocupado} onClick={() => declMut.mutate({ c, un: 'nao_sei' })}>Não sei</button>
+                          </>)}</td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {sim.nivel === 'bloqueado' ? (
               <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 14px', color: '#991b1b', fontSize: 13 }}>
                 <b>Não é possível encerrar.</b>
