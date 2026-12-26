@@ -32,6 +32,7 @@ async function escolherLoja(page: Page, nome: string) {
   await page.locator('.tb2-unit').click()
   await page.locator('.tb2-unit-pop li').filter({ hasText: nome }).first().click()
 }
+async function filtrar(page: Page) { await page.locator('input[placeholder^="Insumo ou c"]').fill(nomeItem) }
 async function preencher(page: Page, qtd: string, motivo: string) {
   await page.getByRole('button', { name: 'Nova saída' }).click()
   const modal = page.locator('.modal').filter({ hasText: 'Nova Saída' })
@@ -74,6 +75,9 @@ test.describe('E2.7 — telas com permissão (tenant de Testes)', () => {
   })
 
   test.afterAll(async () => {
+    // mesmo se algum teste falhar: estorna o que ficou efetivado e inativa o item
+    if (ins) for (const r of (await regs()).filter((x) => x.situacao === 'efetivada'))
+      await sb.rpc('estornar_transferencia', { p: { transferencia_id: r.id, motivo: 'Limpeza da homologação das telas E2.7', chave: 'limpa-' + r.id } })
     if (ins) await sb.from('insumos').update({ ativo: false }).eq('id', ins)
   })
 
@@ -104,6 +108,7 @@ test.describe('E2.7 — telas com permissão (tenant de Testes)', () => {
     expect(Number(r[0].quantidade)).toBe(3); expect(Number(r[0].custo_unitario)).toBe(5); expect(Number(r[0].valor)).toBe(15)
     expect(await saldo(ORIGEM), 'origem = simulação').toEqual({ q: 7, c: 5 })
     expect(await saldo(DESTINO), 'destino = simulação').toEqual({ q: 3, c: 5 })
+    await filtrar(page)
     const linha = page.locator('tr').filter({ hasText: nomeItem })
     await expect(linha.first()).toBeVisible({ timeout: 15000 })
     await page.screenshot({ path: SHOT + '2_transferencia_gravada.png' })
@@ -145,6 +150,7 @@ test.describe('E2.7 — telas com permissão (tenant de Testes)', () => {
     await login(page)
     await abrirTela(page, 'Estoque', 'Saídas', 'Lançamentos')
     await escolherLoja(page, nomes[ORIGEM])
+    await filtrar(page)
     const linha = page.locator('tr').filter({ hasText: nomeItem }).filter({ has: page.locator('button[title^="Estornar"]') })
     await expect(linha).toHaveCount(1, { timeout: 20000 })
     await linha.locator('button[title^="Estornar"]').click()
@@ -162,12 +168,54 @@ test.describe('E2.7 — telas com permissão (tenant de Testes)', () => {
     await expect(page.locator('tr').filter({ hasText: nomeItem }).getByText('Estornada')).toBeVisible({ timeout: 20000 })
     await page.screenshot({ path: SHOT + '4_estorno.png' })
   })
+
+  test('6: conexão cai depois de gravar — tela diz que não sabe, reenvio registra uma única vez (transferência e estorno)', async ({ page }) => {
+    await login(page)
+    await abrirTela(page, 'Estoque', 'Saídas', 'Lançamentos')
+    await escolherLoja(page, nomes[ORIGEM])
+    const antes = (await regs()).length
+    const o0 = await saldo(ORIGEM)
+    await preencher(page, '2', 'Homologação E2.7 — conexão caiu')
+    const conf = page.locator('.modal').filter({ hasText: 'Confirmar transferência' })
+    await expect(conf).toBeVisible({ timeout: 15000 })
+    // a requisição CHEGA ao banco (grava), mas a resposta se perde no caminho
+    let cortes = 0
+    await page.route('**/rest/v1/rpc/transferir_estoque', async (route) => { if (cortes++ === 0) { await route.fetch(); await route.abort('internetdisconnected') } else await route.continue() })
+    await conf.getByRole('button', { name: 'Confirmar transferência' }).click()
+    await expect(conf.getByText(/Sem resposta do servidor/)).toBeVisible({ timeout: 15000 })
+    await expect(conf.getByText('A transferência não foi gravada.')).toHaveCount(0)
+    await page.screenshot({ path: SHOT + '6_conexao_caiu.png' })
+    expect((await regs()).length, 'a 1ª tentativa gravou no banco').toBe(antes + 1)
+    await conf.getByRole('button', { name: 'Confirmar transferência' }).click()
+    await expect(page.locator('.toast')).toHaveText(/registrada uma única vez/, { timeout: 15000 })
+    await page.screenshot({ path: SHOT + '7_reenvio_uma_vez.png' })
+    expect((await regs()).length, 'reenvio não grava de novo').toBe(antes + 1)
+    expect(await saldo(ORIGEM), 'origem baixou uma vez só').toEqual({ q: o0.q - 2, c: 5 })
+    await page.unroute('**/rest/v1/rpc/transferir_estoque')
+
+    // estorno com a conexão caindo do mesmo jeito
+    await filtrar(page)
+    const linha = page.locator('tr').filter({ hasText: nomeItem }).filter({ has: page.locator('button[title^="Estornar"]') })
+    await expect(linha).toHaveCount(1, { timeout: 20000 })
+    await linha.locator('button[title^="Estornar"]').click()
+    const m = page.locator('.modal').filter({ hasText: 'Estornar transferência' })
+    await m.locator('textarea').fill('Homologação E2.7 — estorno com conexão caindo')
+    let cortesE = 0
+    await page.route('**/rest/v1/rpc/estornar_transferencia', async (route) => { if (cortesE++ === 0) { await route.fetch(); await route.abort('internetdisconnected') } else await route.continue() })
+    await m.getByRole('button', { name: 'Estornar' }).click()
+    await expect(m.getByText(/Sem resposta do servidor/)).toBeVisible({ timeout: 15000 })
+    await m.getByRole('button', { name: 'Estornar' }).click()
+    await expect(page.locator('.toast')).toHaveText(/Transferência estornada/, { timeout: 15000 })
+    await page.unroute('**/rest/v1/rpc/estornar_transferencia')
+    expect((await regs()).filter((r) => r.situacao === 'efetivada').length, 'tudo estornado').toBe(0)
+    expect(await saldo(ORIGEM), 'origem voltou uma vez só').toEqual(o0)
+  })
 })
 
 test.describe('E2.7 — tela SEM permissão (depois da retirada)', () => {
   test.skip(!semPerm || !temCredenciais || !URL || !KEY, 'rode com E27_E2E=1 E27_E2E_SEMPERM=1 depois de retirar a permissão')
 
-  test('6: sem permissão — recusada com mensagem, nada gravado', async ({ page }) => {
+  test('7: sem permissão — recusada com mensagem, nada gravado', async ({ page }) => {
     sb = createClient(URL!, KEY!)
     const { error } = await sb.auth.signInWithPassword({ email: E2E_EMAIL!, password: E2E_SENHA! })
     if (error) throw error
@@ -189,7 +237,7 @@ test.describe('E2.7 — tela SEM permissão (depois da retirada)', () => {
       await expect(conf).toBeVisible({ timeout: 15000 })
       await expect(conf.getByText(/permissão/i).first()).toBeVisible()
       await expect(conf.getByRole('button', { name: 'Confirmar transferência' })).toBeDisabled()
-      await page.screenshot({ path: SHOT + '5_sem_permissao.png' })
+      await page.screenshot({ path: SHOT + '8_sem_permissao.png' })
       await conf.getByRole('button', { name: 'Voltar' }).click()
       await expect(form.locator('.fg').filter({ hasText: 'Quantidade *' }).locator('input')).toHaveValue(/1/)
       expect(await saldo(ORIGEM)).toEqual(antesO)

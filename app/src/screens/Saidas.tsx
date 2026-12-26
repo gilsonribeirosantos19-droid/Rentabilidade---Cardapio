@@ -22,8 +22,10 @@ type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidad
 type TransfProb = { codigo: string; mensagem: string }
 type TransfSim = { ok?: boolean; problemas?: TransfProb[]; item?: string; origem?: string; destino?: string; quantidade?: number; custo_unitario?: number | null; valor?: number | null
   origem_qtd_antes?: number; origem_qtd_depois?: number; destino_qtd_antes?: number; destino_qtd_depois?: number; destino_custo_antes?: number; destino_custo_depois?: number | null }
-type TransfPend = { f: SaiForm; q: number; origem: string; destino: string; data: string; sim: TransfSim; chave: string; erro: string }
+type TransfPend = { f: SaiForm; q: number; origem: string; destino: string; data: string; sim: TransfSim; chave: string; erro: string; incerto?: boolean }
 type TransfReg = { id: string; saida_id: string; situacao: string }
+// sem resposta do servidor (conexão caiu): NÃO dá para afirmar que não gravou — o reenvio com a mesma chave esclarece
+const semResposta = (m: string) => /failed to fetch|fetch failed|networkerror|network request|load failed|err_internet|err_network|aborted/i.test(m)
 const msgTransfNaoInstalada = (m: string) => /transferir_estoque_simular|estornar_transferencia/.test(m) && /find|exist|encontr/i.test(m)
   ? 'A transferência pelo motor ainda não está instalada neste banco. Nada foi gravado.' : m
 type Saldo = { insumo_id: string; loja_id?: string | null; quantidade?: number; custo_medio?: number }
@@ -172,10 +174,10 @@ export function Saidas() {
     },
     onSuccess: (r) => {
       invalidaEstoque(); setTransf(null); setModal(false)
-      showToast(r.duplicada ? 'Esta transferência já estava registrada — não foi lançada de novo.' : 'Transferência registrada: saída na origem e entrada no destino pelo mesmo valor.', 'ok')
+      showToast(r.duplicada ? 'Transferência registrada uma única vez: o envio repetido foi reconhecido e não lançou em dobro.' : 'Transferência registrada: saída na origem e entrada no destino pelo mesmo valor.', 'ok')
     },
     // não gravou: mantém a confirmação e o formulário preenchidos, com o motivo e o próximo passo
-    onError: (e: Error) => setTransf((p) => (p ? { ...p, erro: msgTransfNaoInstalada(e.message) } : p)),
+    onError: (e: Error) => setTransf((p) => (p ? { ...p, erro: msgTransfNaoInstalada(e.message), incerto: semResposta(e.message) } : p)),
   })
 
   const detRows = (s: Saida): [string, string][] => { const ins = insMap[s.insumo_id]; const u = ins?.unidade_medida || ins?.unidade_compra || 'un'; return [['Insumo', ins?.nome || '—'], ['Quantidade', `${qtd(s.quantidade)} ${u}`], ['Tipo', s.tipo || '—'], ['Motivo', s.motivo || '—'], ['Responsável', s.responsavel || '—'], ['Data', fmtDH(s.criado_em)]] }
@@ -330,7 +332,11 @@ function TransfConfirm({ t, saving, onClose, onConfirm }: { t: TransfPend; savin
           <ul style={{ margin: '6px 0 0 16px', padding: 0 }}>{probs.map((p, i) => <li key={i}>{p.mensagem}</li>)}</ul>
           <div style={{ marginTop: 6 }}>Volte, corrija e tente de novo — o formulário continua preenchido.</div>
         </div>}
-        {t.erro && <div style={caixaErro}>
+        {t.erro && t.incerto && <div style={caixaErro}>
+          <b>Sem resposta do servidor — não dá para saber se a transferência foi gravada.</b>
+          <div style={{ marginTop: 6 }}>Verifique a conexão e clique em Confirmar transferência de novo: se ela já tiver sido gravada, o sistema reconhece e não lança em dobro.</div>
+        </div>}
+        {t.erro && !t.incerto && <div style={caixaErro}>
           <b>A transferência não foi gravada.</b> {t.erro}
           <div style={{ marginTop: 6 }}>O formulário continua preenchido. Corrija o que a mensagem indica, ou tente de novo — repetir não lança em dobro.</div>
         </div>}
@@ -354,7 +360,7 @@ function EstornoModal({ transfId, nome, qtdTxt, onClose, onDone }: { transfId: s
       if (error) throw error
     },
     onSuccess: onDone,
-    onError: (e: Error) => setErro(msgTransfNaoInstalada(e.message)),
+    onError: (e: Error) => setErro(semResposta(e.message) ? '__sem_resposta__' : msgTransfNaoInstalada(e.message)),
   })
   const curto = motivo.trim().length < 10
   return (
@@ -363,7 +369,8 @@ function EstornoModal({ transfId, nome, qtdTxt, onClose, onDone }: { transfId: s
         <h2>Estornar transferência</h2>
         <div className="saldo-info">{nome} · {qtdTxt}. O estorno faz o contra-lançamento nas duas lojas pelo valor registrado; os lançamentos originais ficam guardados.</div>
         <div className="fg"><label>Motivo do estorno * (mínimo 10 letras)</label><textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Por que esta transferência está sendo desfeita?" /></div>
-        {erro && <div style={caixaErro}><b>O estorno não foi feito. Nada foi gravado.</b> {erro}</div>}
+        {erro === '__sem_resposta__' && <div style={caixaErro}><b>Sem resposta do servidor — não dá para saber se o estorno foi feito.</b> Verifique a conexão e clique em Estornar de novo: se já tiver sido feito, o sistema reconhece e não estorna em dobro.</div>}
+        {erro && erro !== '__sem_resposta__' && <div style={caixaErro}><b>O estorno não foi feito. Nada foi gravado.</b> {erro}</div>}
         <div className="modal-foot">
           <button className="btn-sec" onClick={onClose}>Cancelar</button>
           <div style={{ flex: 1 }} />
