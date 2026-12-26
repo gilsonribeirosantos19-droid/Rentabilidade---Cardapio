@@ -34,6 +34,7 @@ type SimInv = {
 // item com unidade convertida depois da contagem: a pessoa declara em que unidade contou (o banco converte pelo fator registrado)
 type SimConv = { insumo_id: string; insumo: string; conversao_id: string | null; conversao_em: string | null; fator: number | null; un_antes: string | null; un_depois: string | null; contada_original: number; situacao: 'ok' | 'aguarda_declaracao' | 'nao_sei' | 'erro'; motivo: string | null; unidade_declarada: 'antiga' | 'nova' | 'nao_sei' | null; declarada_por: string | null; declarada_em: string | null; contada_convertida: number | null }
 type Posicao = { insumo_id: string; posicao_na_data: number; mov_depois: number; custo: number; ajuste_lancado: number | null; encerrado_motor: boolean }
+type ConvLista = { insumo_id: string; situacao: string; motivo: string | null; fator: number | null; un_antes: string | null; un_depois: string | null; contada_original: number | null; unidade_declarada: string | null; contada_convertida: number | null; posicao_convertida: number | null }
 type Ocorr = { id: string; insumo_id: string; tipo: 'saldo_negativo' | 'divergencia_estrutural'; quantidade: number; situacao: string }
 const OCORR_LABEL: Record<string, string> = { saldo_negativo: 'Saldo negativo após o inventário', divergencia_estrutural: 'Saldo guardado ≠ histórico de movimentações' }
 
@@ -208,21 +209,46 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
     },
   })
   const pelaData = !!posicoes && (isAtivo || Object.values(posicoes).some((p) => p.encerrado_motor))
+  // Unidade convertida depois da contagem: a lista usa a MESMA conversão da janela de encerramento (banco),
+  // senão misturava posição na unidade antiga com custo da unidade nova. Sem confirmação da unidade = sem valor.
+  const { data: convLista } = useQuery({
+    queryKey: ['inv-conv-lista', invId], enabled: !!inv && isAtivo,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('inventario_conversoes_lista', { p_inventario_id: invId })
+      if (error) return null
+      return Object.fromEntries(((data ?? []) as ConvLista[]).map((c) => [c.insumo_id, c])) as Record<string, ConvLista>
+    },
+  })
   const visItens = itens.filter((it) => insMap[it.insumo_id])
     .sort((a, b) => (insMap[a.insumo_id]?.nome || '').localeCompare(insMap[b.insumo_id]?.nome || '', 'pt-BR', { sensitivity: 'base' }))   // ordem alfabética por nome
   const rows = visItens.map((it) => {
     const p = pelaData ? posicoes?.[it.insumo_id] : undefined
-    const sys = p ? Number(p.posicao_na_data) - (isAtivo ? 0 : Number(p.ajuste_lancado || 0)) : (it.qtd_sistema || 0)
+    let sys = p ? Number(p.posicao_na_data) - (isAtivo ? 0 : Number(p.ajuste_lancado || 0)) : (it.qtd_sistema || 0)
     const raw = counts[it.id]
     const parsed = parseQ(raw)
     const contado = parsed != null
     const cnt = parsed ?? 0
-    const dif = contado ? cnt - sys : null   // em branco (não contado) = sem diferença (não vira −saldo)
+    let dif = contado ? cnt - sys : null   // em branco (não contado) = sem diferença (não vira −saldo)
     const custo = p ? Number(p.custo || 0) : (it.custo_medio || 0)
+    let conv: { pendente: string | null; cntConv: number | null; c: ConvLista } | null = null
+    const c = isAtivo && contado ? convLista?.[it.insumo_id] : undefined
+    if (c) {
+      sys = Number(c.posicao_convertida ?? sys)
+      const mesmaContagem = c.contada_original != null && Math.abs(Number(c.contada_original) - cnt) < 0.00005
+      const pendente = c.situacao === 'erro' ? 'erro na conversão — corrigir pela origem'
+        : !mesmaContagem ? 'contagem alterada — clique em Encerrar para simular e confirmar a unidade'
+        : c.situacao === 'nao_sei' ? 'unidade não confirmada — conferência solicitada'
+        : c.situacao !== 'ok' || c.contada_convertida == null ? 'unidade a confirmar (clique em Encerrar)'
+        : null
+      const cntConv = pendente ? null : Number(c.contada_convertida)
+      dif = cntConv == null ? null : cntConv - sys
+      conv = { pendente, cntConv, c }
+    }
     const vDif = dif == null ? 0 : dif * custo
-    return { it, sys, cnt, dif, vDif, contado, custo }
+    return { it, sys, cnt, dif, vDif, contado, custo, conv }
   })
   const totalDif = rows.reduce((s, r) => s + r.vDif, 0)
+  const nConvPend = rows.filter((r) => r.conv?.pendente).length
   // filtros da contagem (só na tela; o total do ajuste continua sendo o do inventário inteiro)
   const [fCat, setFCat] = useState('')
   const [fBusca, setFBusca] = useState('')
@@ -291,7 +317,7 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       if (error) throw error
       return data as SimInv
     },
-    onSuccess: (s) => { if (s) { chaveEnc.current = crypto.randomUUID(); setSim(s) } },
+    onSuccess: (s) => { qc.invalidateQueries({ queryKey: ['inv-conv-lista', invId] }); if (s) { chaveEnc.current = crypto.randomUUID(); setSim(s) } },
     onError: (e: Error) => showToast('Erro: ' + e.message, 'err'),
   })
   const confMut = useMutation({
@@ -514,12 +540,12 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
       <div className="tbl-wrap"><div className="tbl-scroll">
         <table className="tbl">
           <thead><tr><th>Insumo</th><th>Categoria</th><th>Un.</th><th className="r" title={pelaData ? 'Posição do estoque na data da contagem (a mesma conta usada no encerramento). Os movimentos com data efetiva posterior à contagem são preservados.' : 'Saldo do sistema quando o item entrou no inventário'}>{pelaData ? `Saldo em ${fmtD(inv?.data_final || inv?.data_inicial)}` : 'Saldo sistema'}</th><th className="r">Qtd. contada</th><th className="r">Diferença</th><th className="r">Custo médio</th><th className="r">Valor ajuste</th></tr></thead>
-          <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro):</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
+          <tfoot><tr><td colSpan={7} style={{ textAlign: 'right', fontWeight: 700 }}>Valor total do ajuste (inventário inteiro){nConvPend ? ` — sem ${nConvPend} item(ns) com unidade a confirmar` : ''}:</td><td className="r mono" style={{ fontWeight: 700, color: totalDif >= 0 ? '#16a34a' : '#e11d48' }}>{totalDif >= 0 ? '+' : ''}{brl(totalDif)}</td></tr></tfoot>
           <tbody>
             {isLoading ? <tr><td colSpan={8} className="empty">Carregando…</td></tr>
               : rows.length === 0 ? <tr><td colSpan={8} className="empty">Sem itens.</td></tr>
               : rowsVis.length === 0 ? <tr><td colSpan={8} className="empty">Nenhum item para este filtro.</td></tr>
-              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado, custo }) => {
+              : rowsVis.map(({ it, sys, cnt, dif, vDif, contado, custo, conv }) => {
                 const ins = insMap[it.insumo_id]; const un = ins?.unidade_medida || ins?.unidade_compra || '—'
                 const cls = dif == null ? '#cbd5e1' : dif > 0.001 ? '#16a34a' : dif < -0.001 ? '#e11d48' : '#94a3b8'; const sinal = (dif || 0) > 0 ? '+' : ''
                 return (
@@ -527,11 +553,11 @@ function InvDetalhe({ invId, insMap, lojaMap, grupoMap, canEdit = true, onBack, 
                     <td>{ins?.nome || it.insumo_id}</td>
                     <td style={{ color: '#64748b', fontSize: 12.5 }}>{catDe(it.insumo_id)}</td>
                     <td style={{ color: '#94a3b8' }}>{un}</td>
-                    <td className="r mono">{qtd(sys)}</td>
-                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title={(estrito && analisarQtd(counts[it.id]).status === 'ambiguo' ? msgAmbiguo(counts[it.id] || '', insMap[it.insumo_id]?.unidade_medida) : estrito ? 'Digite sem ponto de milhar: 4800 ou 4,8' : 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco')} style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQ(counts[it.id]); if (n != null && fmtQ(n) !== counts[it.id]) digitar(it.id, fmtQ(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}</td>
+                    <td className="r mono">{qtd(sys)}{conv && <div style={{ fontSize: 11, color: '#64748b', fontFamily: 'inherit' }}>em {conv.c.un_depois || un} (convertido)</div>}</td>
+                    <td className="r">{isAtivo && canEdit ? <input type="text" inputMode="decimal" className="field" title={(estrito && analisarQtd(counts[it.id]).status === 'ambiguo' ? msgAmbiguo(counts[it.id] || '', insMap[it.insumo_id]?.unidade_medida) : estrito ? 'Digite sem ponto de milhar: 4800 ou 4,8' : 'Padrão brasileiro: 1.550 = mil quinhentos e cinquenta · 1,55 = um vírgula cinquenta e cinco')} style={{ width: 110, height: 32, textAlign: 'right', ...((counts[it.id] || '').trim() && !contado ? { borderColor: '#e11d48', color: '#e11d48' } : {}) }} placeholder="0,000" value={counts[it.id] ?? ''} onChange={(e) => digitar(it.id, e.target.value)} onBlur={() => { const n = parseQ(counts[it.id]); if (n != null && fmtQ(n) !== counts[it.id]) digitar(it.id, fmtQ(n)) }} /> : <span className="mono">{contado ? qtd(cnt) : '—'}</span>}{conv && (conv.pendente ? <div data-conv-pendente="1" style={{ fontSize: 11, color: '#b45309', whiteSpace: 'normal', maxWidth: 220, marginLeft: 'auto' }}>{conv.c.un_antes} → {conv.c.un_depois}: {conv.pendente}</div> : <div style={{ fontSize: 11, color: '#64748b' }}>= {qtd(conv.cntConv || 0)} {conv.c.un_depois} ({conv.c.unidade_declarada === 'antiga' ? 'contado em ' + conv.c.un_antes : 'contado em ' + conv.c.un_depois})</div>)}</td>
                     <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + qtd(dif)}</td>
                     <td className="r mono">{brl(custo)}</td>
-                    <td className="r mono" style={{ color: cls }}>{dif == null ? '—' : sinal + brl(vDif)}</td>
+                    <td className="r mono" data-valor-ajuste={it.insumo_id} style={{ color: cls }}>{dif == null ? (conv?.pendente ? 'a confirmar' : '—') : sinal + brl(vDif)}</td>
                   </tr>
                 )
               })}

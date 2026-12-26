@@ -100,6 +100,16 @@ test.describe('Inventário — unidade convertida depois da contagem (tenant de 
     expect(await contagem('A')).toBe(8)            // a contagem digitada não muda
     expect(await saldo('A')).toEqual({ q: 100, c: 2 })
     expect(await situacao('A')).toBe('ativo')
+    // LISTA × JANELA × BANCO: mesma quantidade e mesmo valor do ajuste na unidade nova (100 un − 80 un = −20 × R$ 2 = −R$ 40)
+    const listaA = page.locator('[data-valor-ajuste="' + c.A.ins + '"]')
+    await expect(listaA).toContainText('40,00', { timeout: 20_000 })
+    await expect(listaA).toContainText('-')
+    await expect(modal).toContainText('40,00')
+    const { data: simA, error: eSim } = await sb.rpc('encerrar_inventario', { p_inventario_id: c.A.inv, p_dry_run: true })
+    if (eSim) throw eSim
+    expect(Number(simA.totais.faltas_valor)).toBeCloseTo(40, 2)
+    const itA = (simA.itens as { insumo_id: string; saldo_final: number; saldo_atual: number }[]).find((x) => x.insumo_id === c.A.ins)!
+    expect(Number(itA.saldo_final) - Number(itA.saldo_atual)).toBeCloseTo(-20, 4)
 
     // situação 4: alguém lança uma saída de 5 un DEPOIS da simulação → confirmar é recusado, nada gravado
     const hoje = new Date().toISOString().slice(0, 10)
@@ -141,6 +151,11 @@ test.describe('Inventário — unidade convertida depois da contagem (tenant de 
     await expect(modal).toContainText('Não é possível encerrar')
     await expect(modal.getByRole('button', { name: 'Confirmar encerramento' })).toHaveCount(0)
     await page.screenshot({ path: SHOT + '3_nao_sei_bloqueado.png' })
+    // lista: item sem unidade confirmada fica sem valor ("a confirmar") e fora do total
+    const listaB = page.locator('[data-valor-ajuste="' + c.B.ins + '"]')
+    await expect(listaB).toHaveText('a confirmar', { timeout: 20_000 })
+    await expect(page.locator('tfoot').filter({ hasText: 'Valor total do ajuste' })).toContainText('sem 1 item(ns) com unidade a confirmar')
+    await expect(page.locator('tfoot').filter({ hasText: 'Valor total do ajuste' })).toContainText('0,00')
     const d = await decls('B')
     expect(d).toHaveLength(1)
     expect(d[0].unidade_declarada).toBe('nao_sei')
