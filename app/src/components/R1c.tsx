@@ -66,7 +66,7 @@ const maisUmDia = (d: string) => new Date(Date.parse(d.slice(0, 10) + 'T12:00:00
 // Botão + janela "Conferências pendentes": entradas RETIDAS aguardando quem tem a permissão
 // "liberar entrada com suspeita de duplicidade". Liberar = grava pela função central (conferida de novo);
 // Recusar = não entra. Toda decisão (e tentativa sem permissão) fica registrada no banco.
-export function R1cPendencias({ tenantId, nomeInsumo, onMudou, curto }: { tenantId: string; nomeInsumo: (id: string) => string; onMudou?: () => void; curto?: boolean }) {
+export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: string; nomeInsumo: (id: string) => string; onMudou?: () => void }) {
   const qc = useQueryClient()
   const { lojas, lojaId } = useLoja()
   const [aberto, setAberto] = useState(false)
@@ -145,7 +145,7 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou, curto }: { tenant
     <>
       <button type="button" aria-label={`Conferências pendentes (${abertas.length})`} onClick={() => { setAberto(true); setAcao(null) }} title="Entradas retidas (suspeita de duplicidade ou data anterior a inventário encerrado), aguardando decisão"
         style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 8, padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', alignSelf: 'flex-end' }}>
-        ⏸ {curto ? 'Conferências' : 'Conferências pendentes'} ({abertas.length})
+        ⏸ Conferências pendentes ({abertas.length})
       </button>
       {aberto && (
         <div onClick={() => !busy && setAberto(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.4)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>

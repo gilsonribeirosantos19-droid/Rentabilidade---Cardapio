@@ -434,6 +434,10 @@ export function MonitorNfe() {
         <label className="sit-chip"><input type="checkbox" checked={chkProc} style={{ accentColor: '#2563eb' }} onChange={(e) => setChkProc(e.target.checked)} /><span className="dot" style={{ background: '#2563eb' }} />Para processar <span className="cnt" style={{ color: '#2563eb' }}>({cnt.proc}{cnt.sefazCanc > 0 && <span style={{ color: C_SEFAZ_CANC }} title="Notas que a SEFAZ informa como canceladas — não processar"> · {cnt.sefazCanc} cancelada{cnt.sefazCanc > 1 ? 's' : ''} na SEFAZ</span>})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkErro} style={{ accentColor: '#dc2626' }} onChange={(e) => setChkErro(e.target.checked)} /><span className="dot" style={{ background: '#dc2626' }} />Com Erro <span className="cnt" style={{ color: '#dc2626' }}>({cnt.erro})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkCanc} style={{ accentColor: '#94a3b8' }} onChange={(e) => setChkCanc(e.target.checked)} /><span className="dot" style={{ background: '#94a3b8' }} />Cancelada <span className="cnt" style={{ color: '#94a3b8' }}>({cnt.canc})</span></label>
+        <div className="act-r">
+          <button className={'b-del' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={excluirSel}>🗑 Excluir (<span>{nSel}</span>)</button>
+          <button className={'b-proc' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={() => processarSel()}>▷ {busy ? `Processando ${prog?.done ?? 0}/${prog?.total ?? 0}…` : `Processar selecionadas (${nSel})`}</button>
+        </div>
       </div>
 
       {r1cNota && <R1cNotaDecisao recusa={r1cNota.recusa} unidade={(i) => insMap[r1cNota.recusa.itens[i]?.insumo_id]?.unidade_medida || ''}
@@ -452,9 +456,7 @@ export function MonitorNfe() {
         <button className={'tab-btn' + (tab === 'apr' ? ' active' : '')} onClick={() => setTab('apr')}>🏷 APROPRIAÇÃO <span className="tab-cnt">{sel ? itens.length : 0}</span></button>
         <button className={'tab-btn' + (tab === 'erros' ? ' active' : '')} onClick={() => setTab('erros')}>⊙ ERROS <span className="tab-cnt">{nErros}</span></button>
         <div className="act-r" style={{ paddingBottom: 6 }}>
-          {tenantId && <R1cPendencias curto tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
-          <button className={'b-del' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={excluirSel}>🗑 Excluir (<span>{nSel}</span>)</button>
-          <button className={'b-proc' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={() => processarSel()}>▷ {busy ? `Processando ${prog?.done ?? 0}/${prog?.total ?? 0}…` : `Processar selecionadas (${nSel})`}</button>
+          {tenantId && <R1cPendencias tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
         </div>
       </div>
 
