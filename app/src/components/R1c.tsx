@@ -66,7 +66,7 @@ const maisUmDia = (d: string) => new Date(Date.parse(d.slice(0, 10) + 'T12:00:00
 // Botão + janela "Conferências pendentes": entradas RETIDAS aguardando quem tem a permissão
 // "liberar entrada com suspeita de duplicidade". Liberar = grava pela função central (conferida de novo);
 // Recusar = não entra. Toda decisão (e tentativa sem permissão) fica registrada no banco.
-export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: string; nomeInsumo: (id: string) => string; onMudou?: () => void }) {
+export function R1cPendencias({ tenantId, nomeInsumo, onMudou, aba }: { tenantId: string; nomeInsumo: (id: string) => string; onMudou?: () => void; aba?: boolean }) {
   const qc = useQueryClient()
   const { lojas, lojaId } = useLoja()
   const [aberto, setAberto] = useState(false)
@@ -143,10 +143,18 @@ export function R1cPendencias({ tenantId, nomeInsumo, onMudou }: { tenantId: str
   const pd = acao?.p.pedido || {}
   return (
     <>
+      {aba ? (
+        // mesmo modelo das abas da tela (ex.: Monitor NF-e: DANFE · ITENS · APROPRIAÇÃO · ERROS · CONFERÊNCIAS PENDENTES)
+        <button type="button" className="tab-btn" aria-label={`Conferências pendentes (${abertas.length})`} onClick={() => { setAberto(true); setAcao(null) }}
+          title="Entradas retidas (suspeita de duplicidade ou data anterior a inventário encerrado), aguardando decisão">
+          ⏸ CONFERÊNCIAS PENDENTES <span className="tab-cnt" style={abertas.length ? { background: '#fef3c7', color: '#92400e' } : undefined}>{abertas.length}</span>
+        </button>
+      ) : (
       <button type="button" aria-label={`Conferências pendentes (${abertas.length})`} onClick={() => { setAberto(true); setAcao(null) }} title="Entradas retidas (suspeita de duplicidade ou data anterior a inventário encerrado), aguardando decisão"
         style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d', borderRadius: 8, padding: '6px 12px', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', alignSelf: 'flex-end' }}>
         ⏸ Conferências pendentes ({abertas.length})
       </button>
+      )}
       {aberto && (
         <div onClick={() => !busy && setAberto(false)} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.4)', zIndex: 1100, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: '#fff', borderRadius: 14, width: 'min(860px, 96vw)', maxHeight: '90vh', overflowY: 'auto', padding: 22, boxShadow: '0 20px 60px rgba(15,23,42,.25)', color: '#0f172a' }}>

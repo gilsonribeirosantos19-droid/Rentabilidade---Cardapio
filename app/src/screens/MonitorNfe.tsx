@@ -455,9 +455,7 @@ export function MonitorNfe() {
         <button className={'tab-btn' + (tab === 'itens' ? ' active' : '')} onClick={() => setTab('itens')}>≣ ITENS NF <span className="tab-cnt">{sel ? itens.length : 0}</span></button>
         <button className={'tab-btn' + (tab === 'apr' ? ' active' : '')} onClick={() => setTab('apr')}>🏷 APROPRIAÇÃO <span className="tab-cnt">{sel ? itens.length : 0}</span></button>
         <button className={'tab-btn' + (tab === 'erros' ? ' active' : '')} onClick={() => setTab('erros')}>⊙ ERROS <span className="tab-cnt">{nErros}</span></button>
-        <div className="act-r" style={{ paddingBottom: 6 }}>
-          {tenantId && <R1cPendencias tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
-        </div>
+        {tenantId && <R1cPendencias aba tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
       </div>
 
       {tab === 'nfe' && (
