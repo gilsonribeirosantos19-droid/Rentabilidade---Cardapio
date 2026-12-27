@@ -19,6 +19,8 @@ import './fiscal.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
 import { R1cNotaDecisao, R1cPendencias, type R1cDecItem, type R1cRecusaNota } from '../components/R1c'
+import { NfeUnidadeModal, type UnidPend } from '../components/NfeUnidadeModal'
+import { ultimaPorVinculo, divergenciasUnidade, fatorInformadoValido, type HistUnid } from '../lib/nfeUnidade'
 
 // Período: rótulos do dropdown com busca ↔ valor interno
 const PER_OPTS = ['Todos', 'Mês Atual', 'Mês Anterior', 'Período']
@@ -89,7 +91,8 @@ export function MonitorNfe() {
   const [vinc, setVinc] = useState<Item | null>(null)
   const [xmlOpen, setXmlOpen] = useState(false)
   // R1c: nota recusada pela conferência de duplicidade → janela de decisão (nada foi gravado)
-  const [r1cNota, setR1cNota] = useState<{ nota: Nfe; recusa: R1cRecusaNota } | null>(null)
+  const [r1cNota, setR1cNota] = useState<{ nota: Nfe; recusa: R1cRecusaNota; conf?: Record<string, number> } | null>(null)
+  const [unidNota, setUnidNota] = useState<{ nota: Nfe; pend: UnidPend } | null>(null)
   const { toast, setToast, showToast } = useToastTipo(3000)
 
   const { data: nfes = [], isLoading } = useQuery({ queryKey: ['mon-nfe', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Nfe>((f, t) => supabase.from('nfe_recebidas').select('*').eq('tenant_id', tenantId).is('excluida_em', null).order('data_emissao', { ascending: false }).order('id').range(f, t)) })
@@ -197,7 +200,27 @@ export function MonitorNfe() {
   // O banco confere duplicidade de todos os itens antes; se algum for recusado, NENHUM entra e a recusa fica
   // registrada. Se der erro no meio, volta tudo atrás (acabou o "grava item a item e estorna se falhar").
   // Empresa em observação: a conferência só registra (igual a hoje) e a nota entra inteira.
-  async function processarUma(n: Nfe, decisoes?: Record<number, R1cDecItem>): Promise<{ ok: boolean; msg?: string; recusa?: R1cRecusaNota }> {
+  // Aviso de unidade diferente (26/12): última unidade processada de cada vínculo COM O MULTIPLICADOR NORMAL
+  // do vínculo (conversões R1; sem elas, os itens de notas processadas). Ignora as compras em que o Compras
+  // informou a quantidade (ex.: caixa avulsa) — assim a próxima nota normal não avisa de novo.
+  // Falha na consulta = NÃO processa (falha fechada).
+  async function histUnidades(vincIds: string[], nfeId: string): Promise<Record<string, HistUnid> | null> {
+    if (!vincIds.length) return {}
+    const regs: { vinculo_id: string; unidade_nfe?: string | null; fator?: number | null; quando: string; nfe_id?: string | null }[] = []
+    const cv = await supabase.from('nfe_item_conversoes').select('vinculo_id,unidade_nfe,fator,data_movimento,criado_em,nfe_id,uc:detalhes->unidade_conferida').eq('tenant_id', tenantId).in('vinculo_id', vincIds).is('estornado_em', null)
+    if (cv.error) return null
+    for (const r of (cv.data ?? []) as any[]) if (!r.uc && Math.abs((Number(r.fator) || 0) - (Number(ifvMap[r.vinculo_id]?.qtd_por_embalagem) || 1)) < 1e-9) regs.push({ vinculo_id: r.vinculo_id, unidade_nfe: r.unidade_nfe, fator: r.fator, quando: r.data_movimento || r.criado_em, nfe_id: r.nfe_id })
+    const comConv = new Set(((cv.data ?? []) as any[]).map((r) => r.vinculo_id as string))
+    const semConv = vincIds.filter((id) => !comConv.has(id))
+    if (semConv.length) {
+      const ni = await supabase.from('nfe_itens').select('vinculacao_id,unidade_nfe,nfe_id,nfe_recebidas!inner(status,data_emissao)').eq('tenant_id', tenantId).in('vinculacao_id', semConv).eq('nfe_recebidas.status', 'processada')
+      if (ni.error) return null
+      for (const r of (ni.data ?? []) as any[]) regs.push({ vinculo_id: r.vinculacao_id, unidade_nfe: r.unidade_nfe, fator: ifvMap[r.vinculacao_id]?.qtd_por_embalagem ?? null, quando: r.nfe_recebidas?.data_emissao || '', nfe_id: r.nfe_id })
+    }
+    return ultimaPorVinculo(regs, nfeId)
+  }
+
+  async function processarUma(n: Nfe, decisoes?: Record<number, R1cDecItem>, confUnid?: Record<string, number>): Promise<{ ok: boolean; msg?: string; recusa?: R1cRecusaNota; unidade?: UnidPend }> {
     if (effStatus(n) !== 'pronta') return { ok: false, msg: `NF-e ${n.numero}: não está "Pronta".` }
     const loja = n.loja_id || lojaId
     if (!loja) return { ok: false, msg: `NF-e ${n.numero}: sem loja (selecione uma loja no topo).` }
@@ -218,11 +241,23 @@ export function MonitorNfe() {
     // CUSTO REAL: impostos destacados (ICMS-ST, IPI), frete/outras e desconto da nota entram no custo dos itens,
     // rateados pelo valor: fator = total da nota ÷ soma dos produtos (lib/nfeCusto.ts). Fator 1 = nada muda.
     const fx = fatorCustoNota(n.valor_total, items)
+    // unidade diferente da última compra do mesmo vínculo → o Compras informa a quantidade (nada de fator automático)
+    const comVinc = items.map((it) => ({ it, v: resolveVinc(it, fornId) })).filter((x) => !!x.v) as { it: Item; v: IFV }[]
+    const hist = await histUnidades([...new Set(comVinc.map((x) => x.v.id))], n.id)
+    if (hist === null) return { ok: false, msg: `NF-e ${n.numero}: não foi possível conferir a unidade dos itens (falha de conexão) — nada foi gravado. Tente de novo.` }
+    const divs = divergenciasUnidade(comVinc.map(({ it, v }) => ({ item_id: it.id, vinculo_id: v.id, unidade_nfe: it.unidade_nfe, fator_vinculo: v.qtd_por_embalagem || 1 })), hist)
+    const pendUnid = divs.filter((d) => !fatorInformadoValido(confUnid?.[d.item_id]))
+    if (pendUnid.length) {
+      const pend: UnidPend = { numero: n.numero || "", itens: pendUnid.map((d) => { const x = comVinc.find((c) => c.it.id === d.item_id)!; const ins = insMap[x.v.insumo_id]; return { ...d, descricao: x.it.descricao_nfe || 'item', insumo: ins?.nome || 'insumo', un_estoque: ins?.unidade_medida || '', qtd_nota: x.it.qtd_recebida != null ? Number(x.it.qtd_recebida) : (x.it.quantidade || 0), valor_unitario: x.it.valor_unitario || 0 } }) }
+      return { ok: false, msg: `NF-e ${n.numero}: ${pendUnid.length} item(ns) chegaram em unidade diferente da última compra — informe a quantidade antes de processar. Nada foi gravado.`, unidade: pend }
+    }
+    const divMap = Object.fromEntries(divs.map((d) => [d.item_id, d]))
     const payloads: Record<string, any>[] = []; const nomes: string[] = []; const falhas: string[] = []
     for (const it of items) {
       const v = resolveVinc(it, fornId)
       if (!v) { falhas.push(`• ${it.descricao_nfe || 'item'}: sem vínculo com um insumo`); continue }
-      const fator = v.qtd_por_embalagem || 1
+      const dU = divMap[it.id]
+      const fator = dU ? Number(confUnid![it.id]) : (v.qtd_por_embalagem || 1)
       // se a loja conferiu, entra a QUANTIDADE RECEBIDA (na unid. de compra) × fator; senão, a da nota
       const qtdCompra = it.qtd_recebida != null ? Number(it.qtd_recebida) : (it.quantidade || 0)
       const qtdEst = +(qtdCompra * fator).toFixed(6)
@@ -230,7 +265,8 @@ export function MonitorNfe() {
       if (!(qtdEst > 0)) { falhas.push(`• ${it.descricao_nfe || 'item'}: quantidade zero`); continue }
       if (!(custoUnit > 0)) { falhas.push(`• ${it.descricao_nfe || 'item'}: valor zero (bonificação?)`); continue }
       // R1: registra a conversão EFETIVAMENTE usada (só registro — não muda quantidade nem custo)
-      const rastreio = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
+      const rastreioBase = montarRastreioMonitor({ nfeId: n.id, item: it, vinculo: v, vinculoDoItem: !!(it.vinculacao_id && ifvMap[it.vinculacao_id]), fator, fx, qtdUsada: qtdCompra, qtdEstoque: qtdEst, custoUnitario: custoUnit })
+      const rastreio = dU ? { ...rastreioBase, detalhes: { ...(rastreioBase as any).detalhes, unidade_conferida: { unidade_nota: dU.unidade_nfe, unidade_anterior: dU.unidade_anterior, fator_anterior: dU.fator_anterior, fator_vinculo: dU.fator_vinculo, fator_informado: fator, quando_anterior: dU.quando_anterior, por: usuarioNome || null } } } : rastreioBase
       payloads.push({
         tenant_id: tenantId, insumo_id: v.insumo_id, loja_id: loja, fornecedor_id: fornId, fornecedor_nome: fornNome || null,
         origem: 'nfe', documento_ref: `${n.numero}/${n.serie}`,
@@ -266,17 +302,19 @@ export function MonitorNfe() {
     if (cancSefaz.length && !confirm(`ATENÇÃO: ${cancSefaz.length} nota(s) constam como CANCELADAS na SEFAZ (${cancSefaz.map((n) => n.numero).join(', ')}).\nNota cancelada normalmente foi substituída por outra — processar pode DUPLICAR o estoque.\n\nProcessar mesmo assim?`)) return
     if (!confirm(`Processar ${notas.length} nota(s)? As entradas serão lançadas no estoque (média de custo recalculada).`)) return
     setBusy(true); setProg({ done: 0, total: notas.length })
-    let ok = 0, fail = 0; const msgs: string[] = []; let primeiraRecusa: { nota: Nfe; recusa: R1cRecusaNota } | null = null; let nRecusa = 0
+    let ok = 0, fail = 0; const msgs: string[] = []; let primeiraRecusa: { nota: Nfe; recusa: R1cRecusaNota } | null = null; let nRecusa = 0; let primeiraUnid: { nota: Nfe; pend: UnidPend } | null = null; let nUnid = 0
     for (let i = 0; i < notas.length; i++) {
-      const r = await processarUma(notas[i]); if (r.ok) ok++; else { fail++; if (r.msg) msgs.push(r.msg) }; if (r.msg && r.ok) msgs.push(r.msg)
+      const r = await processarUma(notas[i]); if (r.ok) ok++; else if (!r.unidade) { fail++; if (r.msg) msgs.push(r.msg) }; if (r.msg && r.ok) msgs.push(r.msg)
       if (r.recusa) { nRecusa++; if (!primeiraRecusa) primeiraRecusa = { nota: notas[i], recusa: r.recusa } }
+      if (r.unidade) { nUnid++; if (!primeiraUnid) primeiraUnid = { nota: notas[i], pend: r.unidade } }
       setProg({ done: i + 1, total: notas.length })
     }
     setPicked(new Set()); await invalidarTudo(); setBusy(false); setProg(null)
     // R1c: abre a decisão da 1ª nota recusada (as outras continuam em "Para processar")
-    if (primeiraRecusa) { setR1cNota(primeiraRecusa); if (nRecusa > 1) msgs.push(`${nRecusa - 1} outra(s) nota(s) também recusada(s) na conferência de duplicidade — processe uma de cada vez.`) }
+    if (primeiraUnid) { setUnidNota(primeiraUnid); if (nUnid > 1) msgs.push(`${nUnid - 1} outra(s) nota(s) também com unidade diferente — processe uma de cada vez.`) }
+    if (primeiraRecusa && !primeiraUnid) { setR1cNota(primeiraRecusa); if (nRecusa > 1) msgs.push(`${nRecusa - 1} outra(s) nota(s) também recusada(s) na conferência de duplicidade — processe uma de cada vez.`) }
     const ajustadas = msgs.filter((m) => m.includes('custo inclui')).length
-    showToast(`${ok} processada(s)${ajustadas ? ` · ${ajustadas} com impostos/frete somados ao custo` : ''}${fail ? ` · ${fail} com problema` : ''}.`, fail ? 'err' : 'ok')
+    showToast(`${ok} processada(s)${ajustadas ? ` · ${ajustadas} com impostos/frete somados ao custo` : ''}${nUnid ? ` · ${nUnid} aguardando a quantidade (unidade diferente)` : ''}${fail ? ` · ${fail} com problema` : ''}.`, fail ? 'err' : 'ok')
     if (msgs.length) console.warn('Monitor:\n' + msgs.join('\n'))
     if (fail && msgs.length && !(primeiraRecusa && fail === 1)) alert('Por que não processou:\n\n' + msgs.join('\n\n'))
   }
@@ -316,6 +354,7 @@ export function MonitorNfe() {
       const r = await processarUma({ ...selNfe, recebida_em: agora })
       setReceb({}); await invalidarTudo()
       if (r.recusa) setR1cNota({ nota: { ...selNfe, recebida_em: agora }, recusa: r.recusa })
+      if (r.unidade) setUnidNota({ nota: { ...selNfe, recebida_em: agora }, pend: r.unidade })
       showToast(r.ok ? 'Recebimento confirmado — entrou no estoque!' : ('Recebido, mas NÃO entrou no estoque: ' + (r.msg || 'falha ao lançar')), r.ok ? 'ok' : 'err')
     } catch (e: any) { showToast('Erro: ' + e.message, 'err') } finally { setConfBusy(false) }
   }
@@ -395,8 +434,15 @@ export function MonitorNfe() {
       </div>
 
       {r1cNota && <R1cNotaDecisao recusa={r1cNota.recusa} unidade={(i) => insMap[r1cNota.recusa.itens[i]?.insumo_id]?.unidade_medida || ''}
-        onProcessar={async (dec) => { const r = await processarUma(r1cNota.nota, dec); await invalidarTudo(); return r }}
+        onProcessar={async (dec) => { const r = await processarUma(r1cNota.nota, dec, r1cNota.conf); await invalidarTudo(); return r }}
         onClose={(proc) => { setR1cNota(null); if (proc) showToast('Nota processada.', 'ok') }} />}
+      {unidNota && <NfeUnidadeModal pend={unidNota.pend}
+        onConfirmar={async (conf) => {
+          const r = await processarUma(unidNota.nota, undefined, conf); await invalidarTudo()
+          if (r.recusa) { setR1cNota({ nota: unidNota.nota, recusa: r.recusa, conf }); setUnidNota(null); return { ok: false, msg: 'Quantidades registradas; a nota foi para a conferência de duplicidade.' } }
+          return r
+        }}
+        onClose={(proc) => { setUnidNota(null); if (proc) showToast('Nota processada.', 'ok') }} />}
       <div className="tabs">
         <button className={'tab-btn' + (tab === 'nfe' ? ' active' : '')} onClick={() => setTab('nfe')}>📄 DANFE <span className="tab-cnt">{lista.length}</span></button>
         <button className={'tab-btn' + (tab === 'itens' ? ' active' : '')} onClick={() => setTab('itens')}>≣ ITENS NF <span className="tab-cnt">{sel ? itens.length : 0}</span></button>

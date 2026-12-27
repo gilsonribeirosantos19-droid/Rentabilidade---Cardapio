@@ -137,7 +137,7 @@ test.describe('R1c — telas (tenant de Testes, usuário sem a permissão de lib
     const { data: vinc, error: ev } = await sb.from('insumo_fornecedores').insert({ tenant_id: T, insumo_id: ins, fornecedor_id: f.id, codigo_fornecedor: cod, descricao_fornecedor: MARCA, qtd_por_embalagem: 1 }).select('id').single()
     if (ev) throw new Error('vínculo: ' + ev.message)
     const k = chave44(); const numero = '9' + sufixo.slice(-6)
-    const { data: nota, error: en } = await sb.from('nfe_recebidas').insert({ tenant_id: T, loja_id: loja.id, numero, serie: '1', chave_acesso: k, cnpj_emitente: f.cnpj, nome_emitente: f.nome, data_emissao: new Date().toISOString(), valor_total: 54, status: 'pronta', fonte: 'upload' }).select('id').single()
+    const { data: nota, error: en } = await sb.from('nfe_recebidas').insert({ tenant_id: T, loja_id: loja.id, numero, serie: '1', chave_acesso: k, cnpj_emitente: f.cnpj, nome_emitente: f.nome, data_emissao: new Date().toISOString(), valor_total: 54, status: 'pronta', fonte: 'upload', recebida_em: new Date().toISOString() }).select('id').single()
     if (en) throw new Error('nota: ' + en.message)
     const { error: eit } = await sb.from('nfe_itens').insert({ tenant_id: T, nfe_id: nota.id, descricao_nfe: MARCA + ' item', codigo_item_fornecedor: cod, quantidade: 6, unidade_nfe: 'KG', valor_unitario: 9, valor_total: 54, vinculacao_id: vinc.id, n_item: 1 })
     if (eit) throw new Error('item: ' + eit.message)
