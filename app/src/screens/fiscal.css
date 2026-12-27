@@ -116,7 +116,13 @@
 .fiscal-screen .b-del.on { color: var(--danger); border-color: var(--danger-border); }
 .fiscal-screen .b-proc { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; border: none; border-radius: 8px; background: var(--n-200); color: var(--n-400); font-size: 12px; font-weight: 700; cursor: not-allowed; font-family: inherit; }
 .fiscal-screen .b-proc.on { background: var(--brand); color: #fff; cursor: pointer; }
-.fiscal-screen .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--n-200); margin-top: 4px; }
+.fiscal-screen .tabs { display: flex; align-items: flex-end; gap: 4px; border-bottom: 1px solid var(--n-200); margin-top: 4px; }
+/* a linha das abas também leva os botões (Conferências / Excluir / Processar): altura livre, sem corte; sem quebrar texto */
+.fiscal-screen .tabs { height: auto; overflow: visible; padding: 0; flex-wrap: wrap; }
+.fiscal-screen .tabs .tab-btn, .fiscal-screen .tabs .act-r button { white-space: nowrap; }
+.fiscal-screen .tabs .act-r { flex-shrink: 0; gap: 8px; }
+.fiscal-screen .tabs .tab-btn { padding: 9px 11px; }
+.fiscal-screen .tabs .act-r .b-del, .fiscal-screen .tabs .act-r .b-proc { padding: 7px 12px; }
 .fiscal-screen .tab-btn { padding: 9px 16px; font-size: 13px; font-weight: 600; color: var(--n-500); cursor: pointer; border: none; background: none; border-bottom: 2px solid transparent; font-family: inherit; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 7px; }
 .fiscal-screen .tab-btn.active { color: var(--brand); border-bottom-color: var(--brand); }
 .fiscal-screen .tab-cnt { font-family: var(--font-num); background: var(--n-100); border-radius: 10px; padding: 1px 7px; font-size: 11px; }

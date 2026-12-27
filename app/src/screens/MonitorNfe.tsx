@@ -40,11 +40,11 @@ const fmtD = (iso?: string | null) => iso ? new Date(iso.length === 10 ? iso + '
 const norm = (s?: string) => (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim()
 const fmtCod = (c?: any) => (c != null && c !== '' ? String(c).padStart(6, '0') : '')
 
-const DOT: Record<string, string> = { pendente: '#f59e0b', em_transito: '#f59e0b', aguard_vinculacao: '#dc2626', aguard_recebimento: '#7c3aed', pronta: '#2563eb', processada: '#16a34a', com_erro: '#dc2626', recusada: '#94a3b8', cancelada: '#94a3b8' }
+const DOT: Record<string, string> = { pendente: '#f59e0b', em_transito: '#f59e0b', aguard_vinculacao: '#dc2626', aguard_recebimento: '#7c3aed', conferida: '#0d9488', pronta: '#2563eb', processada: '#16a34a', com_erro: '#dc2626', recusada: '#94a3b8', cancelada: '#94a3b8' }
 // 17/12: nota que a SEFAZ informa como CANCELADA mas ainda não está em "Cancelada" (só aviso — fase 1, nada muda sozinho)
 const C_SEFAZ_CANC = '#a21caf'
 const sefazCancelada = (n: { sefaz_situacao?: string | null; status?: string }) => String(n.sefaz_situacao || '').toLowerCase().includes('cancel') && !['cancelada', 'recusada', 'processada'].includes(n.status || '')
-const G_PEND = ['pendente', 'em_transito'], G_PROC = ['pronta'], G_RECEBER = ['aguard_recebimento'], G_ERRO = ['aguard_vinculacao', 'com_erro'], G_CANC = ['cancelada', 'recusada']
+const G_PEND = ['pendente', 'em_transito'], G_PROC = ['pronta'], G_RECEBER = ['aguard_recebimento'], G_CONF = ['conferida'], G_ERRO = ['aguard_vinculacao', 'com_erro'], G_CANC = ['cancelada', 'recusada']
 
 type XmlItem = { nItem: number; descricao: string; codigo: string; unidade: string; quantidade: number; valorUnit: number; campos: CamposR1 }
 function parseNfeXml(xml: string) {
@@ -102,7 +102,10 @@ export function MonitorNfe() {
   const { data: critDataMov = 'emissao' } = useQuery({ queryKey: ['mon-param-datamov', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'data_movimentacao').limit(1); return (data?.[0]?.valor as string) || 'emissao' } })
   // Parâmetro Estoque › "Recebimento pela loja (Portal)": quando 'sim', a nota pronta espera a
   // CONFERÊNCIA física (status "A receber") antes de entrar no estoque. Desligado = fluxo de hoje.
-  const { data: recebimentoOn = false } = useQuery({ queryKey: ['mon-param-receb', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'recebimento_portal').limit(1); return ['sim', 'confirma'].includes(data?.[0]?.valor as string) } })
+  const { data: modoRecebMon = '' } = useQuery({ queryKey: ['mon-param-receb', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'recebimento_portal').limit(1); return (data?.[0]?.valor as string) || '' } })
+  // 'sim' = a loja dá a entrada (nota espera a loja: "A receber") · 'confirma' = a loja só confirma (nota segue "Para processar"; a confirmada vira "Conferida")
+  const recebimentoOn = modoRecebMon === 'sim' || modoRecebMon === 'confirma'
+  const soConfirmaLoja = modoRecebMon === 'confirma'
   const { data: fornecedores = [] } = useQuery({ queryKey: ['mon-forn', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('fornecedores').select('id,nome,cnpj,codigo').eq('tenant_id', tenantId); return (data ?? []) as Forn[] } })
   const { data: ifv = [] } = useQuery({ queryKey: ['mon-ifv', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<IFV>((f, t) => supabase.from('insumo_fornecedores').select('*').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: vinculos = [] } = useQuery({ queryKey: ['mon-vinc', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Vinc>((f, t) => supabase.from('vinculos_nfe').select('*').eq('tenant_id', tenantId).order('id').range(f, t)) })
@@ -137,9 +140,11 @@ export function MonitorNfe() {
     const vinculada = its.every((it) => resolveVinc(it, fornId))
     if (!vinculada) return 'aguard_vinculacao'
     // recebimento pela loja ligado: nota vinculada mas ainda SEM conferência física → "A receber"
-    if (recebimentoOn && !n.recebida_em) return 'aguard_recebimento'
+    if (modoRecebMon === 'sim' && !n.recebida_em) return 'aguard_recebimento'
     return 'pronta'
   }
+  // situação EXIBIDA: na opção "loja confirma", a nota pronta já conferida pela loja aparece como "Conferida" (processa igual à pronta)
+  const dispStatus = (n: Nfe): string => { const es = effStatus(n); return es === 'pronta' && soConfirmaLoja && n.recebida_em ? 'conferida' : es }
   const fornOpts = useMemo(() => { const m: Record<string, string> = {}; nfes.forEach((n) => { if (n.cnpj_emitente && n.nome_emitente) m[n.cnpj_emitente] = n.nome_emitente }); return Object.entries(m).sort((a, b) => a[1].localeCompare(b[1])) }, [nfes])
   const fornNomeByCnpj = useMemo(() => Object.fromEntries(fornOpts) as Record<string, string>, [fornOpts])
   const fornCnpjByNome = useMemo(() => Object.fromEntries(fornOpts.map(([c, n]) => [n, c])) as Record<string, string>, [fornOpts])
@@ -164,16 +169,17 @@ export function MonitorNfe() {
   const cnt = useMemo(() => ({
     pend: baseFiltered.filter((n) => inGroup(effStatus(n), G_PEND)).length,
     receber: baseFiltered.filter((n) => inGroup(effStatus(n), G_RECEBER)).length,
-    proc: baseFiltered.filter((n) => inGroup(effStatus(n), G_PROC)).length,
+    proc: baseFiltered.filter((n) => inGroup(dispStatus(n), G_PROC)).length,
+    conf: baseFiltered.filter((n) => inGroup(dispStatus(n), G_CONF)).length,
     erro: baseFiltered.filter((n) => inGroup(effStatus(n), G_ERRO)).length,
     canc: baseFiltered.filter((n) => inGroup(effStatus(n), G_CANC)).length,
-    sefazCanc: baseFiltered.filter((n) => inGroup(effStatus(n), G_PROC) && sefazCancelada(n)).length,
+    sefazCanc: baseFiltered.filter((n) => inGroup(dispStatus(n), G_PROC) && sefazCancelada(n)).length,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [baseFiltered, itemsByNfe, ifv, ifvMap, fornecedores, recebimentoOn])
 
   const lista = useMemo(() => {
-    const allowed = [...(chkPend ? G_PEND : []), ...(chkReceber ? G_RECEBER : []), ...(chkProc ? G_PROC : []), ...(chkErro ? G_ERRO : []), ...(chkCanc ? G_CANC : [])]
-    return baseFiltered.filter((n) => allowed.includes(effStatus(n)))
+    const allowed = [...(chkPend ? G_PEND : []), ...(chkReceber ? (soConfirmaLoja ? G_CONF : G_RECEBER) : []), ...(chkProc ? G_PROC : []), ...(chkErro ? G_ERRO : []), ...(chkCanc ? G_CANC : [])]
+    return baseFiltered.filter((n) => allowed.includes(dispStatus(n)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseFiltered, chkPend, chkReceber, chkProc, chkErro, chkCanc, itemsByNfe, ifv, ifvMap, fornecedores, recebimentoOn])
 
@@ -422,15 +428,12 @@ export function MonitorNfe() {
 
       <div className="sit-row">
         <label className="sit-chip"><input type="checkbox" checked={chkPend} style={{ accentColor: '#f59e0b' }} onChange={(e) => setChkPend(e.target.checked)} /><span className="dot" style={{ background: '#f59e0b' }} />Pendente SEFAZ <span className="cnt" style={{ color: '#f59e0b' }}>({cnt.pend})</span></label>
-        {recebimentoOn && <label className="sit-chip"><input type="checkbox" checked={chkReceber} style={{ accentColor: '#7c3aed' }} onChange={(e) => setChkReceber(e.target.checked)} /><span className="dot" style={{ background: '#7c3aed' }} />A receber <span className="cnt" style={{ color: '#7c3aed' }}>({cnt.receber})</span></label>}
+        {recebimentoOn && (soConfirmaLoja
+          ? <label className="sit-chip" title="Notas que a loja já conferiu no Portal — o Compras pode processar"><input type="checkbox" checked={chkReceber} style={{ accentColor: '#0d9488' }} onChange={(e) => setChkReceber(e.target.checked)} /><span className="dot" style={{ background: '#0d9488' }} />Conferida <span className="cnt" style={{ color: '#0d9488' }}>({cnt.conf})</span></label>
+          : <label className="sit-chip"><input type="checkbox" checked={chkReceber} style={{ accentColor: '#7c3aed' }} onChange={(e) => setChkReceber(e.target.checked)} /><span className="dot" style={{ background: '#7c3aed' }} />A receber <span className="cnt" style={{ color: '#7c3aed' }}>({cnt.receber})</span></label>)}
         <label className="sit-chip"><input type="checkbox" checked={chkProc} style={{ accentColor: '#2563eb' }} onChange={(e) => setChkProc(e.target.checked)} /><span className="dot" style={{ background: '#2563eb' }} />Para processar <span className="cnt" style={{ color: '#2563eb' }}>({cnt.proc}{cnt.sefazCanc > 0 && <span style={{ color: C_SEFAZ_CANC }} title="Notas que a SEFAZ informa como canceladas — não processar"> · {cnt.sefazCanc} cancelada{cnt.sefazCanc > 1 ? 's' : ''} na SEFAZ</span>})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkErro} style={{ accentColor: '#dc2626' }} onChange={(e) => setChkErro(e.target.checked)} /><span className="dot" style={{ background: '#dc2626' }} />Com Erro <span className="cnt" style={{ color: '#dc2626' }}>({cnt.erro})</span></label>
         <label className="sit-chip"><input type="checkbox" checked={chkCanc} style={{ accentColor: '#94a3b8' }} onChange={(e) => setChkCanc(e.target.checked)} /><span className="dot" style={{ background: '#94a3b8' }} />Cancelada <span className="cnt" style={{ color: '#94a3b8' }}>({cnt.canc})</span></label>
-        <div className="act-r">
-          {tenantId && <R1cPendencias tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
-          <button className={'b-del' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={excluirSel}>🗑 Excluir (<span>{nSel}</span>)</button>
-          <button className={'b-proc' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={() => processarSel()}>▷ {busy ? `Processando ${prog?.done ?? 0}/${prog?.total ?? 0}…` : `Processar selecionadas (${nSel})`}</button>
-        </div>
       </div>
 
       {r1cNota && <R1cNotaDecisao recusa={r1cNota.recusa} unidade={(i) => insMap[r1cNota.recusa.itens[i]?.insumo_id]?.unidade_medida || ''}
@@ -448,6 +451,11 @@ export function MonitorNfe() {
         <button className={'tab-btn' + (tab === 'itens' ? ' active' : '')} onClick={() => setTab('itens')}>≣ ITENS NF <span className="tab-cnt">{sel ? itens.length : 0}</span></button>
         <button className={'tab-btn' + (tab === 'apr' ? ' active' : '')} onClick={() => setTab('apr')}>🏷 APROPRIAÇÃO <span className="tab-cnt">{sel ? itens.length : 0}</span></button>
         <button className={'tab-btn' + (tab === 'erros' ? ' active' : '')} onClick={() => setTab('erros')}>⊙ ERROS <span className="tab-cnt">{nErros}</span></button>
+        <div className="act-r" style={{ paddingBottom: 6 }}>
+          {tenantId && <R1cPendencias curto tenantId={tenantId} nomeInsumo={(id) => insMap[id]?.nome || 'Insumo'} onMudou={invalidarTudo} />}
+          <button className={'b-del' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={excluirSel}>🗑 Excluir (<span>{nSel}</span>)</button>
+          <button className={'b-proc' + (nSel ? ' on' : '')} disabled={!nSel || busy} onClick={() => processarSel()}>▷ {busy ? `Processando ${prog?.done ?? 0}/${prog?.total ?? 0}…` : `Processar selecionadas (${nSel})`}</button>
+        </div>
       </div>
 
       {tab === 'nfe' && (
@@ -466,7 +474,7 @@ export function MonitorNfe() {
                   return (
                     <tr key={n.id} className={sel === n.id ? 'sel' : ''}>
                       <td className="c"><input type="checkbox" className="chk" checked={picked.has(n.id)} onChange={() => togglePick(n.id)} /></td>
-                      <td className="c" title={sefazCancelada(n) ? 'Cancelada na SEFAZ' : es}><span className="stat-dot" style={{ background: sefazCancelada(n) ? C_SEFAZ_CANC : (DOT[es] || '#94a3b8'), cursor: isErro ? 'pointer' : 'default' }} onClick={isErro ? () => abrirItem(n, 'erros') : undefined} />{recebimentoOn && n.recebida_em && es === 'pronta' && <span title={`Conferida pela loja em ${new Date(n.recebida_em).toLocaleString('pt-BR', { timeZone: 'America/Manaus' })}${(n as any).recebida_por ? ' por ' + (n as any).recebida_por : ''} — pode processar`} style={{ marginLeft: 3, color: '#16a34a', fontWeight: 700, fontSize: 11 }}>✓</span>}</td>
+                      <td className="c" title={sefazCancelada(n) ? 'Cancelada na SEFAZ' : dispStatus(n) === 'conferida' ? `Conferida pela loja em ${new Date(n.recebida_em!).toLocaleString('pt-BR', { timeZone: 'America/Manaus' })}${(n as any).recebida_por ? ' por ' + (n as any).recebida_por : ''} — pode processar` : es}><span className="stat-dot" data-sit={dispStatus(n)} style={{ background: sefazCancelada(n) ? C_SEFAZ_CANC : (DOT[dispStatus(n)] || '#94a3b8'), cursor: isErro ? 'pointer' : 'default' }} onClick={isErro ? () => abrirItem(n, 'erros') : undefined} /></td>
                       <td className="r mono" style={{ color: '#64748b', fontSize: 12 }}>{forn?.codigo || '—'}</td>
                       <td className="fornec nfe-fornec" onClick={() => abrirItem(n, 'itens')}>{n.nome_emitente || '—'}</td>
                       <td style={{ color: '#64748b', fontSize: 12 }}>{lojaMap[n.loja_id || ''] || '—'}</td>

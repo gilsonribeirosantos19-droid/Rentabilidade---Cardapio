@@ -88,7 +88,7 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     }
   })
 
-  test('opção "loja confirma": Portal exige observação, registra 3 de 4 com o texto, nada entra; Monitor mostra ✓ e o Compras processa 3 a R$ 11', async ({ page }) => {
+  test('opção "loja confirma": Portal exige observação, registra 3 de 4 com o texto, nada entra; Monitor mostra "Conferida" e o Compras processa 3 a R$ 11', async ({ page }) => {
     test.setTimeout(300000)
     const erros: string[] = []; page.on('pageerror', (e) => erros.push(String(e))); page.on('dialog', (d) => { console.log('DIALOG: ' + d.message().replace(/\n/g, ' | ').slice(0, 300)); d.accept() })
     await setModo('confirma')
@@ -123,8 +123,10 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     await page.getByPlaceholder('Nº da NF, valor ou fornecedor…').fill(n1)
     const linha = page.locator('tr').filter({ hasText: n1 })
     await expect(linha).toBeVisible({ timeout: 20000 })
-    await expect(linha.locator('span[title^="Conferida pela loja"]')).toBeVisible()
-    await page.screenshot({ path: SHOT + '03_monitor_marca_loja.png', fullPage: true })
+    await expect(linha.locator('[data-sit="conferida"]')).toBeVisible()
+    await expect(page.locator('.sit-chip').filter({ hasText: 'Conferida' })).toBeVisible()
+    await expect(page.locator('.sit-chip').filter({ hasText: 'A receber' })).toHaveCount(0)
+    await page.screenshot({ path: SHOT + '03_monitor_conferida.png', fullPage: true })
     await linha.locator('input.chk').check()
     await page.getByRole('button', { name: /Processar selecionadas/ }).click()
     await expect.poll(async () => (await nota(id1)).status, { timeout: 30000 }).toBe('processada')
@@ -173,8 +175,10 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     await page.getByPlaceholder('Nº da NF, valor ou fornecedor…').fill(n3)
     const linha = page.locator('tr').filter({ hasText: n3 })
     await expect(linha).toBeVisible({ timeout: 20000 })
-    await expect(linha.locator('span[title^="Conferida pela loja"]')).toBeVisible()
-    await page.screenshot({ path: SHOT + '07_monitor_caixa_marca_loja.png', fullPage: true })
+    await expect(linha.locator('[data-sit="pronta"]')).toBeVisible()
+    await expect(page.locator('.sit-chip').filter({ hasText: 'A receber' })).toBeVisible()
+    await expect(page.locator('.sit-chip').filter({ hasText: 'Conferida' })).toHaveCount(0)
+    await page.screenshot({ path: SHOT + '07_monitor_caixa_para_processar.png', fullPage: true })
     expect(erros).toEqual([])
   })
 })
