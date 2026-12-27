@@ -36,6 +36,9 @@ export function PortalReceber() {
   const { data: ifv = [] } = useQuery({ queryKey: ['prec-ifv', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<IFV>((f, t) => supabase.from('insumo_fornecedores').select('id,insumo_id,fornecedor_id,codigo_fornecedor,qtd_por_embalagem').eq('tenant_id', tenantId).order('id').range(f, t)) })   // PAGINADO (>1000 vínculos)
   const { data: fornecedores = [] } = useQuery({ queryKey: ['prec-forn', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('fornecedores').select('id,cnpj').eq('tenant_id', tenantId); return (data ?? []) as Forn[] } })
   // parâmetro: só mostra o atalho "Receber sem conferência" se o cliente tiver ligado (padrão = não)
+  // opção do recebimento: 'confirma' = a loja só confirma (o Compras lança no Monitor); 'sim' = a loja dá a entrada
+  const { data: modoReceb = 'sim' } = useQuery({ queryKey: ['prec-param-modo', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'recebimento_portal').limit(1); return ((data?.[0]?.valor as string) === 'confirma' ? 'confirma' : 'sim') as 'confirma' | 'sim' } })
+  const soConfirma = modoReceb === 'confirma'
   const { data: semConfOn = false } = useQuery({ queryKey: ['prec-param-semconf', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'receb_sem_conferencia').limit(1); return (data?.[0]?.valor as string) === 'sim' } })
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
@@ -119,11 +122,17 @@ export function PortalReceber() {
       if (ruim) throw new Error(ruim)
       const p_recebido: Record<string, { q: number; m: string }> = {}
       if (!semConf) for (const it of itens) { const l = linha(it); p_recebido[it.id] = { q: l.val, m: l.dif !== 0 ? (receb[it.id]?.m || '') : '' } }
-      const { data, error } = await supabase.rpc('processar_recebimento_nfe', { p_nfe_id: sel.id, p_recebido, p_sem_conf: semConf, p_usuario: usuario?.nome || null })
+      const { data, error } = await supabase.rpc(soConfirma ? 'confirmar_recebimento_nfe' : 'processar_recebimento_nfe', { p_nfe_id: sel.id, p_recebido, p_sem_conf: semConf, p_usuario: usuario?.nome || null })
       if (error) throw error
-      return data as { ok?: boolean }
+      return data as { ok?: boolean; encaminhada_compras?: boolean; msg?: string }
     },
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['prec-notas'] }); showToast('Recebimento confirmado — entrou no estoque! ✅'); voltar() },
+    onSuccess: (d) => {
+      qc.invalidateQueries({ queryKey: ['prec-notas'] })
+      showToast(soConfirma ? 'Recebimento confirmado — o Compras vai lançar no estoque. ✅'
+        : d?.encaminhada_compras ? 'Recebimento registrado. Um item veio em unidade diferente da última compra — o Compras vai conferir e lançar no estoque.'
+        : 'Recebimento confirmado — entrou no estoque! ✅')
+      voltar()
+    },
     onError: (e: Error) => showToast('Erro: ' + e.message, true),
   })
 
@@ -132,7 +141,7 @@ export function PortalReceber() {
     return (
       <div>
         <div className="p-ttl">Receber Mercadoria</div>
-        <div className="p-sub">Confira o que chegou e dê entrada no estoque da sua loja.</div>
+        <div className="p-sub">{soConfirma ? 'Confira o que chegou e confirme o recebimento. O Compras lança no estoque.' : 'Confira o que chegou e dê entrada no estoque da sua loja.'}</div>
         {!efLoja ? <div className="p-card"><div className="p-empty">Nenhuma loja disponível para o seu acesso.</div></div>
           : (
             <>
