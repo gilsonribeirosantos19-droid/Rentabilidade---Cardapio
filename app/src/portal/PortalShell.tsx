@@ -72,7 +72,8 @@ function PortalShellInner() {
   // O módulo Distribuição só aparece p/ tenants que têm um CD configurado (opcional por cliente)
   const { data: temCd = false } = useQuery({ queryKey: ['portal-tem-cd', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('lojas').select('id').eq('tenant_id', tenantId).eq('is_cd', true).limit(1); return (data?.length ?? 0) > 0 } })
   // "Receber Mercadoria" só aparece se o cliente ligou o recebimento pela loja (Config › Parâmetros › Estoque)
-  const { data: recebimentoOn = false } = useQuery({ queryKey: ['portal-param-receb', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'recebimento_portal').limit(1); return ['sim', 'confirma'].includes(data?.[0]?.valor as string) } })
+  const { data: modoReceb = '' } = useQuery({ queryKey: ['portal-param-receb', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('parametros').select('valor').eq('tenant_id', tenantId).eq('modulo', 'estoque').eq('chave', 'recebimento_portal').limit(1); return (data?.[0]?.valor as string) || '' } })
+  const recebimentoOn = ['sim', 'confirma'].includes(modoReceb)
   const etqAtivo = useEtiquetasAtivo(tenantId)   // Etiquetas: ligado por cliente (Config › Parâmetros)
   const opsList: TabKey[] = [
     'inventario',
@@ -139,7 +140,7 @@ function PortalShellInner() {
           <button className="p-hamb" onClick={() => setOpen(true)}>☰</button>
           <div className="p-th">
             <div className="p-title">{LABEL[tab]}</div>
-            <div className="p-subtitle">{DESC[tab]}</div>
+            <div className="p-subtitle">{tab === 'receber' && modoReceb === 'confirma' ? 'Confira as notas que chegaram e confirme o recebimento. O Compras lança no estoque.' : DESC[tab]}</div>
           </div>
           {(!travada && lojas.length > 1) && (
             <select className="p-top-loja" value={lojaAtual} onChange={(e) => setLojaAtual(e.target.value)} aria-label="Loja">

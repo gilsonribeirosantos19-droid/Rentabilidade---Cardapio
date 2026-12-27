@@ -53,7 +53,7 @@ async function receberNota(page: Page, numero: string, qtd?: string, motivo?: st
   if (qtd !== undefined) {
     const inp = it.locator('input').first()
     await inp.fill(qtd)
-    if (motivo) await it.locator('select').selectOption(motivo)
+    if (motivo) await it.getByLabel('Observação').fill(motivo)
   }
 }
 
@@ -88,7 +88,7 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     }
   })
 
-  test('opção "loja confirma": Portal registra 3 de 4 com motivo, nada entra; Monitor mostra ✓ e o Compras processa 3 a R$ 11', async ({ page }) => {
+  test('opção "loja confirma": Portal exige observação, registra 3 de 4 com o texto, nada entra; Monitor mostra ✓ e o Compras processa 3 a R$ 11', async ({ page }) => {
     test.setTimeout(300000)
     const erros: string[] = []; page.on('pageerror', (e) => erros.push(String(e))); page.on('dialog', (d) => { console.log('DIALOG: ' + d.message().replace(/\n/g, ' | ').slice(0, 300)); d.accept() })
     await setModo('confirma')
@@ -97,14 +97,20 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     await login(page)
     await abrirPortalReceber(page)
     await expect(page.locator('.p-sub').filter({ hasText: 'O Compras lança no estoque.' })).toHaveCount(1, { timeout: 20000 })
-    await receberNota(page, n1, '3', 'Falta na entrega')
+    // sem observação: recusa, nada é registrado
+    await receberNota(page, n1, '3')
+    await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
+    await expect(page.locator('.p-toast')).toContainText('Escreva a observação', { timeout: 20000 })
+    await page.screenshot({ path: SHOT + '00_sem_observacao_recusado.png', fullPage: true })
+    expect((await nota(id1)).recebida_em).toBeNull()
+    await page.locator('table.prec-tbl tbody tr').first().getByLabel('Observação').fill('2 pacotes amassados, devolvidos ao motorista')
     await page.screenshot({ path: SHOT + '01_confirma_conferencia.png', fullPage: true })
     await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
     await expect(page.locator('.p-toast')).toContainText('o Compras vai lançar no estoque', { timeout: 20000 })
     await page.screenshot({ path: SHOT + '02_confirma_toast.png', fullPage: true })
     await expect.poll(async () => (await nota(id1)).recebida_em !== null, { timeout: 20000 }).toBe(true)
     expect((await nota(id1)).status).toBe('pronta')
-    expect(await item(id1)).toMatchObject({ qtd_recebida: 3, divergencia_motivo: 'Falta na entrega' })
+    expect(await item(id1)).toMatchObject({ qtd_recebida: 3, divergencia_motivo: '2 pacotes amassados, devolvidos ao motorista' })
     expect(await entradas(n1)).toHaveLength(0)
     // some da lista do Portal
     await expect(page.locator('tr').filter({ hasText: n1 })).toHaveCount(0)

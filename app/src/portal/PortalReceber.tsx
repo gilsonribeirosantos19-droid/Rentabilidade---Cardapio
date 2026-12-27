@@ -24,7 +24,6 @@ const brl = (v?: number) => (v ?? 0).toLocaleString('pt-BR', { style: 'currency'
 const fmtQ = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString('pt-BR')
 const fmt3 = (v: number) => v.toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })   // sempre 3 casas (0,000)
 const onlyDigits = (s?: string) => (s || '').replace(/\D/g, '')
-const MOTIVOS = ['Avaria / quebra', 'Falta na entrega', 'Sobra', 'Validade curta', 'Divergência de preço', 'Outro']
 
 export function PortalReceber() {
   const { tenantId, usuario } = useAuth()
@@ -120,8 +119,11 @@ export function PortalReceber() {
       // quantidade ambígua/inválida: o campo devolve '' e a linha cairia na quantidade da NOTA sem aviso
       const ruim = !semConf && itens.map((it) => probs[it.id]).find(Boolean)
       if (ruim) throw new Error(ruim)
+      // diferença entre a nota e o recebido exige OBSERVAÇÃO (texto livre) — o Compras precisa saber o que houve
+      const semObs = !semConf && itens.map((it) => ({ it, l: linha(it) })).find(({ it, l }) => l.dif !== 0 && !(receb[it.id]?.m || '').trim())
+      if (semObs) throw new Error('Escreva a observação de ' + semObs.l.nome + ' (a quantidade recebida é diferente da nota).')
       const p_recebido: Record<string, { q: number; m: string }> = {}
-      if (!semConf) for (const it of itens) { const l = linha(it); p_recebido[it.id] = { q: l.val, m: l.dif !== 0 ? (receb[it.id]?.m || '') : '' } }
+      if (!semConf) for (const it of itens) { const l = linha(it); p_recebido[it.id] = { q: l.val, m: l.dif !== 0 ? (receb[it.id]?.m || '').trim() : '' } }
       const { data, error } = await supabase.rpc(soConfirma ? 'confirmar_recebimento_nfe' : 'processar_recebimento_nfe', { p_nfe_id: sel.id, p_recebido, p_sem_conf: semConf, p_usuario: usuario?.nome || null })
       if (error) throw error
       return data as { ok?: boolean; encaminhada_compras?: boolean; msg?: string }
@@ -214,7 +216,7 @@ export function PortalReceber() {
                   <th className="r">Q. Recebida</th>
                   <th className="r">No estoque</th>
                   <th className="r">Diferença</th>
-                  <th>Não Conformidade</th>
+                  <th>Observação</th>
                 </tr>
               </thead>
               <tbody>
@@ -238,10 +240,8 @@ export function PortalReceber() {
                         <span style={{ display: 'inline-block', minWidth: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fafbfd', color: l.dif !== 0 ? '#dc2626' : '#94a3b8' }}>{l.dif > 0 ? '+' : ''}{fmt3(l.dif)}</span>
                       </td>
                       <td>{l.dif !== 0
-                        ? <select className="p-field" style={{ minWidth: 150, borderColor: '#f3c6c6' }} value={receb[it.id]?.m || ''} onChange={(e) => setM(it.id, e.target.value)}>
-                            <option value="">Motivo…</option>
-                            {MOTIVOS.map((m) => <option key={m} value={m}>{m}</option>)}
-                          </select>
+                        ? <input className="p-field" type="text" maxLength={300} aria-label="Observação" placeholder="Obrigatório: o que aconteceu?" style={{ minWidth: 220, width: '100%', borderColor: (receb[it.id]?.m || '').trim() ? undefined : '#f3c6c6' }}
+                            value={receb[it.id]?.m || ''} onChange={(e) => setM(it.id, e.target.value)} />
                         : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                     </tr>
                   )
