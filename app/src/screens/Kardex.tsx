@@ -10,9 +10,9 @@ import { isoD as iso } from '../lib/date'
 import './estoque.css'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
-type Entrada = { insumo_id: string; quantidade?: number; custo_unitario?: number; tipo?: string; nfe_numero?: string; fornecedor_nome?: string; criado_em?: string }
-type Saida = { insumo_id: string; quantidade?: number; tipo?: string; motivo?: string; criado_em?: string }
-type KxMov = { data: string; tipo: 'entrada' | 'saida'; desc: string; qMov: number; vUnit: number; vEntrada: number; vSaida: number; qAcum: number; vAcum: number; cmedio: number }
+type Entrada = { id?: string; estorno_de?: string | null; insumo_id: string; quantidade?: number; custo_unitario?: number; tipo?: string; nfe_numero?: string; fornecedor_nome?: string; criado_em?: string }
+type Saida = { id?: string; estorno_de?: string | null; observacao?: string; insumo_id: string; quantidade?: number; tipo?: string; motivo?: string; criado_em?: string }
+type KxMov = { data: string; ord?: number; tipo: 'entrada' | 'saida'; desc: string; qMov: number; vUnit: number; vEntrada: number; vSaida: number; qAcum: number; vAcum: number; cmedio: number }
 
 const qtd = (v?: number | null) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 const fmtData = (iso?: string) => iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'
@@ -39,15 +39,24 @@ export function Kardex() {
   const { abertura, movs } = useMemo<{ abertura: KxMov | null; movs: KxMov[] }>(() => {
     if (!insId) return { abertura: null, movs: [] }
     const todos: Omit<KxMov, 'vEntrada' | 'vSaida' | 'qAcum' | 'vAcum' | 'cmedio'>[] = []
+    // contra-lançamentos (fase 5): original e estorno aparecem os dois, identificados e ligados
+    const entEstornadas = new Set(entradas.filter((e) => e.estorno_de).map((e) => e.estorno_de as string))
+    const saiCorrigidas = new Set(saidas.filter((s) => s.estorno_de).map((s) => s.estorno_de as string))
+    const ref = (id?: string | null) => id ? ' nº ' + id.slice(0, 8) : ''
     entradas.filter((e) => e.insumo_id === insId && (!lojaId || (e as any).loja_id === lojaId)).forEach((e) => {
       const vUnit = e.custo_unitario || 0
-      todos.push({ data: e.criado_em || '', tipo: 'entrada', desc: (+(e.quantidade || 0) === 0) ? 'Ajuste de custo médio' : (e.tipo === 'nfe' ? `NF-e ${e.nfe_numero || ''}` : `Manual${e.fornecedor_nome ? ' · ' + e.fornecedor_nome : ''}`), qMov: e.quantidade || 0, vUnit })
+      const base = (+(e.quantidade || 0) === 0) ? 'Ajuste de custo médio' : (e.tipo === 'nfe' ? `NF-e ${e.nfe_numero || ''}` : `Manual${e.fornecedor_nome ? ' · ' + e.fornecedor_nome : ''}`)
+      const desc = e.estorno_de ? `Estorno de ${base}${ref(e.estorno_de)}` : (e.id && entEstornadas.has(e.id) ? `${base}${ref(e.id)} · ESTORNADA` : base)
+      todos.push({ data: e.criado_em || '', ord: e.estorno_de ? 1 : 0, tipo: 'entrada', desc, qMov: e.quantidade || 0, vUnit })
     })
     saidas.filter((s) => s.insumo_id === insId && (!lojaId || (s as any).loja_id === lojaId)).forEach((s) => {
-      todos.push({ data: s.criado_em || '', tipo: 'saida', desc: cap(s.tipo || '') + (s.motivo ? ' · ' + s.motivo : ''), qMov: s.quantidade || 0, vUnit: 0 })
+      const base = cap(s.tipo || '') + (s.motivo ? ' · ' + s.motivo : '')
+      const desc = s.estorno_de ? `${(s.observacao || '').startsWith('ESTORNO') ? 'Estorno' : 'Correção'} de ${base}${ref(s.estorno_de)}` : (s.id && saiCorrigidas.has(s.id) ? `${base}${ref(s.id)} · CORRIGIDA` : base)
+      todos.push({ data: s.criado_em || '', ord: s.estorno_de ? 1 : 0, tipo: 'saida', desc, qMov: s.quantidade || 0, vUnit: 0 })
     })
     // ordena por data; empate → entrada ANTES de saída (senão o custo médio acumulado sai errado)
-    todos.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.tipo === 'entrada' ? -1 : b.tipo === 'entrada' ? 1 : 0))
+    // contra-lançamento vem logo DEPOIS do seu original (mesma data)
+    todos.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : (a.tipo !== b.tipo ? (a.tipo === 'entrada' ? -1 : 1) : (a.ord || 0) - (b.ord || 0)))
     let qAcum = 0, vAcum = 0, cmedio = 0
     const full: KxMov[] = todos.map((m) => {
       if (m.tipo === 'entrada') {

@@ -93,7 +93,7 @@ export function CmvTeoricoReal() {
         // `entradas` fica vazio só p/ manter o shape do Promise.all.
         Promise.resolve([] as Mov[]),
         // saídas: só o PERÍODO [de, ate] (usado no consumo REAL). O custo médio já não depende delas aqui.
-        fetchAll<Saida>((f, t) => supabase.from('saidas_estoque').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', de + 'T00:00:00').lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)).catch(() => [] as Saida[]),
+        fetchAll<Saida>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', de + 'T00:00:00').lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)).catch(() => [] as Saida[]),
         // de-para: produtos (código PDV) + vendas do iComanda POR DIA (icomanda_vendas_dia) p/ o consumo teórico
         // (antes era a tabela mensal por competência; agora usa a diária, respeitando o intervalo exato De→Até)
         fetchAll<ProdMin>((f, t) => supabase.from('produtos').select('id,codigo_pdv,nome').eq('tenant_id', tenantId).order('id').range(f, t)).catch(() => [] as ProdMin[]),

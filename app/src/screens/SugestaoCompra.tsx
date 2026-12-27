@@ -80,7 +80,7 @@ export function SugestaoCompra() {
   // ZERA a query silenciosamente e esvazia a tela. Ver project_portal_select_star.
   const { data: insumos = [] } = useQuery({ queryKey: ['sug-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   const { data: saldos = [] } = useQuery({ queryKey: ['sug-saldos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Saldo>((f, t) => supabase.from('saldo_estoque').select('*').eq('tenant_id', tenantId).order('insumo_id').order('id').range(f, t)) })
-  const { data: saidas = [] } = useQuery({ queryKey: ['sug-saidas', tenantId, desdeISO], enabled: !!tenantId, queryFn: () => fetchAll<Saida>((f, t) => supabase.from('saidas_estoque').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', desdeISO).order('criado_em').order('id').range(f, t)) })
+  const { data: saidas = [] } = useQuery({ queryKey: ['sug-saidas', tenantId, desdeISO], enabled: !!tenantId, queryFn: () => fetchAll<Saida>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', desdeISO).order('criado_em').order('id').range(f, t)) })
   // pedidos + seus itens: itens_pedido não tem tenant_id — busca pelos IDs dos pedidos do tenant
   const { data: ped = { pedidos: [] as Pedido[], itens: [] as ItemPed[] } } = useQuery({
     queryKey: ['sug-ped', tenantId], enabled: !!tenantId,
@@ -237,8 +237,8 @@ export function SugestaoCompra() {
     queryKey: ['sug-hist', tenantId, drawer, lojaFil], enabled: !!tenantId && !!drawer,
     queryFn: async () => {
       const d = new Date(); d.setMonth(d.getMonth() - 5); d.setDate(1); d.setHours(0, 0, 0, 0); const desde = d.toISOString()
-      let qe = supabase.from('entradas_estoque').select('quantidade,custo_unitario,criado_em').eq('tenant_id', tenantId).eq('insumo_id', drawer!).gte('criado_em', desde)
-      let qs = supabase.from('saidas_estoque').select('quantidade,criado_em').eq('tenant_id', tenantId).eq('insumo_id', drawer!).gte('criado_em', desde)
+      let qe = supabase.from('entradas_estoque_vivas').select('quantidade,custo_unitario,criado_em').eq('tenant_id', tenantId).eq('insumo_id', drawer!).gte('criado_em', desde)
+      let qs = supabase.from('saidas_estoque_vivas').select('quantidade,criado_em').eq('tenant_id', tenantId).eq('insumo_id', drawer!).gte('criado_em', desde)
       if (lojaFil) { qe = qe.eq('loja_id', lojaFil); qs = qs.eq('loja_id', lojaFil) }
       const [re, rs] = await Promise.all([qe, qs])
       return { entradas: (re.data ?? []) as HEnt[], saidas: (rs.data ?? []) as HSai[] }
@@ -472,7 +472,7 @@ function TelaPedido({ itens, onBack }: { itens: PedItem[]; onBack: () => void })
   const { data: lojasFull = [] } = useQuery({ queryKey: ['ped-lojas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('lojas').select('*').eq('tenant_id', tenantId).order('nome'); return (data ?? []) as Record<string, unknown>[] } })
   const { data: fornecedores = [] } = useQuery({ queryKey: ['ped-forn', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('fornecedores').select('id,nome').eq('tenant_id', tenantId).order('nome'); return (data ?? []) as { id: string; nome?: string }[] } })
   const insIds = itens.map((i) => i.insumoId)
-  const { data: ultForn = {} } = useQuery({ queryKey: ['ped-ultforn', tenantId, insIds.join(',')], enabled: !!tenantId && insIds.length > 0, queryFn: async () => { const { data } = await supabase.from('entradas_estoque').select('insumo_id,fornecedor_id,criado_em').eq('tenant_id', tenantId).in('insumo_id', insIds).not('fornecedor_id', 'is', null).order('criado_em', { ascending: false }); const m: Record<string, string> = {}; (data ?? []).forEach((e) => { const r = e as { insumo_id: string; fornecedor_id?: string }; if (r.fornecedor_id && !m[r.insumo_id]) m[r.insumo_id] = r.fornecedor_id }); return m } })
+  const { data: ultForn = {} } = useQuery({ queryKey: ['ped-ultforn', tenantId, insIds.join(',')], enabled: !!tenantId && insIds.length > 0, queryFn: async () => { const { data } = await supabase.from('entradas_estoque_vivas').select('insumo_id,fornecedor_id,criado_em').eq('tenant_id', tenantId).in('insumo_id', insIds).not('fornecedor_id', 'is', null).order('criado_em', { ascending: false }); const m: Record<string, string> = {}; (data ?? []).forEach((e) => { const r = e as { insumo_id: string; fornecedor_id?: string }; if (r.fornecedor_id && !m[r.insumo_id]) m[r.insumo_id] = r.fornecedor_id }); return m } })
 
   const lojaMap = useMemo(() => Object.fromEntries(lojasFull.map((l) => [l.id as string, l])) as Record<string, Record<string, unknown>>, [lojasFull])
   const fornMap = useMemo(() => Object.fromEntries(fornecedores.map((f) => [f.id, f.nome || '—'])) as Record<string, string>, [fornecedores])

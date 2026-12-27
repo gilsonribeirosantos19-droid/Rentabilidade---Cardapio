@@ -75,11 +75,11 @@ export function ConsumoInsumos() {
   const { data: vincs = [] } = useQuery({ queryKey: ['ci-vinc', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Vinc>((f, t) => supabase.from('insumo_fornecedores').select('insumo_id,fornecedor_id').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: saidas = [], isLoading } = useQuery({
     queryKey: ['ci-sai', tenantId, lojaId, periodo.de, periodo.ate], enabled: !!tenantId,
-    queryFn: () => fetchAll<Saida>((f, t) => { let q = supabase.from('saidas_estoque').select('insumo_id,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', periodo.de + '-01').lt('criado_em', proxMes1(periodo.ate)); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
+    queryFn: () => fetchAll<Saida>((f, t) => { let q = supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', periodo.de + '-01').lt('criado_em', proxMes1(periodo.ate)); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
   })
   const { data: saidasCmp = [] } = useQuery({
     queryKey: ['ci-saiC', tenantId, lojaId, cmpP?.de, cmpP?.ate], enabled: !!tenantId && !!cmpP,
-    queryFn: () => fetchAll<Saida>((f, t) => { let q = supabase.from('saidas_estoque').select('insumo_id,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', cmpP!.de + '-01').lt('criado_em', proxMes1(cmpP!.ate)); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
+    queryFn: () => fetchAll<Saida>((f, t) => { let q = supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', cmpP!.de + '-01').lt('criado_em', proxMes1(cmpP!.ate)); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
   })
 
   // custo RESPEITANDO a loja global: loja selecionada → custo dela; "Todas" → maior; senão preço de compra.

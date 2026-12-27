@@ -66,16 +66,16 @@ export function SaldoEstoque() {
   const histAtivo = posicao !== 'atual'
   const { data: entradas = [], isLoading: loadEnt } = useQuery({
     queryKey: ['est-entradas', tenantId], enabled: !!tenantId && histAtivo,
-    queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
+    queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('*').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
   })
   const { data: saidas = [], isLoading: loadSai } = useQuery({
     queryKey: ['est-saidas', tenantId], enabled: !!tenantId && histAtivo,
-    queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
+    queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
   })
   // saídas dos últimos 30 dias — base do "Dias de estoque" (consumo médio diário)
   const { data: saidas30 = [] } = useQuery({
     queryKey: ['est-saidas30', tenantId], enabled: !!tenantId,
-    queryFn: () => { const d = new Date(); d.setDate(d.getDate() - 30); const desde = d.toISOString().slice(0, 10); return fetchAll<Mov>((f, t) => supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).gte('criado_em', desde + 'T00:00:00').order('id').range(f, t)) },
+    queryFn: () => { const d = new Date(); d.setDate(d.getDate() - 30); const desde = d.toISOString().slice(0, 10); return fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).gte('criado_em', desde + 'T00:00:00').order('id').range(f, t)) },
   })
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])

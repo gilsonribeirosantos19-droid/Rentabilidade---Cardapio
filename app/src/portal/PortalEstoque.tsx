@@ -125,8 +125,8 @@ function Relatorio({ insumos, saldoMap, inicialMap, grupos, gruposItens, insMap,
     queryFn: async () => {
       // select('*') p/ resiliência: pedir coluna inexistente (ex: created_at) faz o Supabase ERRAR e zerar o resultado
       const [e, s] = await Promise.all([
-        supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59'),
-        supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59'),
+        supabase.from('entradas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59'),
+        supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59'),
       ])
       return { entradas: (e.data ?? []) as Mov[], saidas: (s.data ?? []) as Mov[] }
     },
@@ -268,8 +268,8 @@ function Movimentacao({ insumos, grupos, gruposItens, insMap, fornecedores, tena
     queryKey: ['pest-mov', tenantId, lojaId, data, tipoFil], enabled: !!tenantId && !!lojaId && !!data,
     queryFn: async () => {
       const qs: PromiseLike<Mov[]>[] = []
-      qs.push((!tipoFil || tipoFil === 'entrada') ? supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', data + 'T00:00:00').lte('criado_em', data + 'T23:59:59').order('criado_em', { ascending: false }).then((r) => (r.data ?? []) as Mov[]) : Promise.resolve([]))
-      qs.push((!tipoFil || tipoFil === 'saida') ? supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', data + 'T00:00:00').lte('criado_em', data + 'T23:59:59').order('criado_em', { ascending: false }).then((r) => (r.data ?? []) as Mov[]) : Promise.resolve([]))
+      qs.push((!tipoFil || tipoFil === 'entrada') ? supabase.from('entradas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', data + 'T00:00:00').lte('criado_em', data + 'T23:59:59').order('criado_em', { ascending: false }).then((r) => (r.data ?? []) as Mov[]) : Promise.resolve([]))
+      qs.push((!tipoFil || tipoFil === 'saida') ? supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', data + 'T00:00:00').lte('criado_em', data + 'T23:59:59').order('criado_em', { ascending: false }).then((r) => (r.data ?? []) as Mov[]) : Promise.resolve([]))
       const [ent, sai] = await Promise.all(qs)
       return [...ent.map((e) => ({ ...e, _tipo: 'entrada' })), ...sai.map((s) => ({ ...s, _tipo: 'saida' }))].sort((a, b) => (b.criado_em || b.created_at || '').localeCompare(a.criado_em || a.created_at || ''))
     },
@@ -565,8 +565,8 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
     queryKey: ['pest-hist', tenantId, lojaId, aplicado?.de, aplicado?.ate], enabled: !!tenantId && !!lojaId && !!aplicado,
     queryFn: async () => {
       const [e, s] = await Promise.all([
-        supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59').order('criado_em', { ascending: false }),
-        supabase.from('saidas_estoque').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59').order('criado_em', { ascending: false }),
+        supabase.from('entradas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59').order('criado_em', { ascending: false }),
+        supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).eq('loja_id', lojaId).gte('criado_em', aplicado!.de + 'T00:00:00').lte('criado_em', aplicado!.ate + 'T23:59:59').order('criado_em', { ascending: false }),
       ])
       return [...((e.data ?? []) as Mov[]).map((m) => ({ ...m, _lado: 'entrada' })), ...((s.data ?? []) as Mov[]).map((m) => ({ ...m, _lado: 'saida' }))].sort((a, b) => (b.criado_em || b.created_at || '').localeCompare(a.criado_em || a.created_at || ''))
     },

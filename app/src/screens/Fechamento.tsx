@@ -81,8 +81,8 @@ export function Fechamento() {
       const [lojas, insumos, entradas, saidas, saldos, inventarios, fechamentos, versoes, marcos] = await Promise.all([
         fetchAll<Loja>((f, t) => supabase.from('lojas').select('*').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)),
         fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida,participa_cmv').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)),
-        fetchAll<Mov>((f, t) => supabase.from('entradas_estoque').select('insumo_id,quantidade,custo_unitario,tipo,loja_id,criado_em').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
-        fetchAll<Mov>((f, t) => supabase.from('saidas_estoque').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
+        fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,quantidade,custo_unitario,tipo,loja_id,criado_em').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
+        fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).order('criado_em').order('id').range(f, t)),
         fetchAll<Saldo>((f, t) => supabase.from('saldo_estoque').select('insumo_id,loja_id,custo_medio').eq('tenant_id', tenantId).order('insumo_id').order('id').range(f, t)),
         fetchAll<Inv>((f, t) => supabase.from('inventarios').select('id,loja_id,status,data_final').eq('tenant_id', tenantId).order('data_final', { ascending: false }).order('id').range(f, t)),
         fetchAll<Fech>((f, t) => supabase.from('fechamento_custo').select('*').eq('tenant_id', tenantId).order('competencia').order('id').range(f, t)).catch(() => [] as Fech[]),

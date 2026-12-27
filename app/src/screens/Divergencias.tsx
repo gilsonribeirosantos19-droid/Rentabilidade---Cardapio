@@ -51,7 +51,7 @@ export function Divergencias() {
         fetchAll<Forn>((f, t) => supabase.from('fornecedores').select('id,cnpj').eq('tenant_id', tenantId).order('id').range(f, t)),
         supabase.from('lojas').select('id,nome').eq('tenant_id', tenantId).then((r) => (r.data ?? []) as { id: string; nome: string }[], () => [] as { id: string; nome: string }[]),
         // saídas do MÊS ATUAL (p/ "itens sem custo no mês")
-        fetchAll<{ insumo_id: string; loja_id?: string | null; quantidade?: number }>((f, t) => supabase.from('saidas_estoque').select('insumo_id,loja_id,quantidade').eq('tenant_id', tenantId).gte('criado_em', iniMes).order('id').range(f, t)).catch(() => [] as { insumo_id: string; loja_id?: string | null; quantidade?: number }[]),
+        fetchAll<{ insumo_id: string; loja_id?: string | null; quantidade?: number }>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,loja_id,quantidade').eq('tenant_id', tenantId).gte('criado_em', iniMes).order('id').range(f, t)).catch(() => [] as { insumo_id: string; loja_id?: string | null; quantidade?: number }[]),
       ])
       return { insumos, saldos, fichas, vinc, nfeItens, nfeRec, vendas, nfePresas, fornecedores, lojas: lojasR, saidasMes }
     },

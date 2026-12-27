@@ -326,7 +326,7 @@ function VerEditarSolic({ pedido, insMap, loja, onClose, onSaved }: { pedido: Pe
   const { data: lastPreco = {} } = useQuery({
     queryKey: ['psol-lastpreco', tenantId, insIds.join(',')], enabled: !!tenantId && insIds.length > 0,
     queryFn: async () => {
-      const { data } = await supabase.from('entradas_estoque').select('insumo_id,custo_unitario,criado_em').eq('tenant_id', tenantId).in('insumo_id', insIds).gt('quantidade', 0).gt('custo_unitario', 0).order('criado_em', { ascending: false })
+      const { data } = await supabase.from('entradas_estoque_vivas').select('insumo_id,custo_unitario,criado_em').eq('tenant_id', tenantId).in('insumo_id', insIds).gt('quantidade', 0).gt('custo_unitario', 0).order('criado_em', { ascending: false })
       const m: Record<string, number> = {}
       ;(data ?? []).forEach((r) => { const row = r as { insumo_id: string; custo_unitario: number }; if (m[row.insumo_id] == null) m[row.insumo_id] = row.custo_unitario })
       return m

@@ -10,7 +10,7 @@ import { isoD } from '../lib/date'
 import './estoque.css'
 import Paginacao from '../components/Paginacao'
 
-type Ent = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; nfe_numero?: string | null; nfe_chave?: string | null; fornecedor_id?: string | null; fornecedor_nome?: string | null; status?: string | null; criado_em?: string }
+type Ent = { id: string; estorno_de?: string | null; insumo_id: string; loja_id?: string | null; quantidade?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; nfe_numero?: string | null; nfe_chave?: string | null; fornecedor_id?: string | null; fornecedor_nome?: string | null; status?: string | null; criado_em?: string }
 type Insumo = { id: string; nome: string; unidade_medida?: string }
 type Forn = { id: string; nome: string }
 type Loja = { id: string; nome: string }
@@ -65,7 +65,7 @@ export function HistoricoEntradas() {
 
   const grupos = useMemo(() => {
     const g: Record<string, Ent[]> = {}
-    ents.forEach((e) => { const key = e.nfe_numero || `__manual__${e.id}`; (g[key] ||= []).push(e) })
+    ents.forEach((e) => { const key = e.nfe_numero || `__manual__${e.estorno_de || e.id}`; (g[key] ||= []).push(e) })
     const arr = Object.entries(g).map(([key, itens]) => {
       const p = itens[0]
       return { key, itens, primeiro: p, fornNome: (p.fornecedor_id && fornMap[p.fornecedor_id]) || p.fornecedor_nome || '—', lojaNome: lojaMap[p.loja_id || ''] || '—', total: itens.reduce((a, e) => a + totalDe(e), 0), temNFe: !!p.nfe_numero, data: p.criado_em || '' }
@@ -111,7 +111,7 @@ export function HistoricoEntradas() {
                   <td className="mono" style={{ fontSize: 12, color: '#334155' }}>{fmtD(g.data)}</td>
                   <td style={{ color: '#334155' }}>{g.fornNome}</td>
                   <td>{g.temNFe ? <span style={{ color: '#0d9488', cursor: 'pointer', fontSize: 12, fontWeight: 600 }} onClick={() => setNfeAberta(g.primeiro.nfe_numero!)}>{g.primeiro.nfe_numero}</span> : <span style={{ color: '#94a3b8' }}>—</span>}</td>
-                  <td style={{ fontSize: 12, color: '#334155' }}>{g.temNFe ? 'NF-e' : 'Manual'}</td>
+                  <td style={{ fontSize: 12, color: '#334155' }}>{g.temNFe ? 'NF-e' : 'Manual'}{g.itens.some((e) => e.estorno_de) && <span title='Original e contra-lançamento preservados (o estorno não apaga o histórico)' style={{ marginLeft: 6, padding: '1px 7px', borderRadius: 10, fontSize: 10.5, fontWeight: 700, background: '#fee2e2', color: '#b91c1c' }}>Estornada</span>}</td>
                   <td style={{ fontSize: 12, color: '#64748b' }}>{g.itens.length} {g.itens.length > 1 ? 'itens' : 'item'}</td>
                   <td className="r mono" style={{ fontWeight: 600, color: '#334155' }}>{brl(g.total)}</td>
                   <td style={{ fontSize: 12, color: '#64748b' }}>{g.lojaNome}</td>
@@ -141,7 +141,7 @@ export function HistoricoEntradas() {
             <table className="tbl">
               <thead><tr><th>Insumo</th><th>Un.</th><th className="r">Qtd.</th><th className="r">V. Unit.</th><th className="r">V. Total</th></tr></thead>
               <tbody>
-                {itensNfe.map((e, i) => <tr key={i}><td>{insMap[e.insumo_id]?.nome || '—'}</td><td style={{ color: '#94a3b8' }}>{e.unidade_compra || '—'}</td><td className="r mono">{qtd(e.quantidade)}</td><td className="r mono">{brl(e.custo_unitario)}</td><td className="r mono" style={{ fontWeight: 600 }}>{brl(totalDe(e))}</td></tr>)}
+                {itensNfe.map((e, i) => <tr key={i}><td>{insMap[e.insumo_id]?.nome || '—'}{e.estorno_de && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 700, color: '#b91c1c' }}>ESTORNO</span>}</td><td style={{ color: '#94a3b8' }}>{e.unidade_compra || '—'}</td><td className="r mono">{qtd(e.quantidade)}</td><td className="r mono">{brl(e.custo_unitario)}</td><td className="r mono" style={{ fontWeight: 600 }}>{brl(totalDe(e))}</td></tr>)}
               </tbody>
               <tfoot><tr style={{ background: '#f8fafc', fontWeight: 700 }}><td colSpan={4}>Total</td><td className="r mono">{brl(itensNfe.reduce((a, e) => a + totalDe(e), 0))}</td></tr></tfoot>
             </table>

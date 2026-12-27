@@ -235,8 +235,8 @@ export function MonitorNfe() {
     if (!items.length) return { ok: false, msg: `NF-e ${n.numero}: sem itens.` }
     // anti-duplicação (chave de acesso, senão número/série)
     let dup
-    if (n.chave_acesso) dup = await supabase.from('entradas_estoque').select('id').eq('tenant_id', tenantId).eq('tipo', 'nfe').eq('chave_acesso', n.chave_acesso).limit(1)
-    else dup = await supabase.from('entradas_estoque').select('id').eq('tenant_id', tenantId).eq('tipo', 'nfe').eq('nfe_numero', `${n.numero}/${n.serie}`).limit(1)
+    if (n.chave_acesso) dup = await supabase.from('entradas_estoque_vivas').select('id').eq('tenant_id', tenantId).eq('tipo', 'nfe').eq('chave_acesso', n.chave_acesso).limit(1)
+    else dup = await supabase.from('entradas_estoque_vivas').select('id').eq('tenant_id', tenantId).eq('tipo', 'nfe').eq('nfe_numero', `${n.numero}/${n.serie}`).limit(1)
     if (dup.data && dup.data.length) { await supabase.from('nfe_recebidas').update({ status: 'processada', processada_em: new Date().toISOString() }).eq('id', n.id); return { ok: true, msg: `NF-e ${n.numero}: já estava no estoque (marcada processada).` } }
     const f = fornByCnpj(n.cnpj_emitente); const fornId = f?.id || null, fornNome = f?.nome || n.nome_emitente
     // data que a entrada usa no estoque, conforme o parâmetro (emissão = padrão; processamento = hoje)

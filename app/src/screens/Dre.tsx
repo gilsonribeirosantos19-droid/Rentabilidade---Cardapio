@@ -46,7 +46,7 @@ export function Dre() {
     queryFn: async () => {
       const { data, error } = await supabase.rpc('dre_compras_mensal', { p_ano: ano, p_loja: lojaId || null })
       if (!error && Array.isArray(data)) return { mode: 'rpc', rows: data as AggRow[] }
-      const raw = await fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', ini).lte('criado_em', fim).order('criado_em').order('id').range(f, t))
+      const raw = await fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', ini).lte('criado_em', fim).order('criado_em').order('id').range(f, t))
       return { mode: 'raw', rows: raw }
     },
   })
