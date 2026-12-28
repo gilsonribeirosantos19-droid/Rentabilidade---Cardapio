@@ -258,7 +258,7 @@ function EstornoModal({ nfe, onClose, onDone }: { nfe: Nfe; onClose: () => void;
                 <div style={caixa('#f0fdf4', '#bbf7d0', '#166534')}>
                   <b>Estorno simples.</b> Nenhum item desta nota foi usado, contado ou ajustado depois da entrada
                   {nivel === 'livre' && an.itens.length > 0 ? <> e ela está no estoque há {dias(an.idade_dias)} dia(s)</> : null}.
-                  O estorno remove as entradas da nota do estoque, recalcula o custo médio e devolve a nota ao Monitor para reprocessar.
+                  O estorno desfaz as entradas da nota no estoque (o lançamento original e o estorno ficam no histórico), recalcula o custo médio e devolve a nota ao Monitor para reprocessar.
                 </div>
               )}
               {exc && (
