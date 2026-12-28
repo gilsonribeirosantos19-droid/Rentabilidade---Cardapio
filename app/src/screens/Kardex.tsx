@@ -6,7 +6,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
-import { isoD as iso } from '../lib/date'
+import { isoD as iso, diaLocal } from '../lib/date'
 import './estoque.css'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
@@ -69,10 +69,10 @@ export function Kardex() {
       }
     })
     let ab: KxMov | null = null
-    if (de) { const antes = full.filter((m) => m.data < de); if (antes.length) ab = antes[antes.length - 1] }
+    if (de) { const antes = full.filter((m) => diaLocal(m.data) < de); if (antes.length) ab = antes[antes.length - 1] }
     let ms = full
-    if (de) ms = ms.filter((m) => m.data >= de)
-    if (ate) ms = ms.filter((m) => m.data <= ate + 'T23:59:59')
+    if (de) ms = ms.filter((m) => diaLocal(m.data) >= de)
+    if (ate) ms = ms.filter((m) => diaLocal(m.data) <= ate)
     return { abertura: ab, movs: ms }
   }, [insId, entradas, saidas, de, ate, lojaId])
 
@@ -142,7 +142,7 @@ export function Kardex() {
                       <td className="mono" style={{ color: '#334155', whiteSpace: 'nowrap' }}>{fmtData(m.data)}</td>
                       <td style={{ color: '#334155' }}>{isSaida ? 'Saída' : 'Entrada'}</td>
                       <td style={{ color: '#334155' }}>{m.desc}</td>
-                      <td className="r mono" style={{ color: '#334155' }}>{isSaida ? '−' : '+'}{qtd(m.qMov)}</td>
+                      <td className="r mono" style={{ color: '#334155' }}>{(isSaida ? -1 : 1) * (+m.qMov || 0) < 0 ? '−' : '+'}{qtd(Math.abs(+m.qMov || 0))}</td>
                       <td className="r mono" style={{ color: '#334155' }}>{m.vUnit ? brl(m.vUnit) : '—'}</td>
                       <td className="r mono" style={{ color: '#334155' }}>{m.vEntrada ? brl(m.vEntrada) : '—'}</td>
                       <td className="r mono" style={{ color: '#334155' }}>{m.vSaida ? brl(m.vSaida) : '—'}</td>

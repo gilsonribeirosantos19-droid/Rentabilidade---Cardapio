@@ -8,7 +8,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { DetailModal } from '../components/DetailModal'
 import { brlDash as brl } from '../lib/format'
-import { fmtDH, fmtDataMov, isoD as iso } from '../lib/date'
+import { fmtDH, fmtDataMov, isoD as iso, diaLocal } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
@@ -99,8 +99,8 @@ export function Saidas() {
     if (fTipo) rows = rows.filter((s) => s.tipo === fTipo)
     if (fResp) rows = rows.filter((s) => s.responsavel === fResp)
     if (fMotivo) rows = rows.filter((s) => (s.motivo || '') === fMotivo)
-    if (de) rows = rows.filter((s) => (s.criado_em || '') >= de)
-    if (ate) rows = rows.filter((s) => (s.criado_em || '') <= ate + 'T23:59:59')
+    if (de) rows = rows.filter((s) => diaLocal(s.criado_em) >= de)
+    if (ate) rows = rows.filter((s) => diaLocal(s.criado_em) <= ate)
     return rows
   }, [saidas, lojaId, busca, fTipo, fResp, fMotivo, de, ate, insMap])
 

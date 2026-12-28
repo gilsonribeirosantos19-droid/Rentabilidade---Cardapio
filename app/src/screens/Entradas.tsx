@@ -9,7 +9,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { DetailModal } from '../components/DetailModal'
 import { brlDash as brl } from '../lib/format'
-import { fmtDH, fmtDataMov, isoD } from '../lib/date'
+import { fmtDH, fmtDataMov, isoD, diaLocal } from '../lib/date'
 import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEstoque'
@@ -94,8 +94,8 @@ export function Entradas() {
     if (b) rows = rows.filter((e) => (insMap[e.insumo_id]?.nome || '').toLowerCase().includes(b))
     if (fTipo) rows = rows.filter((e) => e.tipo === fTipo || (fTipo === 'nfe' && e.tipo === 'nfe_importada'))
     if (fForn) rows = rows.filter((e) => e.fornecedor_nome === fForn)
-    if (de) rows = rows.filter((e) => (e.criado_em || '') >= de)
-    if (ate) rows = rows.filter((e) => (e.criado_em || '') <= ate + 'T23:59:59')
+    if (de) rows = rows.filter((e) => diaLocal(e.criado_em) >= de)
+    if (ate) rows = rows.filter((e) => diaLocal(e.criado_em) <= ate)
     return [...rows].sort((a, b2) => (b2.criado_em || '').localeCompare(a.criado_em || ''))
   }, [entradasL, busca, fCat, fTipo, fForn, de, ate, insMap])
 

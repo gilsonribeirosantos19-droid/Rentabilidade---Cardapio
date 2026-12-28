@@ -15,5 +15,12 @@ export const fmtDataMov = (iso?: string) => { if (!iso) return '—'; const d = 
 // Hoje como 'YYYY-MM-DD' no fuso LOCAL (Brasil). Usado como hojeStr (variante toLocaleDateString en-CA).
 export const hojeStr = () => new Date().toLocaleDateString('en-CA')
 
+// Dia LOCAL (YYYY-MM-DD) de um timestamp do banco (UTC). Filtro por período compara por ESTE dia — comparar o texto
+// UTC cortava o que entrou depois das 20h de Manaus (já é o dia seguinte em UTC). Data pura (10 caracteres) volta igual.
+export const diaLocal = (iso?: string | null) => (!iso ? '' : iso.length <= 10 ? iso : isoD(new Date(iso)))
+// Limites do dia LOCAL em UTC, para filtrar no banco (gte/lte). 'AAAA-MM-DDT23:59:59' sem fuso o banco lê como UTC.
+export const inicioDiaUtc = (d: string) => new Date(d + 'T00:00:00').toISOString()
+export const fimDiaUtc = (d: string) => new Date(d + 'T23:59:59.999').toISOString()
+
 // 'YYYY-MM-DD' → 'DD/MM/YYYY'. Usado como fmtDia.
 export const fmtDia = (iso: string) => iso.split('-').reverse().join('/')
