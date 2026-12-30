@@ -21,6 +21,8 @@ Ordem obrigatória por loja. Nenhum passo é pulado e nenhum ajuste é feito à 
 - Nenhuma baixa de gêmeo depois de o marco ser aprovado ou de o mês ser fechado, a não ser pelo tratamento de retificação.
 - A inativação só acontece com a autorização do dono.
 
+> **Decisão do dono em 30/12:** a confirmação loja a loja **não é mais exigida**. A loja conta o físico no cadastro ativo (o antigo, inativo, nem aparece na lista). Depois da contagem e antes do encerramento, registra-se contagem 0 nos 31 cadastros antigos; o encerramento pelo motor leva-os a zero com 1 ajuste por item. A transferência de saldo entre cadastros foi descartada (o Fechamento lê documentos: sem documento desencontra, com documento vira compra).
+
 ## 2. Telas da conferência de 31/12
 
 As telas filtram pelo **dia de Manaus** (início às 00:00, fim antes das 00:00 do dia seguinte). Corrigido e publicado em 29/12 (main 64e9b01). A limitação temporária e o filtro em branco **deixaram de ser necessários**: qualquer tela pode ser usada na conferência.
