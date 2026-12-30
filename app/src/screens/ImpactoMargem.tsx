@@ -12,6 +12,7 @@ import { normGrupo, ehRodNome } from '../lib/rodizio'
 import './impacto.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO } from '../lib/qtd'
+import { inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 
 // Gestão › Impacto na Margem — quanto a variação do preço de COMPRA dos insumos tirou (ou devolveu)
 // da margem, com o volume que foi VENDIDO no mês. Só leitura (não mexe em custo médio/CMV).
@@ -97,7 +98,7 @@ export function ImpactoMargem() {
   const { data: produtos = [] } = useQuery({ queryKey: ['imp-prod', tenantId], enabled: en, queryFn: () => fetchAll<{ id: string; codigo_pdv?: string }>((f, t) => supabase.from('produtos').select('id,codigo_pdv').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: entradas = [], isLoading: l3 } = useQuery({
     queryKey: ['imp-ent', tenantId, desde, fimMax], enabled: en,
-    queryFn: () => fetchAll<Ent>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,quantidade,custo_unitario,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', desde + 'T00:00:00').lte('criado_em', fimMax + 'T23:59:59').order('id').range(f, t)),
+    queryFn: () => fetchAll<Ent>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,quantidade,custo_unitario,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(desde)).lt('criado_em', inicioDiaSeguinteUtc(fimMax)).order('id').range(f, t)),
   })
   // vendas do mês "agora" com o PORTÃO (só dia processado) — igual Engenharia/Faturamento
   const { data: vendas = [], isLoading: l4 } = useQuery({

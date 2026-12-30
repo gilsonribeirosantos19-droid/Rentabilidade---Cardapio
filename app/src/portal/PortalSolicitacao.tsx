@@ -8,7 +8,7 @@ import { usePortalLoja } from './portalLoja'
 import { num } from '../lib/format'
 import { NumInput } from '../components/NumInput'
 import { QTD_ESTRITA } from '../lib/qtd'
-import { hojeStr } from '../lib/date'
+import { hojeStr, inicioDiaUtc, inicioDiaSeguinteUtc, diaLocal } from '../lib/date'
 
 // Portal › Solicitação de Compra — o gerente seleciona insumos por grupo,
 // informa quantidades e envia a solicitação para Compras. Fiel ao loja.html.
@@ -94,8 +94,8 @@ export function PortalSolicitacao() {
     queryFn: async () => {
       let q = supabase.from('pedidos_compra').select('id,status,data_pedido,created_at,observacao,data_entrega_prevista,itens_pedido(count)').eq('tenant_id', tenantId).eq('loja_id', lojaId!)
       if (fStatus) q = q.eq('status', fStatus)
-      if (fDe) q = q.gte('created_at', fDe + 'T00:00:00')
-      if (fAte) q = q.lte('created_at', fAte + 'T23:59:59')
+      if (fDe) q = q.gte('created_at', inicioDiaUtc(fDe))
+      if (fAte) q = q.lt('created_at', inicioDiaSeguinteUtc(fAte))
       const { data } = await q.order('created_at', { ascending: false }).limit(200)
       return (data ?? []) as PedidoMin[]
     },
@@ -281,7 +281,7 @@ function MinhasSolicitacoes({ lista, total, onVer, fStatus, setFStatus, fPeriodo
           {lista.map((p) => {
             const st = ST[p.status || ''] || { l: p.status || '—', c: '#475569', b: '#f1f5f9' }
             const n = p.itens_pedido?.[0]?.count ?? 0
-            const dt = (p.created_at || p.data_pedido || '').slice(0, 10)
+            const dt = diaLocal(p.created_at || p.data_pedido || '')
             return (
               <tr key={p.id}>
                 <td className="mono" style={{ fontSize: 12 }}>{dt ? new Date(dt + 'T12:00:00').toLocaleDateString('pt-BR') : '—'}</td>
@@ -398,7 +398,7 @@ function VerEditarSolic({ pedido, insMap, loja, onClose, onSaved }: { pedido: Pe
 // unidade curta pro preço (R$/kg, R$/L…) — deixa claro que o preço é por unidade de estoque, não por embalagem
 const shortUn = (u?: string) => { const k = (u || '').toLowerCase().trim(); const m: Record<string, string> = { kg: 'kg', quilograma: 'kg', kilograma: 'kg', g: 'g', grama: 'g', litro: 'L', l: 'L', lt: 'L', ml: 'ml', un: 'un', unidade: 'un', und: 'un' }; return m[k] || k || 'un' }
 function imprimirSolicitacao(pedido: PedidoMin, itens: { cod: string; nome: string; emb: string; qtd: number; preco?: number; precoUn?: string }[], loja: LojaFull | null, obs: string) {
-  const dt = (pedido.created_at || pedido.data_pedido || '').slice(0, 10) || hojeStr()
+  const dt = diaLocal(pedido.created_at || pedido.data_pedido || '') || hojeStr()
   const data = new Date(dt + 'T12:00:00').toLocaleDateString('pt-BR')
   const stLbl: Record<string, string> = { solicitado: 'Aguardando', processado: 'Processado', cancelado: 'Cancelado' }
   const nomeLoja = loja?.nome || '—', razao = loja?.razao_social || '', cnpj = loja?.cnpj || '', ende = loja?.endereco || ''

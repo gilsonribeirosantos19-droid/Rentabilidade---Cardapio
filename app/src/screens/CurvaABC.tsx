@@ -6,7 +6,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
-import { isoD } from '../lib/date'
+import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './estoque.css'
 import Paginacao from '../components/Paginacao'
 
@@ -31,9 +31,9 @@ export function CurvaABC() {
 
   const { data: insumos = [], isLoading } = useQuery({ queryKey: ['abc-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   const { data: saldosRaw = [] } = useQuery({ queryKey: ['abc-sld', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Saldo>((f, t) => supabase.from('saldo_estoque').select('insumo_id,loja_id,quantidade,custo_medio').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const dtIni = de + 'T00:00:00', dtFim = ate + 'T23:59:59'
-  const { data: entradas = [] } = useQuery({ queryKey: ['abc-ent', tenantId, de, ate], enabled: !!tenantId && base === 'compras', queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em').eq('tenant_id', tenantId).gte('criado_em', dtIni).lte('criado_em', dtFim).order('id').range(f, t)) })
-  const { data: saidas = [] } = useQuery({ queryKey: ['abc-sai', tenantId, de, ate], enabled: !!tenantId && base === 'consumo', queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,loja_id,quantidade,tipo,criado_em').eq('tenant_id', tenantId).eq('tipo', 'consumo').gte('criado_em', dtIni).lte('criado_em', dtFim).order('id').range(f, t)) })
+  const dtIni = inicioDiaUtc(de), dtFim = inicioDiaSeguinteUtc(ate)   // dia de Manaus; fim EXCLUSIVO (.lt)
+  const { data: entradas = [] } = useQuery({ queryKey: ['abc-ent', tenantId, de, ate], enabled: !!tenantId && base === 'compras', queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em').eq('tenant_id', tenantId).gte('criado_em', dtIni).lt('criado_em', dtFim).order('id').range(f, t)) })
+  const { data: saidas = [] } = useQuery({ queryKey: ['abc-sai', tenantId, de, ate], enabled: !!tenantId && base === 'consumo', queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,loja_id,quantidade,tipo,criado_em').eq('tenant_id', tenantId).eq('tipo', 'consumo').gte('criado_em', dtIni).lt('criado_em', dtFim).order('id').range(f, t)) })
   // custo por (insumo,loja) e custo médio ponderado por insumo (fallback) — usados p/ valorar o consumo
   const custoLoja = useMemo(() => { const m: Record<string, number> = {}; saldosRaw.forEach((s) => { m[s.insumo_id + '|' + (s.loja_id || '')] = Number(s.custo_medio) || 0 }); return m }, [saldosRaw])
   const custoIns = useMemo(() => { const a: Record<string, { v: number; q: number }> = {}; saldosRaw.forEach((s) => { const e = (a[s.insumo_id] ||= { v: 0, q: 0 }); const q = Number(s.quantidade) || 0; e.q += q; e.v += q * (Number(s.custo_medio) || 0) }); const m: Record<string, number> = {}; Object.entries(a).forEach(([id, e]) => { m[id] = e.q > 0 ? e.v / e.q : 0 }); return m }, [saldosRaw])

@@ -4,6 +4,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from './db'
 import { chave, type AlertaLinha, type TeoricoLinha } from './custoSituacao'
+import { inicioDiaSeguinteUtc } from './date'
 
 type TeoRow = TeoricoLinha & { vigente_desde?: string; seq?: number }
 type Versao = { ficha_id: string; versao: number; composicao: { itens?: { insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number }[]; rendimento_porcoes?: number; rendimento_receita_g?: number | null; insumo_vinculado_id?: string | null } | null; vigente_desde: string }
@@ -37,17 +38,17 @@ export function useCustoSituacaoAtual(tenantId?: string | null) {
 // custo teórico e receitas VIGENTES NUMA DATA (Engenharia / Curva ABC). ate = 'AAAA-MM-DD' (fim do período)
 export function useCustoSituacaoNaData(tenantId: string | null | undefined, de: string, ate: string) {
   const on = !!tenantId && !!ate
-  const lim = ate ? ate + 'T23:59:59-04:00' : ''          // fim do dia em Manaus
+  const lim = ate ? inicioDiaSeguinteUtc(ate) : ''          // início do dia seguinte em Manaus (exclusivo)
   const hist = useQuery({
     queryKey: ['cs-teo-hist', tenantId, ate], enabled: on, staleTime: 60_000,
     queryFn: () => fetchAll<TeoRow>((f, t) => supabase.from('custo_teorico_historico')
       .select('loja_id,insumo_id,ficha_id,custo_kg,custo_kg_parcial,situacao,motivos,consumo_por_kg,vigente_desde,seq')
-      .eq('tenant_id', tenantId).lte('vigente_desde', lim).order('vigente_desde').order('seq').range(f, t)),
+      .eq('tenant_id', tenantId).lt('vigente_desde', lim).order('vigente_desde').order('seq').range(f, t)),
   })
   const vers = useQuery({
     queryKey: ['cs-versoes', tenantId, ate], enabled: on, staleTime: 60_000,
     queryFn: () => fetchAll<Versao>((f, t) => supabase.from('ficha_versoes')
-      .select('ficha_id,versao,composicao,vigente_desde').eq('tenant_id', tenantId).lte('vigente_desde', lim)
+      .select('ficha_id,versao,composicao,vigente_desde').eq('tenant_id', tenantId).lt('vigente_desde', lim)
       .order('vigente_desde').order('versao').order('id').range(f, t)),
   })
   // POR DIA: teórico e receita vigentes no FIM de cada dia (Manaus). Registros já vêm em ordem crescente →
@@ -55,7 +56,7 @@ export function useCustoSituacaoNaData(tenantId: string | null | undefined, de: 
   const porDia = useMemo(() => {
     const rows = hist.data || [], vs = vers.data || []
     const cT = new Map<string, Map<string, TeoricoLinha>>(), cV = new Map<string, Map<string, Versao>>()
-    const fimDia = (dia: string) => Date.parse(dia + 'T23:59:59-04:00')
+    const fimDia = (dia: string) => Date.parse(inicioDiaSeguinteUtc(dia)) - 1   // último ms do dia de Manaus
     const teoricoDia = (dia: string) => {
       let m = cT.get(dia); if (m) return m
       m = new Map(); const lim = fimDia(dia)

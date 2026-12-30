@@ -7,7 +7,7 @@ import { custoDoInsumo, type Mov } from '../lib/cost'
 import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
-import { isoD as iso } from '../lib/date'
+import { isoD as iso, diaLocal, inicioDiaUtc } from '../lib/date'
 import './estoque.css'
 
 type Insumo = { id: string; nome: string; categoria?: string; tipo_item?: string; familia?: string; subgrupo?: string; unidade_medida?: string; unidade_compra?: string; participa_cmv?: string; preco_compra?: number }
@@ -84,7 +84,7 @@ export function Movimentacao() {
       // BUG corrigido: antes pegava 1 inventário de QUALQUER loja (sem filtro de loja) → o "Q. Anterior"
       // de uma loja vinha da contagem de OUTRA (ex.: Centro mostrava a contagem da Paraíba). Agora:
       // loja selecionada → só ela; "Todas as lojas" → 1 inventário por loja, somando as contagens.
-      let invQ = supabase.from('inventarios').select('id,loja_id').eq('tenant_id', tenantId).lt('criado_em', de).eq('status', 'encerrado').order('criado_em', { ascending: false })
+      let invQ = supabase.from('inventarios').select('id,loja_id').eq('tenant_id', tenantId).lt('criado_em', inicioDiaUtc(de)).eq('status', 'encerrado').order('criado_em', { ascending: false })
       if (lojaId) invQ = invQ.eq('loja_id', lojaId)
       const { data: invs } = await invQ
       if (invs?.length) {
@@ -124,9 +124,10 @@ export function Movimentacao() {
   // CÁLCULO PESADO — recomputa quando filtros "duros" mudam (não na busca)
   const rowsAll = useMemo<Row[]>(() => {
     if (!de || !ate || !insumos.length) return []
-    const ateLim = ate + 'T23:59:59'
-    const entsPer = entradasL.filter((e) => (e.criado_em || '') >= de && (e.criado_em || '') <= ateLim)
-    const saisPer = saidasL.filter((s) => (s.criado_em || '') >= de && (s.criado_em || '') <= ateLim)
+    // dia de Manaus (início inclusivo; fim = antes de 00:00 do dia seguinte)
+    const noPer = (dt?: string) => { const d = diaLocal(dt); return !!d && d >= de && d <= ate }
+    const entsPer = entradasL.filter((e) => noPer(e.criado_em))
+    const saisPer = saidasL.filter((s) => noPer(s.criado_em))
     const entsPerByIns: Record<string, Mov[]> = {}; entsPer.forEach((e) => { (entsPerByIns[e.insumo_id] = entsPerByIns[e.insumo_id] || []).push(e) })
     const saisPerByIns: Record<string, Saida[]> = {}; saisPer.forEach((s) => { (saisPerByIns[s.insumo_id] = saisPerByIns[s.insumo_id] || []).push(s) })
     const invIni = invPerdas?.invIni || []

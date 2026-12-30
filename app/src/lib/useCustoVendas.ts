@@ -18,6 +18,7 @@ import { type FichaItem, type FichasByProduto } from './cost'
 import { custoFichaSituacao, juntarSituacoes, prioridadeFicha, type CustoRes, type SitCtx } from './custoSituacao'
 import { linhaDoTempoCusto } from './custoLinhaTempo'
 import { useCustoSituacaoNaData } from './useCustoSituacao'
+import { inicioDiaSeguinteUtc } from './date'
 
 type FichaEng = { id: string; produto_id?: string; rendimento_porcoes?: number; status?: string; insumo_vinculado_id?: string | null; rendimento_receita_g?: number | null; itens_ficha?: FichaItem[] }
 type Mov = { insumo_id: string; quantidade?: number; custo_unitario?: number; loja_id?: string; criado_em?: string }
@@ -33,8 +34,8 @@ export function useCustoVendas(tenantId: string | null | undefined, de: string, 
   const { data: engInsumos = [] } = useQuery({ queryKey: ['eng-ins', tenantId], enabled: on, queryFn: () => fetchAll<InsEng>((f, t) => supabase.from('insumos').select('id,nome,ativo,preco_compra,rendimento_pct,unidade_medida,unidade_compra').eq('tenant_id', tenantId).order('id').range(f, t)) })
   const { data: engSaldos = [] } = useQuery({ queryKey: ['eng-sld', tenantId], enabled: on, queryFn: () => fetchAll<{ insumo_id: string; custo_medio?: number; loja_id?: string }>((f, t) => supabase.from('saldo_estoque').select('insumo_id,custo_medio,loja_id').eq('tenant_id', tenantId).order('id').range(f, t)) })
   // histórico de movimentos ATÉ o fim do período → custo médio reconstruído NA DATA (custo do mês, não o de hoje)
-  const { data: engEntradas = [] } = useQuery({ queryKey: ['eng-ent', tenantId, ate], enabled: on && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,quantidade,custo_unitario,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
-  const { data: engSaidas = [] } = useQuery({ queryKey: ['eng-sai', tenantId, ate], enabled: on && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
+  const { data: engEntradas = [] } = useQuery({ queryKey: ['eng-ent', tenantId, ate], enabled: on && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,quantidade,custo_unitario,loja_id,criado_em').eq('tenant_id', tenantId).lt('criado_em', inicioDiaSeguinteUtc(ate)).order('criado_em').order('id').range(f, t)) })
+  const { data: engSaidas = [] } = useQuery({ queryKey: ['eng-sai', tenantId, ate], enabled: on && !!ate, queryFn: () => fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,loja_id,criado_em').eq('tenant_id', tenantId).lt('criado_em', inicioDiaSeguinteUtc(ate)).order('criado_em').order('id').range(f, t)) })
   const hist = useCustoSituacaoNaData(tenantId, de, ate)
 
   const prodByCod = useMemo(() => { const m = new Map<string, string>(); engProdutos.forEach((p) => { const c = (p.codigo_pdv || '').trim(); if (c) m.set(c, p.id) }); return m }, [engProdutos])

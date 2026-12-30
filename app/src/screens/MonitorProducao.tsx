@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 import { brl } from '../lib/format'
-import { fmtDH } from '../lib/date'
+import { fmtDH, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './config.css'
 
 // Produção › Planejar › Monitor de Produção — lista todas as ordens (Produção +
@@ -38,8 +38,8 @@ export function MonitorProducao() {
   const { data: ordens = [], isFetching } = useQuery({
     queryKey: ['mprod-ordens', tenantId, lojaId, range.de, range.ate], enabled: !!tenantId,
     queryFn: async () => {
-      let qp = supabase.from('ordens_producao').select('*').eq('tenant_id', tenantId).gte('data', range.de + 'T00:00:00').lte('data', range.ate + 'T23:59:59')
-      let qo = supabase.from('ordens_porcionamento').select('*').eq('tenant_id', tenantId).gte('data', range.de + 'T00:00:00').lte('data', range.ate + 'T23:59:59')
+      let qp = supabase.from('ordens_producao').select('*').eq('tenant_id', tenantId).gte('data', inicioDiaUtc(range.de)).lt('data', inicioDiaSeguinteUtc(range.ate))
+      let qo = supabase.from('ordens_porcionamento').select('*').eq('tenant_id', tenantId).gte('data', inicioDiaUtc(range.de)).lt('data', inicioDiaSeguinteUtc(range.ate))
       if (lojaId) { qp = qp.eq('loja_id', lojaId); qo = qo.eq('loja_id', lojaId) }
       const [rp, ro] = await Promise.all([qp, qo])
       const prod: Row[] = ((rp.data ?? []) as OrdP[]).map((o) => ({ id: o.id, data: o.data, tipo: 'producao', insumoId: o.insumo_produzido_id || '', qtd: o.quantidade, custo: o.custo_total, status: o.status }))

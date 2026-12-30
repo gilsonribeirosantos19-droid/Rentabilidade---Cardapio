@@ -7,6 +7,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './estoque.css'
 import Paginacao from '../components/Paginacao'
+import { inicioDiaUtc, diaLocal } from '../lib/date'
 
 // Período (meses): rótulo do dropdown ↔ valor numérico
 const NM_OPTS = ['Últimos 3 meses', 'Últimos 6 meses', 'Últimos 12 meses']
@@ -33,7 +34,7 @@ export function InflacaoInsumos() {
   const { data: insumos = [] } = useQuery({ queryKey: ['inf-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,categoria,unidade_medida,unidade_compra').eq('tenant_id', tenantId).order('nome').order('id').range(f, t)) })
   const { data: entradas = [], isLoading } = useQuery({
     queryKey: ['inf-ent', tenantId, lojaId, inicio], enabled: !!tenantId,
-    queryFn: () => fetchAll<Ent>((f, t) => { let q = supabase.from('entradas_estoque_vivas').select('insumo_id,criado_em,custo_unitario,fornecedor_id,fornecedor_nome,tipo').eq('tenant_id', tenantId).gte('criado_em', inicio + 'T00:00:00'); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
+    queryFn: () => fetchAll<Ent>((f, t) => { let q = supabase.from('entradas_estoque_vivas').select('insumo_id,criado_em,custo_unitario,fornecedor_id,fornecedor_nome,tipo').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(inicio)); if (lojaId) q = q.eq('loja_id', lojaId); return q.order('id').range(f, t) }),
   })
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
@@ -44,7 +45,7 @@ export function InflacaoInsumos() {
     const mapa: Record<string, Record<string, number[]>> = {}
     entradas.forEach((e) => {
       if (!e.criado_em || !e.custo_unitario) return
-      const mes = e.criado_em.substring(0, 7)
+      const mes = diaLocal(e.criado_em).slice(0, 7)   // mês de Manaus
       if (!meses.includes(mes)) return
       if (fornF && e.fornecedor_id !== fornF) return
       if (e.tipo === 'ajuste' || e.tipo === 'transferencia') return

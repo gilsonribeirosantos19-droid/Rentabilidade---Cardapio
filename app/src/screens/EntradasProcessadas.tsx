@@ -10,7 +10,7 @@ import { useAuth } from '../lib/auth'
 import { gerarDanfeLocal, imprimirDanfeOficial, baixarXml } from '../lib/danfe'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { isoD } from '../lib/date'
+import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './fiscal.css'
 import Paginacao from '../components/Paginacao'
 
@@ -53,9 +53,9 @@ export function EntradasProcessadas() {
     queryFn: () => fetchAll<Nfe>((f, t) => {
       // colunas explícitas (SEM o xml, que é grande) — o XML é buscado só no detalhe da nota
       let q = supabase.from('nfe_recebidas').select('id,numero,serie,data_emissao,processada_em,data_vencimento,nome_emitente,cnpj_emitente,valor_total,chave_acesso,loja_id').eq('tenant_id', tenantId).eq('status', 'processada').order(campoData, { ascending: false }).order('id').range(f, t)
-      // limites no fuso de Brasília (−03:00), o MESMO que o estoque usa p/ datar a entrada.
+      // limites no dia de Manaus (início inclusivo; início do dia seguinte EXCLUSIVO).
       // Sem isso, a comparação sai em UTC e uma nota da virada de mês (ex.: 30/06 à noite) cai no mês errado.
-      if (periodo !== 'todos') { if (de) q = q.gte(campoData, de + 'T00:00:00-03:00'); if (ate) q = q.lte(campoData, ate + 'T23:59:59-03:00') }
+      if (periodo !== 'todos') { if (de) q = q.gte(campoData, inicioDiaUtc(de)); if (ate) q = q.lt(campoData, inicioDiaSeguinteUtc(ate)) }
       return q
     }),
   })

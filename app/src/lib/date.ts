@@ -15,12 +15,24 @@ export const fmtDataMov = (iso?: string) => { if (!iso) return '—'; const d = 
 // Hoje como 'YYYY-MM-DD' no fuso LOCAL (Brasil). Usado como hojeStr (variante toLocaleDateString en-CA).
 export const hojeStr = () => new Date().toLocaleDateString('en-CA')
 
-// Dia LOCAL (YYYY-MM-DD) de um timestamp do banco (UTC). Filtro por período compara por ESTE dia — comparar o texto
-// UTC cortava o que entrou depois das 20h de Manaus (já é o dia seguinte em UTC). Data pura (10 caracteres) volta igual.
-export const diaLocal = (iso?: string | null) => (!iso ? '' : iso.length <= 10 ? iso : isoD(new Date(iso)))
-// Limites do dia LOCAL em UTC, para filtrar no banco (gte/lte). 'AAAA-MM-DDT23:59:59' sem fuso o banco lê como UTC.
-export const inicioDiaUtc = (d: string) => new Date(d + 'T00:00:00').toISOString()
-export const fimDiaUtc = (d: string) => new Date(d + 'T23:59:59.999').toISOString()
+// ── DIA DE MANAUS (UTC−4, sem horário de verão) ─────────────────────────────────────────────────────────
+// Regra única dos filtros por período: o dia é o de Manaus; início INCLUSIVO e início do dia seguinte EXCLUSIVO.
+// Comparar o texto UTC cortava o que tem data efetiva depois das 20h de Manaus (já é o dia seguinte em UTC).
+// Campo que guarda SÓ a data (10 caracteres) nunca é deslocado.
+const MANAUS_MS = 4 * 3600 * 1000
+const DIA_MS = 86400000
+const TEM_FUSO = /([zZ]|[+-]\d\d:?\d\d)$/
+// Limites do dia D de Manaus como instante UTC (ISO), para filtrar no banco: .gte(inicioDiaUtc(de)).lt(inicioDiaSeguinteUtc(ate))
+export const inicioDiaUtc = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + MANAUS_MS).toISOString()
+export const inicioDiaSeguinteUtc = (d: string) => new Date(Date.parse(d + 'T00:00:00Z') + DIA_MS + MANAUS_MS).toISOString()
+// último milissegundo do dia (compatibilidade); preferir .lt(inicioDiaSeguinteUtc(d)), que não perde frações de segundo
+export const fimDiaUtc = (d: string) => new Date(Date.parse(inicioDiaSeguinteUtc(d)) - 1).toISOString()
+// Instante (ms) de um texto do banco. Data pura = início do dia de Manaus; texto sem fuso = UTC (como o banco devolve).
+export const instante = (s: string) => s.length <= 10 ? Date.parse(inicioDiaUtc(s)) : Date.parse(TEM_FUSO.test(s) ? s : s + 'Z')
+// Dia de Manaus (YYYY-MM-DD) de um timestamp do banco. Data pura (10 caracteres) volta igual.
+export const diaLocal = (iso?: string | null) => (!iso ? '' : iso.length <= 10 ? iso : new Date(instante(iso) - MANAUS_MS).toISOString().slice(0, 10))
+// O movimento é do dia D (Manaus) ou anterior? (= antes do início do dia seguinte, exclusivo)
+export const ateODia = (iso: string, d: string) => instante(iso) < Date.parse(inicioDiaSeguinteUtc(d))
 
 // 'YYYY-MM-DD' → 'DD/MM/YYYY'. Usado como fmtDia.
 export const fmtDia = (iso: string) => iso.split('-').reverse().join('/')

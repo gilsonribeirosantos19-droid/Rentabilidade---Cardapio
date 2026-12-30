@@ -9,7 +9,7 @@ import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 import { useToastTipo } from '../lib/toast'
 import { SearchSelect } from '../components/SearchSelect'
-import { fmtDH, isoD } from '../lib/date'
+import { fmtDH, isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { fmtQtdUn } from '../lib/qtd'
 import './estoque.css'
 
@@ -81,7 +81,7 @@ export function ExcecoesEstoque() {
     enabled: !!tenantId,
     queryFn: () => fetchAll<Excecao>((f, t) => {
       let q = supabase.from('estoque_excecoes').select('*').eq('tenant_id', tenantId)
-        .gte('criado_em', de + 'T00:00:00').lte('criado_em', ate + 'T23:59:59.999')
+        .gte('criado_em', inicioDiaUtc(de)).lt('criado_em', inicioDiaSeguinteUtc(ate))
       if (lojaId) q = q.eq('loja_id', lojaId)
       return q.order('criado_em', { ascending: false }).order('id').range(f, t)
     }),

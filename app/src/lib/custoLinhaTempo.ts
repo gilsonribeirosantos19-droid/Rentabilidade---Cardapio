@@ -2,6 +2,7 @@
 // Mesmo resultado de custoMedioNaData (lib/cost.ts), mas a consulta de cada data é uma busca binária —
 // permite custear CADA DIA de venda (Engenharia / Curva ABC) sem varrer todos os movimentos a cada dia.
 import type { CostCtx } from './cost'
+import { inicioDiaSeguinteUtc, instante } from './date'
 
 type Mov = NonNullable<CostCtx['entradas']>[number]
 type Linha = { d: string[]; cm: number[] }
@@ -30,9 +31,10 @@ export function linhaDoTempoCusto(entradas: Mov[] = [], saidas: Mov[] = []) {
   // custo médio após o último movimento com data <= limite (limite 'AAAA-MM-DD' = fim do dia, como custoMedioNaData)
   return (insumoId: string, limite: string): number => {
     const L = linhas.get(insumoId); if (!L) return 0
-    const lim = limite.length === 10 ? limite + 'T23:59:59' : limite
+    // 'AAAA-MM-DD' = fim do dia de Manaus (exclusivo); data/hora completa = até esse instante (inclusive)
+    const limMs = limite.length === 10 ? Date.parse(inicioDiaSeguinteUtc(limite)) : instante(limite) + 1
     let lo = 0, hi = L.d.length - 1, ans = -1
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (L.d[mid] <= lim) { ans = mid; lo = mid + 1 } else hi = mid - 1 }
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (instante(L.d[mid]) < limMs) { ans = mid; lo = mid + 1 } else hi = mid - 1 }
     return ans < 0 ? 0 : L.cm[ans]
   }
 }

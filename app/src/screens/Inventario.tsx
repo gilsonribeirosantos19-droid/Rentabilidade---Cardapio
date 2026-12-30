@@ -9,7 +9,7 @@ import { LojaFiltro } from '../components/LojaFiltro'
 import { NoCabecalho } from '../lib/cabecalho'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { isoD } from '../lib/date'
+import { isoD, diaLocal } from '../lib/date'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import './estoque.css'
 import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
@@ -91,8 +91,8 @@ export function Inventario() {
     let r = invs
     if (fLoja) r = r.filter((i) => i.loja_id === fLoja)
     if (fGrupo) r = r.filter((i) => i.grupo_id === fGrupo)
-    if (fIni) r = r.filter((i) => (i.criado_em || '') >= fIni)
-    if (fFim) r = r.filter((i) => (i.criado_em || '') <= fFim + 'T23:59:59')
+    if (fIni) r = r.filter((i) => diaLocal(i.criado_em) >= fIni)
+    if (fFim) r = r.filter((i) => diaLocal(i.criado_em) <= fFim)
     // situação: padrão "Em aberto" (em contagem + contagem concluída)
     if (fSit !== 'Todas') r = r.filter((i) => SIT_DE(i) === fSit || (fSit === 'Em aberto' && (SIT_DE(i) === 'Em contagem' || SIT_DE(i) === 'Contagem concluída')))
     return r

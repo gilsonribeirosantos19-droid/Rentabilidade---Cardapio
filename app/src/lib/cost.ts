@@ -1,4 +1,5 @@
 // Lógica de custo portada FIEL do utils.js (custoMedioNaData + custoDoInsumo).
+import { inicioDiaSeguinteUtc, instante } from './date'
 // Reconstrói o custo médio histórico por média móvel ponderada até uma data.
 
 export type Mov = { insumo_id: string; quantidade?: number; custo_unitario?: number; criado_em?: string; created_at?: string }
@@ -30,11 +31,14 @@ export function mediaPonderada(qAtual: number, cmAtual: number, qEnt: number, cu
 }
 
 export function custoMedioNaData(insumoId: string, dataLimite: string | null, ctx: CostCtx) {
-  const lim = dataLimite ? (String(dataLimite).length === 10 ? dataLimite + 'T23:59:59' : dataLimite) : null
+  // limite 'AAAA-MM-DD' = fim do dia de Manaus (exclusivo: antes de 00:00 do dia seguinte); data/hora completa = até esse instante
+  const lim = dataLimite ? String(dataLimite) : null
+  const limMs = lim ? (lim.length === 10 ? Date.parse(inicioDiaSeguinteUtc(lim)) : instante(lim) + 1) : 0
   const dt = (m: Mov) => m.criado_em || m.created_at || ''
+  const dentro = (m: Mov) => !lim || instante(dt(m)) < limMs
   const movs: { d: string; ent: boolean; q: number; v: number }[] = []
-  ;(ctx.entradas || []).forEach((e) => { if (e.insumo_id === insumoId && (!lim || dt(e) <= lim)) movs.push({ d: dt(e), ent: true, q: +(e.quantidade || 0), v: +(e.custo_unitario || 0) }) })
-  ;(ctx.saidas || []).forEach((s) => { if (s.insumo_id === insumoId && (!lim || dt(s) <= lim)) movs.push({ d: dt(s), ent: false, q: +(s.quantidade || 0), v: 0 }) })
+  ;(ctx.entradas || []).forEach((e) => { if (e.insumo_id === insumoId && dentro(e)) movs.push({ d: dt(e), ent: true, q: +(e.quantidade || 0), v: +(e.custo_unitario || 0) }) })
+  ;(ctx.saidas || []).forEach((s) => { if (s.insumo_id === insumoId && dentro(s)) movs.push({ d: dt(s), ent: false, q: +(s.quantidade || 0), v: 0 }) })
   movs.sort((a, b) => a.d < b.d ? -1 : (a.d > b.d ? 1 : 0))
   let q = 0, cm = 0
   movs.forEach((m) => {

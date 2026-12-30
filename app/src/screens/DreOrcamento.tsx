@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { useToastTipo } from '../lib/toast'
-import { isoD, fmtDia } from '../lib/date'
+import { isoD, fmtDia, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { mesesEquivalentes } from '../lib/periodo'
 import { downloadCsv } from '../lib/csv'
 import { lerNumEstrito } from '../lib/qtd'
@@ -56,7 +56,7 @@ export function DreOrcamento() {
   const { data: lojas = [] } = useQuery({ queryKey: ['dre-lojas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('lojas').select('id,nome').eq('tenant_id', tenantId).eq('ativo', true).order('nome'); return (data ?? []) as Loja[] } })
   const { data: contas = [] } = useQuery({ queryKey: ['dre-contas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('contas_gerenciais').select('*').eq('tenant_id', tenantId).eq('ativo', true); return (data ?? []) as Conta[] } })
   const { data: insumos = [] } = useQuery({ queryKey: ['dre-insumos', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,conta_gerencial_id').eq('tenant_id', tenantId).order('id').range(f, t)) })
-  const { data: entradas = [] } = useQuery({ queryKey: ['dre-orc-entradas', tenantId, de, ate], enabled: !!tenantId && !!de && !!ate, queryFn: () => fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', de).lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)) })
+  const { data: entradas = [] } = useQuery({ queryKey: ['dre-orc-entradas', tenantId, de, ate], enabled: !!tenantId && !!de && !!ate, queryFn: () => fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(de)).lt('criado_em', inicioDiaSeguinteUtc(ate)).order('criado_em').order('id').range(f, t)) })
   // Todas (consolidado) → carrega TODAS as linhas (todas as lojas + geral) p/ SOMAR; loja específica → só a dela
   const { data: orcs = [] } = useQuery({ queryKey: ['dre-orcamentos', tenantId, ano, lojaId], enabled: !!tenantId, queryFn: async () => { let q = supabase.from('orcamentos_gerenciais').select('conta_gerencial_id,valor_mensal').eq('tenant_id', tenantId).eq('ano', ano); if (lojaId) q = q.eq('loja_id', lojaId); const { data } = await q; return (data ?? []) as Orc[] } })
 

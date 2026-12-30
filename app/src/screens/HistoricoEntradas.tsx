@@ -6,7 +6,7 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { isoD, inicioDiaUtc, fimDiaUtc } from '../lib/date'
+import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './estoque.css'
 import Paginacao from '../components/Paginacao'
 
@@ -50,7 +50,7 @@ export function HistoricoEntradas() {
     queryFn: () => fetchAll<Ent>((f, t) => {
       let q = supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).order('criado_em', { ascending: false })
       if (applied.de) q = q.gte('criado_em', inicioDiaUtc(applied.de))
-      if (applied.ate) q = q.lte('criado_em', fimDiaUtc(applied.ate))
+      if (applied.ate) q = q.lt('criado_em', inicioDiaSeguinteUtc(applied.ate))
       if (applied.forn) q = q.eq('fornecedor_id', applied.forn)
       if (applied.ins) q = q.eq('insumo_id', applied.ins)
       return q.order('id').range(f, t)

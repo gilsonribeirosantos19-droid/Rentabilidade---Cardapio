@@ -7,6 +7,7 @@ import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlDash as brl } from '../lib/format'
 import './estoque.css'
+import { ateODia, hojeStr, inicioDiaUtc } from '../lib/date'
 
 // Posição: opções do dropdown com busca (mapeia rótulo ↔ valor interno)
 const POS_OPTS = ['Posição Atual', 'Fim Mês Anterior', 'Data Específica']
@@ -75,7 +76,7 @@ export function SaldoEstoque() {
   // saídas dos últimos 30 dias — base do "Dias de estoque" (consumo médio diário)
   const { data: saidas30 = [] } = useQuery({
     queryKey: ['est-saidas30', tenantId], enabled: !!tenantId,
-    queryFn: () => { const d = new Date(); d.setDate(d.getDate() - 30); const desde = d.toISOString().slice(0, 10); return fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).gte('criado_em', desde + 'T00:00:00').order('id').range(f, t)) },
+    queryFn: () => { const desde = new Date(Date.parse(hojeStr() + 'T00:00:00Z') - 30 * 86400000).toISOString().slice(0, 10); return fetchAll<Mov>((f, t) => supabase.from('saidas_estoque_vivas').select('*').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(desde)).order('id').range(f, t)) },
   })
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
@@ -117,10 +118,10 @@ export function SaldoEstoque() {
       return Object.values(m)
     }
     if (!dataBase) return []
-    const dtLim = dataBase + 'T23:59:59'
+    const dtLim = dataBase   // fim do dia de Manaus (exclusivo: antes de 00:00 do dia seguinte)
     const dtOf = (m: Mov) => m.criado_em || m.created_at || ''
     const map: Record<string, Saldo> = {}
-    const ents = entradasL.filter((e) => dtOf(e) <= dtLim).sort((a, b) => dtOf(a).localeCompare(dtOf(b)))
+    const ents = entradasL.filter((e) => ateODia(dtOf(e), dtLim)).sort((a, b) => dtOf(a).localeCompare(dtOf(b)))
     for (const e of ents) {
       const key = e.insumo_id + '|' + (e.loja_id || '')
       const cur = (map[key] = map[key] || { insumo_id: e.insumo_id, loja_id: e.loja_id || null, quantidade: 0, custo_medio: 0 })
@@ -130,7 +131,7 @@ export function SaldoEstoque() {
       if (nq > 0) cur.custo_medio = ((cur.quantidade || 0) * (cur.custo_medio || 0) + qtdE * custoE) / nq
       cur.quantidade = nq
     }
-    for (const s of saidasL.filter((x) => dtOf(x) <= dtLim)) {
+    for (const s of saidasL.filter((x) => ateODia(dtOf(x), dtLim))) {
       const key = s.insumo_id + '|' + (s.loja_id || '')
       const cur = (map[key] = map[key] || { insumo_id: s.insumo_id, loja_id: s.loja_id || null, quantidade: 0, custo_medio: 0 })
       cur.quantidade = Math.max(0, (cur.quantidade || 0) - (s.quantidade || 0))

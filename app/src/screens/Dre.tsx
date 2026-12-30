@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { downloadCsv } from '../lib/csv'
 import { escapeHtml } from '../lib/format'
 import './dre.css'
+import { inicioDiaUtc, inicioDiaSeguinteUtc, diaLocal } from '../lib/date'
 
 // DRE Gerencial de Compras — hierarquia grupo (2.1) → conta (Salmão) → insumos.
 // Compras = entradas_estoque.custo_total (manual/nfe) por insumo×mês. Receita = recebimento_vendas.
@@ -34,7 +35,7 @@ export function Dre() {
   const [modo, setModo] = useState<'rs' | 'pc'>('rs')
   const [abertos, setAbertos] = useState<Set<string>>(new Set())
 
-  const ini = `${ano}-01-01`, fim = `${ano}-12-31T23:59:59`
+  const ini = inicioDiaUtc(`${ano}-01-01`), fim = inicioDiaSeguinteUtc(`${ano}-12-31`)   // ano de Manaus; fim EXCLUSIVO (.lt)
 
   const { data: lojas = [] } = useQuery({ queryKey: ['dre-lojas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('lojas').select('id,nome').eq('tenant_id', tenantId).eq('ativo', true).order('nome'); return (data ?? []) as Loja[] } })
   const { data: contas = [] } = useQuery({ queryKey: ['dre-contas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('contas_gerenciais').select('*').eq('tenant_id', tenantId).eq('ativo', true); return (data ?? []) as Conta[] } })
@@ -46,7 +47,7 @@ export function Dre() {
     queryFn: async () => {
       const { data, error } = await supabase.rpc('dre_compras_mensal', { p_ano: ano, p_loja: lojaId || null })
       if (!error && Array.isArray(data)) return { mode: 'rpc', rows: data as AggRow[] }
-      const raw = await fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', ini).lte('criado_em', fim).order('criado_em').order('id').range(f, t))
+      const raw = await fetchAll<Entrada>((f, t) => supabase.from('entradas_estoque_vivas').select('insumo_id,loja_id,custo_total,criado_em,tipo,conta_gerencial_id').eq('tenant_id', tenantId).gte('criado_em', ini).lt('criado_em', fim).order('criado_em').order('id').range(f, t))
       return { mode: 'raw', rows: raw }
     },
   })
@@ -84,9 +85,9 @@ export function Dre() {
       (compras?.rows ?? []).forEach((e) => {
         if (e.tipo !== 'manual' && e.tipo !== 'nfe' && e.tipo !== 'nfe_importada') return
         if (lojaId && (e.loja_id || '') !== lojaId) return
-        const d = e.criado_em ? new Date(e.criado_em) : null
-        if (!d || d.getFullYear() !== ano) return
-        add(e.conta_gerencial_id, e.insumo_id, d.getMonth(), Number(e.custo_total) || 0)
+        const d = diaLocal(e.criado_em)   // dia de Manaus
+        if (!d || +d.slice(0, 4) !== ano) return
+        add(e.conta_gerencial_id, e.insumo_id, +d.slice(5, 7) - 1, Number(e.custo_total) || 0)
       })
     }
     // vira conta -> [{nome, vals}] (ordenado por maior compra)

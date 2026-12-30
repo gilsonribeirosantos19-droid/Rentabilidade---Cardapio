@@ -6,7 +6,7 @@ import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { isoD } from '../lib/date'
+import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { downloadCsv } from '../lib/csv'
 import { agruparComprasFornecedor, type EntCompra } from '../lib/comprasFornecedor'
 import './estoque.css'
@@ -38,8 +38,8 @@ export function ComprasFornecedor() {
     queryKey: ['cf-ents', tenantId, applied.de, applied.ate, applied.loja], enabled: !!tenantId,
     queryFn: () => fetchAll<EntCompra>((f, t) => {
       let q = supabase.from('entradas_estoque_vivas').select('id,insumo_id,quantidade,custo_unitario,custo_total,fornecedor_id,fornecedor_nome,nfe_numero,tipo,criado_em').eq('tenant_id', tenantId)
-      if (applied.de) q = q.gte('criado_em', applied.de + 'T00:00:00')
-      if (applied.ate) q = q.lte('criado_em', applied.ate + 'T23:59:59')
+      if (applied.de) q = q.gte('criado_em', inicioDiaUtc(applied.de))
+      if (applied.ate) q = q.lt('criado_em', inicioDiaSeguinteUtc(applied.ate))
       if (applied.loja) q = q.eq('loja_id', applied.loja)
       return q.order('id').range(f, t)
     }),

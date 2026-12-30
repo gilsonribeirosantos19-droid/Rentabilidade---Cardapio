@@ -10,6 +10,7 @@ import { downloadCsv } from '../lib/csv'
 import { brlZero as brl } from '../lib/format'
 import { useFechamentoVigente, oficialDoPeriodo, competenciaExata, mesBR } from '../lib/fechamentoOficial'
 import './cmv.css'
+import { inicioDiaUtc, inicioDiaSeguinteUtc, diaLocal } from '../lib/date'
 
 type Insumo = { id: string; nome?: string; categoria?: string; unidade_medida?: string; unidade_compra?: string; rendimento_pct?: number }
 type ItemFicha = { ficha_id: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number }
@@ -93,7 +94,7 @@ export function CmvTeoricoReal() {
         // `entradas` fica vazio só p/ manter o shape do Promise.all.
         Promise.resolve([] as Mov[]),
         // saídas: só o PERÍODO [de, ate] (usado no consumo REAL). O custo médio já não depende delas aqui.
-        fetchAll<Saida>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', de + 'T00:00:00').lte('criado_em', ate + 'T23:59:59').order('criado_em').order('id').range(f, t)).catch(() => [] as Saida[]),
+        fetchAll<Saida>((f, t) => supabase.from('saidas_estoque_vivas').select('insumo_id,quantidade,tipo,loja_id,criado_em').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(de)).lt('criado_em', inicioDiaSeguinteUtc(ate)).order('criado_em').order('id').range(f, t)).catch(() => [] as Saida[]),
         // de-para: produtos (código PDV) + vendas do iComanda POR DIA (icomanda_vendas_dia) p/ o consumo teórico
         // (antes era a tabela mensal por competência; agora usa a diária, respeitando o intervalo exato De→Até)
         fetchAll<ProdMin>((f, t) => supabase.from('produtos').select('id,codigo_pdv,nome').eq('tenant_id', tenantId).order('id').range(f, t)).catch(() => [] as ProdMin[]),
@@ -200,7 +201,7 @@ export function CmvTeoricoReal() {
     })
     // consumo REAL = saídas de consumo/produção DENTRO do período (as saídas vêm do histórico
     // todo p/ o custo médio; aqui recorta só [de, ate]).
-    const inPer = (m: { criado_em?: string }) => { const d = m.criado_em ? new Date(m.criado_em).toLocaleDateString('en-CA') : ''; return d >= de && d <= ate }   // data LOCAL (Brasil), não UTC
+    const inPer = (m: { criado_em?: string }) => { const d = diaLocal(m.criado_em); return d >= de && d <= ate }   // data LOCAL (Brasil), não UTC
     const realMap: Record<string, number> = {}
     saidas.filter((s) => ['consumo', 'producao'].includes(s.tipo || '') && inPer(s)).forEach((s) => { realMap[s.insumo_id] = (realMap[s.insumo_id] || 0) + (s.quantidade || 0) })
 

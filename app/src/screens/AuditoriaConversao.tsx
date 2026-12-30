@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { isoD } from '../lib/date'
+import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { marcarPrecoFora, PF_JANELA_DIAS, type EntPreco } from '../lib/precoFora'
 import './fiscal.css'
 
@@ -46,8 +46,8 @@ export function AuditoriaConversao() {
       let q = supabase.from('entradas_estoque').select('*').eq('tenant_id', tenantId).order('criado_em', { ascending: false })
       if (lojaId) q = q.eq('loja_id', lojaId)
       if (applied.insId) q = q.eq('insumo_id', applied.insId)
-      if (applied.de) q = q.gte('criado_em', applied.de + 'T00:00:00')
-      if (applied.ate) q = q.lte('criado_em', applied.ate + 'T23:59:59')
+      if (applied.de) q = q.gte('criado_em', inicioDiaUtc(applied.de))
+      if (applied.ate) q = q.lt('criado_em', inicioDiaSeguinteUtc(applied.ate))
       return q.order('id').range(f, t)
     }),
   })
@@ -57,8 +57,8 @@ export function AuditoriaConversao() {
   const { data: hist = [] } = useQuery({
     queryKey: ['aud-hist', tenantId, histDe, applied.ate, applied.insId], enabled: !!tenantId && !!histDe,
     queryFn: () => fetchAll<EntPreco>((f, t) => {
-      let q = supabase.from('entradas_estoque').select('id,insumo_id,custo_unitario,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', histDe + 'T00:00:00')
-      if (applied.ate) q = q.lte('criado_em', applied.ate + 'T23:59:59')
+      let q = supabase.from('entradas_estoque').select('id,insumo_id,custo_unitario,quantidade,criado_em,tipo').eq('tenant_id', tenantId).gte('criado_em', inicioDiaUtc(histDe))
+      if (applied.ate) q = q.lt('criado_em', inicioDiaSeguinteUtc(applied.ate))
       if (applied.insId) q = q.eq('insumo_id', applied.insId)
       return q.order('id').range(f, t)
     }),

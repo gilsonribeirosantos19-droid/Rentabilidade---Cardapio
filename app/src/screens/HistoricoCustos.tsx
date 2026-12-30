@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
 import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
-import { fmtDH, isoD } from '../lib/date'
+import { fmtDH, isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './estoque.css'
 
 type Hist = { id?: string; data?: string; insumo_id?: string; loja_id?: string | null; origem?: string; saldo_anterior?: number | null; custo_medio_anterior?: number | null; qtd_entrada?: number | null; custo_entrada?: number | null; novo_custo_medio?: number | null; impacto_pct?: number | null }
@@ -38,8 +38,8 @@ export function HistoricoCustos() {
       if (lojaId) q = q.eq('loja_id', lojaId)
       if (insF) q = q.eq('insumo_id', insF)
       if (origem) q = q.eq('origem', origem)
-      if (de) q = q.gte('data', de + 'T00:00:00')
-      if (ate) q = q.lte('data', ate + 'T23:59:59')
+      if (de) q = q.gte('data', inicioDiaUtc(de))
+      if (ate) q = q.lt('data', inicioDiaSeguinteUtc(ate))
       const { data } = await q; return (data ?? []) as Hist[]
     },
   })
