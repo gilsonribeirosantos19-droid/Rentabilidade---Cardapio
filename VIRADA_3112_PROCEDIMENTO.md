@@ -27,7 +27,7 @@ As telas filtram pelo **dia de Manaus** (início às 00:00, fim antes das 00:00 
 
 - **Inventário:** cada inventário é identificado pela **loja e pela data de referência 31/12**, conferido no banco.
 - **Exceção mantida de propósito:** em Entradas Processadas, o filtro por **emissão da NF-e** usa a data fiscal do documento (fuso do emitente, −03:00), não o dia de Manaus. Notas gravadas à 00:00 de Brasília iriam para o mês anterior. O filtro por **processamento** usa Manaus.
-- **Ainda em São Paulo, no banco** (correção separada, aguarda aprovação): o mês do DRE Demonstrativo e o "hoje" da análise do inventário. Afetam a hora entre 23:00 e 00:00 de Manaus.
+- **Banco:** DRE Demonstrativo e análise do inventário também usam o dia de Manaus desde 29/12 23:13.
 
 ## 3. Como o corte de 31/12 é garantido
 
