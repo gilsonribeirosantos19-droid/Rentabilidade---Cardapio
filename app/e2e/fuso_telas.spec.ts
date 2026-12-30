@@ -42,6 +42,7 @@ test('telas usam o dia de Manaus nos filtros de data', async ({ page }) => {
         const [, op, val] = m
         const tab = new URL(u).pathname.split('/').pop()
         vistos.push(`${tab}.${k} ${op} ${val}`)
+        if (k === 'data_emissao') { if (!/-03:00$/.test(val)) erros.push(`${tela}: emissão da NF-e deve manter o corte antigo (−03:00) ${val}`); continue }   // data fiscal do documento
         if (/T23:59:59|-03:00/.test(val) || (/T00:00:00$/.test(val))) erros.push(`${tela}: corte antigo ${tab}.${k} ${op} ${val}`)
         if (/T\d\d:/.test(val) && !/T04:00:00(\.000)?Z$/.test(val) && !/^\d{4}-\d\d-\d\d$/.test(val)) erros.push(`${tela}: limite fora do dia de Manaus ${tab}.${k} ${op} ${val}`)
         if (op === 'lte' && /T\d\d:/.test(val)) erros.push(`${tela}: fim inclusivo (lte) ${tab}.${k} ${val}`)
