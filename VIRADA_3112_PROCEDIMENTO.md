@@ -21,24 +21,13 @@ Ordem obrigatória por loja. Nenhum passo é pulado e nenhum ajuste é feito à 
 - Nenhuma baixa de gêmeo depois de o marco ser aprovado ou de o mês ser fechado, a não ser pelo tratamento de retificação.
 - A inativação só acontece com a autorização do dono.
 
-## 2. Telas da conferência de 31/12 (limitação temporária)
+## 2. Telas da conferência de 31/12
 
-Algumas telas ainda cortam o dia às 19:59 de Manaus. A correção delas é uma pendência separada (16 telas). Até essa entrega:
+As telas filtram pelo **dia de Manaus** (início às 00:00, fim antes das 00:00 do dia seguinte). Corrigido e publicado em 29/12 (main 64e9b01). A limitação temporária e o filtro em branco **deixaram de ser necessários**: qualquer tela pode ser usada na conferência.
 
-- **Conferir pelas telas já corrigidas:** Kardex, Entradas, Saídas, Histórico de Entradas e Fechamento.
-- **Inventário:** a lista de inventários **não** corre risco: todo inventário é gravado às 08:00 da data inicial (conferido em 29/12: 37 de 37). Deixar a data final em branco continua permitido, mas não é necessário. Na virada, cada inventário é identificado pela **loja e pela data de referência 31/12**, conferido no banco.
-- **Telas que podem omitir movimento com data efetiva depois das 20h de 31/12:**
-  - Saldo de Estoque com data base
-  - Movimentação
-  - Portal › Estoque (histórico e movimentos)
-  - Histórico de Custos
-  - Impacto do Custo na Margem
-  - Inflação de Insumos
-  - Auditoria de Conversão
-  - custo da ficha por data
-
-  Hoje, só o ajuste de custo grava a hora real; entradas, saídas, perdas e estornos ficam às 08:00 da data efetiva.
-- **Fim da limitação:** quando as 16 telas forem corrigidas e homologadas, esta seção é retirada.
+- **Inventário:** cada inventário é identificado pela **loja e pela data de referência 31/12**, conferido no banco.
+- **Exceção mantida de propósito:** em Entradas Processadas, o filtro por **emissão da NF-e** usa a data fiscal do documento (fuso do emitente, −03:00), não o dia de Manaus. Notas gravadas à 00:00 de Brasília iriam para o mês anterior. O filtro por **processamento** usa Manaus.
+- **Ainda em São Paulo, no banco** (correção separada, aguarda aprovação): o mês do DRE Demonstrativo e o "hoje" da análise do inventário. Afetam a hora entre 23:00 e 00:00 de Manaus.
 
 ## 3. Como o corte de 31/12 é garantido
 
