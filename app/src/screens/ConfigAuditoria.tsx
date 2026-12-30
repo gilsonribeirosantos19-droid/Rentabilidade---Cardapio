@@ -49,6 +49,10 @@ function acaoLabel(a: Aud): string {
   const ns = (a.dados?.new?.status as string) || ''
   const os = (a.dados?.old?.status as string) || ''
   if (ent === 'nfe_recebidas') {
+    // exclusão/restauração = mudança da data de exclusão (lixeira); auditada desde a correção de 30/12
+    const oe = a.dados?.old?.excluida_em, ne = a.dados?.new?.excluida_em
+    if (a.acao === 'UPDATE' && !oe && ne) return 'Excluiu NF-e'
+    if (a.acao === 'UPDATE' && oe && !ne) return 'Restaurou NF-e'
     if (a.acao === 'DELETE' || ns === 'excluida') return 'Excluiu NF-e'
     if (ns === 'estornada' || (os === 'processada' && ns === 'em_transito')) return 'Estornou NF-e'
     if (ns === 'processada') return 'Processou NF-e'
@@ -61,7 +65,7 @@ function acaoLabel(a: Aud): string {
   if (a.acao === 'DELETE') return `Excluiu ${nome}`
   return `Editou ${nome}`
 }
-const acaoCor = (a: Aud) => a.acao === 'DELETE' ? '#e11d48' : a.acao === 'INSERT' ? '#16a34a' : '#2563eb'
+const acaoCor = (a: Aud) => a.acao === 'DELETE' || acaoLabel(a).startsWith('Excluiu') ? '#e11d48' : a.acao === 'INSERT' ? '#16a34a' : '#2563eb'
 const fmtDH = (s?: string) => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 
 // campos que mudaram num UPDATE (old → new), ignorando ruído técnico
