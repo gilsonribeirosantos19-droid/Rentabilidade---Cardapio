@@ -241,3 +241,34 @@
   .portal .prec-qtd input { height: 38px; font-size: 15px; }
   .portal .prec-obs-in { height: 38px; font-size: 14px; }
 }
+
+/* Receber mercadoria — listagem (referência 30/12). Filtros seguem o padrão do sistema (rótulo em cima). */
+.portal .prec-filtros { border-radius: 8px; padding: 12px 14px; }
+.portal .prec-f-forn { flex: 1 1 320px; max-width: 460px; }
+.portal .prec-f-forn .p-field { width: 100%; }
+@media (min-width: 761px) { .portal .prec-filtros .p-field { height: 36px; } }
+.portal .prec-lcard { border-radius: 8px; }
+.portal .prec-ltbl { width: 100%; font-family: Inter, system-ui, sans-serif; }
+.portal .prec-ltbl thead th { background: #e9f0fa; color: #1e3a5f; font-size: 11px; font-weight: 600; letter-spacing: .04em; padding: 10px 12px; }
+.portal .prec-ltbl tbody td { padding: 7px 12px; border-bottom: 1px solid #e5e9f0; font-size: 13px; color: #1e293b; white-space: nowrap; }
+.portal .prec-ltbl tbody tr:last-child td { border-bottom: 0; }
+.portal .prec-ltbl tbody tr:hover td { background: #f3f7fd; }
+.portal .prec-ltbl .prec-c-num { width: 96px; }
+.portal .prec-ltbl .prec-c-ser { width: 64px; }
+.portal .prec-ltbl .prec-c-data { width: 110px; }
+.portal .prec-ltbl .prec-c-val { width: 120px; }
+.portal .prec-ltbl .prec-c-loja { width: 150px; }
+.portal .prec-ltbl .prec-c-acao { width: 110px; }
+.portal .prec-ltbl td.prec-l-num { font-weight: 600; color: #0f172a; font-variant-numeric: tabular-nums; }
+.portal .prec-ltbl td.prec-l-sec { color: #64748b; }
+.portal .prec-ltbl td.prec-l-forn { font-weight: 400; white-space: normal; }
+.portal .prec-ltbl td.prec-l-n { font-variant-numeric: tabular-nums; }
+.portal .prec-receber { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 14px; border: 1px solid var(--brand); border-radius: 7px;
+  background: #fff; color: var(--brand); font: 600 12.5px Inter, system-ui, sans-serif; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s; -webkit-tap-highlight-color: transparent; }
+.portal .prec-receber:hover, .portal .prec-receber:focus-visible { background: var(--brand); color: #fff; outline: none; }
+.portal .prec-receber:focus-visible { box-shadow: 0 0 0 3px rgba(249, 115, 22, .25); }
+@media (max-width: 760px) {
+  .portal .prec-f-forn { flex: none; max-width: none; }
+  .portal .prec-ltbl td.prec-l-forn { white-space: nowrap; }
+  .portal .prec-receber { height: 38px; font-size: 14px; }
+}

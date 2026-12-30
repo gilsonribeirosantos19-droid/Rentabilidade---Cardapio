@@ -147,8 +147,8 @@ export function PortalReceber() {
         {!efLoja ? <div className="p-card"><div className="p-empty">Nenhuma loja disponível para o seu acesso.</div></div>
           : (
             <>
-              <div className="pf-bar">
-                <div className="pf-fld"><label>Fornecedor</label>
+              <div className="pf-bar prec-filtros">
+                <div className="pf-fld prec-f-forn"><label>Fornecedor</label>
                   <select className="p-field" value={fForn} onChange={(e) => setFForn(e.target.value)}><option value="">Todos</option>{fornOpts.map((f) => <option key={f} value={f}>{f}</option>)}</select>
                 </div>
                 <div className="pf-fld"><label>Número</label><input className="p-field" value={fNum} onChange={(e) => setFNum(e.target.value)} placeholder="Nº da NF-e" /></div>
@@ -160,23 +160,23 @@ export function PortalReceber() {
                 : notas.length === 0 ? <div className="p-card"><div className="p-empty">Nenhuma mercadoria para receber nesta loja. 👍</div></div>
                   : notasFil.length === 0 ? <div className="p-card"><div className="p-empty">Nenhuma nota com esse filtro.</div></div>
                     : (
-                      <div className="p-card" style={{ overflowX: 'auto' }}>
-                        <table className="p-tbl">
+                      <div className="p-card prec-lcard" style={{ overflowX: 'auto' }}>
+                        <table className="p-tbl prec-ltbl">
                           <thead>
                             <tr>
-                              <th>Número</th><th>Série</th><th>Fornecedor</th><th>Data</th><th className="r">Valor</th><th>Loja</th><th className="r">Ações</th>
+                              <th className="prec-c-num">Número</th><th className="prec-c-ser">Série</th><th>Fornecedor</th><th className="prec-c-data">Data</th><th className="r prec-c-val">Valor</th><th className="prec-c-loja">Loja</th><th className="prec-c-acao">Ações</th>
                             </tr>
                           </thead>
                           <tbody>
                             {notasFil.map((n) => (
                               <tr key={n.id} style={{ cursor: 'pointer' }} onClick={() => abrir(n)}>
-                                <td className="mono" style={{ fontWeight: 700 }}>{n.numero}</td>
-                                <td className="mono" style={{ color: '#94a3b8' }}>{n.serie || '1'}</td>
-                                <td style={{ fontWeight: 600 }}>{n.nome_emitente || '—'}</td>
-                                <td className="mono" style={{ whiteSpace: 'nowrap' }}>{fmtData(n.data_emissao)}</td>
-                                <td className="r mono" style={{ whiteSpace: 'nowrap' }}>{brl(n.valor_total)}</td>
-                                <td style={{ color: '#64748b', whiteSpace: 'nowrap' }}>{lojaNomeEf}</td>
-                                <td className="r"><button className="p-btn p-btn-pri" style={{ padding: '6px 12px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={(e) => { e.stopPropagation(); abrir(n) }}>Receber ›</button></td>
+                                <td className="prec-l-num">{n.numero}</td>
+                                <td className="prec-l-sec">{n.serie || '1'}</td>
+                                <td className="prec-l-forn">{n.nome_emitente || '—'}</td>
+                                <td className="prec-l-n">{fmtData(n.data_emissao)}</td>
+                                <td className="r prec-l-n">{brl(n.valor_total)}</td>
+                                <td className="prec-l-sec">{lojaNomeEf}</td>
+                                <td><button className="prec-receber" onClick={(e) => { e.stopPropagation(); abrir(n) }}>Receber<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6" /></svg></button></td>
                               </tr>
                             ))}
                           </tbody>
