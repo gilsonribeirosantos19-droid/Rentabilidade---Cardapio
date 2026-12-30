@@ -200,7 +200,6 @@ function PortalShellInner() {
                 </>
               )}
             </div>
-            <div className="p-conn"><span className="p-dot" /> <span className="p-conn-t">conectado</span></div>
             <span className="tb2-sep" />
             <div style={{ position: 'relative' }}>
               <button className="tb2-user" aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((o) => !o)}>
