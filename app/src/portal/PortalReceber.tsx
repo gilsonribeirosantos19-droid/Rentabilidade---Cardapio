@@ -192,57 +192,61 @@ export function PortalReceber() {
 
   // ─────────── CONFERÊNCIA ───────────
   return (
-    <div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-        <button className="p-btn" onClick={voltar}>‹ Voltar</button>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {semConfOn && <button className="p-btn" disabled={confirmar.isPending || loadingItens} onClick={() => confirmar.mutate(true)}>Receber sem conferência</button>}
-          <button className="p-btn p-btn-pri" disabled={confirmar.isPending || loadingItens} onClick={() => confirmar.mutate(false)}>{confirmar.isPending ? 'Confirmando…' : '✓ Confirmar Recebimento'}</button>
+    <div className="prec">
+      <div className="prec-bar">
+        <button className="p-btn prec-btn" onClick={voltar}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6" /></svg>Voltar</button>
+        <div className="prec-bar-r">
+          {semConfOn && <button className="p-btn prec-btn" disabled={confirmar.isPending || loadingItens} onClick={() => confirmar.mutate(true)}>Receber sem conferência</button>}
+          <button className="p-btn p-btn-pri prec-btn" disabled={confirmar.isPending || loadingItens} onClick={() => confirmar.mutate(false)}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12" /></svg>{confirmar.isPending ? 'Confirmando…' : 'Confirmar recebimento'}</button>
         </div>
       </div>
-      <div className="p-card" style={{ padding: 14, marginBottom: 12, borderColor: '#d6caf5', background: '#faf7ff' }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>{sel.nome_emitente || '—'}</div>
-        <div style={{ fontSize: 12, color: '#64748b', marginTop: 3 }}>NF-e {sel.numero}/{sel.serie} · {fmtData(sel.data_emissao)} · {itens.length} itens · {brl(sel.valor_total)}</div>
+      <div className="prec-nota">
+        <div className="prec-forn">{sel.nome_emitente || '—'}</div>
+        <div className="prec-meta">NF-e {sel.numero}/{sel.serie} · {fmtData(sel.data_emissao)} · {itens.length} itens · {brl(sel.valor_total)}</div>
       </div>
 
       {loadingItens ? <div className="p-card"><div className="p-empty">Carregando itens…</div></div>
         : (
-          <div className="p-card" style={{ overflowX: 'auto' }}>
+          <div className="prec-wrap">
             <table className="p-tbl prec-tbl">
               <thead>
                 <tr>
                   <th>Item</th>
                   <th className="r">Na nota</th>
-                  <th className="r">Q. Recebida</th>
-                  <th className="r">No estoque</th>
+                  <th className="c">Recebido</th>
+                  <th className="r">Convertido</th>
                   <th className="r">Diferença</th>
-                  <th>Observação</th>
+                  <th className="prec-obs-h">Observação</th>
                 </tr>
               </thead>
               <tbody>
                 {itens.map((it) => {
                   const l = linha(it)
                   const unc = l.unc.toUpperCase()
+                  const difEst = Math.round(l.dif * l.fator * 1000) / 1000   // diferença na unidade do estoque (só exibição)
+                  const obsVazia = l.dif !== 0 && !(receb[it.id]?.m || '').trim()
                   return (
-                    <tr key={it.id} style={l.dif !== 0 ? { background: '#fff7f7' } : undefined}>
+                    <tr key={it.id} className={l.dif !== 0 ? 'div' : undefined}>
                       <td>
-                        <div style={{ fontWeight: 700 }}>{l.nome}</div>
-                        <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>{l.fator !== 1 ? `1 ${unc} = ${fmtQ(l.fator)} ${l.une}` : `em ${l.une}`}</div>
+                        <div className="prec-nome">{l.nome}</div>
+                        <div className="prec-conv">{l.fator !== 1 ? `1 ${unc} da nota = ${fmtQ(l.fator)} ${l.une}` : `Estoque em ${l.une}`}</div>
                       </td>
-                      <td className="r mono" style={{ whiteSpace: 'nowrap' }}>{fmtQ(l.nota)} {unc}</td>
-                      <td className="r" style={{ whiteSpace: 'nowrap' }}>
-                        <NumInput inputMode="decimal" step="0.001" min="0" style={{ width: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, fontSize: 13, color: '#0f2744', padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fff', outline: 'none' }}
-                          estrito={QTD_ESTRITA} unidade={unc} onProblema={(m) => setProbs((p) => ({ ...p, [it.id]: m ? `${l.nome}: ${m}` : null }))}
-                          value={l.rq !== undefined ? l.rq : String(l.nota)} onChange={(e) => setQ(it.id, e.target.value)} /> <span style={{ fontSize: 11, fontWeight: 700, color: '#64748b' }}>{unc}</span>
+                      <td className="r prec-num">{fmtQ(l.nota)} {unc}</td>
+                      <td className="c">
+                        <div className="prec-qtd">
+                          <NumInput inputMode="decimal" step="0.001" min="0" aria-label={'Recebido ' + l.nome} eco={false}
+                            estrito={QTD_ESTRITA} unidade={unc} onProblema={(m) => setProbs((p) => ({ ...p, [it.id]: m ? `${l.nome}: ${m}` : null }))}
+                            value={l.rq !== undefined ? l.rq : String(l.nota)} onChange={(e) => setQ(it.id, e.target.value)} />
+                          <span className="prec-un">{unc}</span>
+                        </div>
                       </td>
-                      <td className="r mono" style={{ fontWeight: 700, color: '#14315f', whiteSpace: 'nowrap' }}>{fmtQ(l.est)} {l.une}</td>
-                      <td className="r">
-                        <span style={{ display: 'inline-block', minWidth: 80, textAlign: 'right', fontFamily: 'var(--font-num)', fontWeight: 600, padding: '7px 10px', borderRadius: 8, border: '1px solid #eef1f6', background: '#fafbfd', color: l.dif !== 0 ? '#dc2626' : '#94a3b8' }}>{l.dif > 0 ? '+' : ''}{fmt3(l.dif)}</span>
+                      <td className="r prec-num prec-est">{fmtQ(l.est)} {l.une}</td>
+                      <td className={'r prec-num ' + (l.dif !== 0 ? 'prec-dif-on' : 'prec-dif-0')}>{difEst > 0 ? '+' : ''}{fmtQ(difEst)} {l.une}</td>
+                      <td className="prec-obs">
+                        <input className={'p-field prec-obs-in' + (obsVazia ? ' falta' : '')} type="text" maxLength={300} aria-label="Observação"
+                          disabled={l.dif === 0} placeholder={l.dif !== 0 ? 'Obrigatório: o que aconteceu?' : 'Sem observação'}
+                          value={l.dif !== 0 ? (receb[it.id]?.m || '') : ''} onChange={(e) => setM(it.id, e.target.value)} />
                       </td>
-                      <td>{l.dif !== 0
-                        ? <input className="p-field" type="text" maxLength={300} aria-label="Observação" placeholder="Obrigatório: o que aconteceu?" style={{ minWidth: 220, width: '100%', borderColor: (receb[it.id]?.m || '').trim() ? undefined : '#f3c6c6' }}
-                            value={receb[it.id]?.m || ''} onChange={(e) => setM(it.id, e.target.value)} />
-                        : <span style={{ color: '#cbd5e1' }}>—</span>}</td>
                     </tr>
                   )
                 })}
@@ -251,10 +255,7 @@ export function PortalReceber() {
           </div>
         )}
 
-      <div className="p-card" style={{ padding: 12, marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 13, color: '#5b6b85' }}>{itens.length} itens</span>
-        <b style={{ fontSize: 14, color: divergencias ? '#dc2626' : '#15803d' }}>{divergencias ? `${divergencias} divergência${divergencias > 1 ? 's' : ''}` : 'Tudo conferido'}</b>
-      </div>
+      {!loadingItens && <div className={'prec-resumo' + (divergencias ? ' on' : '')}>{divergencias ? `${divergencias} divergência${divergencias > 1 ? 's' : ''}: escreva a observação de cada uma` : 'Tudo conferido'}</div>}
 
       {toast && <div className={'p-toast' + (toast.err ? ' err' : '')}>{toast.msg}</div>}
     </div>

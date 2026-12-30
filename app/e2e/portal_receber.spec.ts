@@ -99,13 +99,13 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     await expect(page.locator('.p-sub').filter({ hasText: 'O Compras lança no estoque.' })).toHaveCount(1, { timeout: 20000 })
     // sem observação: recusa, nada é registrado
     await receberNota(page, n1, '3')
-    await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
+    await page.getByRole('button', { name: /Confirmar recebimento/i }).click()
     await expect(page.locator('.p-toast')).toContainText('Escreva a observação', { timeout: 20000 })
     await page.screenshot({ path: SHOT + '00_sem_observacao_recusado.png', fullPage: true })
     expect((await nota(id1)).recebida_em).toBeNull()
     await page.locator('table.prec-tbl tbody tr').first().getByLabel('Observação').fill('2 pacotes amassados, devolvidos ao motorista')
     await page.screenshot({ path: SHOT + '01_confirma_conferencia.png', fullPage: true })
-    await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
+    await page.getByRole('button', { name: /Confirmar recebimento/i }).click()
     await expect(page.locator('.p-toast')).toContainText('o Compras vai lançar no estoque', { timeout: 20000 })
     await page.screenshot({ path: SHOT + '02_confirma_toast.png', fullPage: true })
     await expect.poll(async () => (await nota(id1)).recebida_em !== null, { timeout: 20000 }).toBe(true)
@@ -150,7 +150,7 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     await expect(page.locator('.p-sub').filter({ hasText: 'dê entrada no estoque da sua loja.' })).toHaveCount(1, { timeout: 20000 })
 
     await receberNota(page, n2)
-    await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
+    await page.getByRole('button', { name: /Confirmar recebimento/i }).click()
     await expect(page.locator('.p-toast')).toContainText('entrou no estoque', { timeout: 20000 })
     await page.screenshot({ path: SHOT + '05_entrada_pacote.png', fullPage: true })
     await expect.poll(async () => (await nota(id2)).status, { timeout: 20000 }).toBe('processada')
@@ -160,7 +160,7 @@ test.describe('Recebimento pela loja — 3 opções (tenant de Testes)', () => {
     expect(Math.round(Number(e2[0].custo_unitario) * 100) / 100).toBe(11)
 
     await receberNota(page, n3)
-    await page.getByRole('button', { name: /Confirmar Recebimento/ }).click()
+    await page.getByRole('button', { name: /Confirmar recebimento/i }).click()
     await expect(page.locator('.p-toast')).toContainText('unidade diferente da última compra', { timeout: 20000 })
     await page.screenshot({ path: SHOT + '06_entrada_caixa_para_compras.png', fullPage: true })
     await expect.poll(async () => (await nota(id3)).recebida_em !== null, { timeout: 20000 }).toBe(true)
