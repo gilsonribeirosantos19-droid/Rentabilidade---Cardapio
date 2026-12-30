@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { MODULES, ADMIN_ONLY_KEYS, ALWAYS_KEYS, type Module } from '../shell/nav'
+import { PORTAL_PERM_MODULE } from '../lib/portalPerms'
 import './config.css'
 
 // Configurações › Permissões — grupos de acesso (grupos_acesso) + vincular usuários
@@ -16,7 +17,7 @@ type Perm = { modulo: string; visualizar?: boolean; criar?: boolean; editar?: bo
 // A matriz espelha o MENU real (nav.ts): módulo → seção → tela. Cada TELA é uma linha de permissão
 // (permissoes.modulo = a key do menu, ex.: 'estoque/entradas'). Admin-only e a Home ficam fora.
 type NavLeaf = { key: string; label: string }
-const PERM_MODULES = MODULES.filter((m) => !m.home)
+const PERM_MODULES = [...MODULES.filter((m) => !m.home), PORTAL_PERM_MODULE]   // + Portal (S1: só configura)
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const leavesOf = (s: any): NavLeaf[] => ('group' in s ? s.items : [s]).filter((l: NavLeaf) => !ADMIN_ONLY_KEYS.has(l.key) && !ALWAYS_KEYS.has(l.key))
 const modLeaves = (m: Module): NavLeaf[] => (m.sections ?? []).flatMap((s) => leavesOf(s))
@@ -81,6 +82,8 @@ export function ConfigPermissoes() {
     ALL_KEYS.forEach((k) => {
       if (isAdmin) { out[k] = { hab: true, ct: true }; return }
       const p = (permData ?? []).find((x) => x.modulo === k)
+      // Portal sem linha salva = como é hoje (o Portal ainda não obedece à matriz: tudo liberado pelo papel)
+      if (!p && k.startsWith('portal/')) { out[k] = { hab: true, ct: true }; return }
       const hab = p?.visualizar === true
       const ct = !!(p?.visualizar && (p.criar || p.editar || p.excluir))
       out[k] = { hab, ct }
@@ -309,7 +312,7 @@ export function ConfigPermissoes() {
                               return (
                                 <Fragment key={m.id}>
                                   <tr className="grp-row">
-                                    <td><b>{m.label}</b></td>
+                                    <td><b>{m.label}</b>{m.id === 'portal' && <span style={{ marginLeft: 8, fontSize: 11, color: '#94a3b8', fontWeight: 400 }}>só configuração — o Portal ainda segue o papel do usuário</span>}</td>
                                     <td className="pc"><input type="checkbox" disabled={isAdmin} checked={allHab} onChange={(e) => setModAll(m, 'hab', e.target.checked)} /></td>
                                     <td className="pc"><input type="checkbox" disabled={isAdmin} checked={allCt} onChange={(e) => setModAll(m, 'ct', e.target.checked)} /></td>
                                     <td className="pc" />
