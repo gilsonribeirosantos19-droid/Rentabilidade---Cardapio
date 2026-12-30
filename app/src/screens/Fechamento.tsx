@@ -11,6 +11,7 @@ import { custoDoInsumo } from '../lib/cost'
 import { SearchSelect } from '../components/SearchSelect'
 import { brlZero as brl } from '../lib/format'
 import './estoque.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Loja = { id: string; nome?: string; cnpj?: string; razao_social?: string }
 type Insumo = { id: string; nome?: string; unidade_medida?: string; participa_cmv?: string }
@@ -298,9 +299,7 @@ export function Fechamento() {
     <div className="est-screen">
       <div className="ds-filterbar">
         <div className="ds-field"><label>Mês</label>
-          <select className="field" value={mes} onChange={(e) => setMes(e.target.value)} style={{ minWidth: 130 }}>
-            {MESES.map((m, i) => <option key={i} value={String(i + 1).padStart(2, '0')}>{m}</option>)}
-          </select>
+          <div style={{ minWidth: 130 }}><PeriodoSelect value={mes} onChange={setMes} options={MESES.map((m, i) => ({ value: String(i + 1).padStart(2, '0'), label: m }))} /></div>
         </div>
         <div className="ds-field"><label>Ano</label>
           <select className="field" value={ano} onChange={(e) => setAno(e.target.value)} style={{ minWidth: 90 }}>

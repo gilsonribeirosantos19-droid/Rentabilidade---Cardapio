@@ -7,9 +7,9 @@ import { useAuth } from '../lib/auth'
 import { supabase, fetchAll } from '../lib/db'
 import { useCustoVendas } from '../lib/useCustoVendas'
 import { CustoMarca, AVISO_SEM_MARCA } from '../components/CustoMarca'
-import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './faturamento.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Curva ABC (PDV) — ranqueia os PRODUTOS por faturamento (V. Venda Líquida).
 // Lê as vendas REAIS do iComanda (tabela icomanda_vendas, por competência/loja/produto).
@@ -267,7 +267,7 @@ export function CurvaAbcVendas() {
       <div className="ds-filterbar">
         <NoCabecalho><LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
-          <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
+          <PeriodoSelect value={periodoSel} options={PERIODO_OPTS} onChange={setPeriodo} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

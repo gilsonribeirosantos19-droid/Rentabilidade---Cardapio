@@ -8,6 +8,7 @@ import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
 import { isoD as iso, diaLocal } from '../lib/date'
 import './estoque.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id?: string; estorno_de?: string | null; insumo_id: string; quantidade?: number; custo_unitario?: number; tipo?: string; nfe_numero?: string; fornecedor_nome?: string; criado_em?: string }
@@ -103,7 +104,7 @@ export function Kardex() {
           <SearchSelect value={insSel?.nome || ''} onChange={(nm) => setInsId(insByName.get(nm) || '')} options={insOptions} placeholder="Selecione um insumo..." />
         </div>
         <div className="ds-field" style={{ minWidth: 140 }}><label>Período</label>
-          <SearchSelect value={periodoSel} options={PER_OPTS} placeholder="Período" onChange={(l) => setPreset(PER_VAL[l] ? l : 'Período')} />
+          <PeriodoSelect value={periodoSel} options={PER_OPTS} onChange={(l) => setPreset(PER_VAL[l] ? l : 'Período')} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>

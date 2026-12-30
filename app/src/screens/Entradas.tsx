@@ -18,6 +18,7 @@ import { fmtQtdUn, QTD_ESTRITA } from '../lib/qtd'
 import Paginacao from '../components/Paginacao'
 import { interpretarEntrada, proximoPasso, justOk, type R1cResultado, type R1cPar } from '../lib/r1c'
 import { R1cAviso, R1cPares, R1cJustificativa, R1cPendencias } from '../components/R1c'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
@@ -200,7 +201,7 @@ export function Entradas() {
         <div className="ds-field"><label>Grupo</label><div className="fbar-ss" style={{ minWidth: 140 }}><SearchSelect value={fCat} options={cats} placeholder="Todos" onChange={(v) => { setFCat(v); setPag(1) }} /></div></div>
         <div className="ds-field"><label>Tipo</label><div className="fbar-ss" style={{ minWidth: 130 }}><SearchSelect value={TIPO_LBL[fTipo] || ''} options={TIPO_OPTS} placeholder="Todos" onChange={(l) => { setFTipo(TIPO_VAL[l] || ''); setPag(1) }} /></div></div>
         <div className="ds-field"><label>Fornecedor</label><div className="fbar-ss" style={{ minWidth: 150 }}><SearchSelect value={fForn} options={fornNomes} placeholder="Todos" onChange={(v) => { setFForn(v); setPag(1) }} /></div></div>
-        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 125 }}><SearchSelect value={periodoSel} options={PER_OPTS} placeholder="Período" onChange={(l) => setPreset(PER_VAL[l] ? l : 'Período')} /></div></div>
+        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 125 }}><PeriodoSelect value={periodoSel} options={PER_OPTS} onChange={(l) => setPreset(PER_VAL[l] ? l : 'Período')} /></div></div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>
         {/* espaçador: numa linha só empurra a ação pra direita; se a barra quebrar, a 2ª linha começa pela esquerda */}

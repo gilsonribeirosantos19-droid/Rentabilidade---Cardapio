@@ -9,6 +9,7 @@ import { downloadCsv } from '../lib/csv'
 import { brl } from '../lib/format'
 import { isoD as iso, diaLocal, inicioDiaUtc } from '../lib/date'
 import './estoque.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Insumo = { id: string; nome: string; categoria?: string; tipo_item?: string; familia?: string; subgrupo?: string; unidade_medida?: string; unidade_compra?: string; participa_cmv?: string; preco_compra?: number }
 type Saida = Mov & { tipo?: string }
@@ -259,7 +260,7 @@ export function Movimentacao() {
     <div className="est-screen">
       <div className="ds-filterbar">
         <div className="ds-field" style={{ minWidth: 150 }}><label>Período</label>
-          <SearchSelect value={periodoSel} onChange={setPreset} options={['Personalizado', 'Mês Atual', 'Mês Anterior']} placeholder="Período" />
+          <PeriodoSelect value={periodoSel} onChange={setPreset} options={['Personalizado', 'Mês Atual', 'Mês Anterior']} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

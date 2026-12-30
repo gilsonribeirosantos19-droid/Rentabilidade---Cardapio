@@ -6,6 +6,7 @@ import { usePerms } from '../lib/perms'
 import { useToastTipo } from '../lib/toast'
 import { buildQrItems, EtqPrintArea, applyFormato, type LojaFull, type PrintData } from './etqLabel'
 import './etiquetas.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Row = {
   id: string; codigo: string; nome_snap: string; grupo_snap?: string | null; modo: string
@@ -122,12 +123,7 @@ Elas saem desta lista como "Descartada – vencido" e continuam no histórico e 
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth={2}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
           <input placeholder="Buscar código ou produto..." value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
-        <select className="etq-sel" value={periodo} onChange={(e) => setPeriodo(e.target.value)} title="Emitidas no período">
-          <option value="7">Últimos 7 dias</option>
-          <option value="30">Últimos 30 dias</option>
-          <option value="90">Últimos 90 dias</option>
-          <option value="">Todo o período</option>
-        </select>
+        <div style={{ width: 190 }}><PeriodoSelect ariaLabel="Emitidas no período" value={periodo} onChange={setPeriodo} options={[{ value: '7', label: 'Últimos 7 dias' }, { value: '30', label: 'Últimos 30 dias' }, { value: '90', label: 'Últimos 90 dias' }, { value: '', label: 'Todos os períodos' }]} /></div>
         <select className="etq-sel" value={fGrupo} onChange={(e) => setFGrupo(e.target.value)}>
           <option value="">Todos os grupos</option>
           {gruposDistintos.map((g) => <option key={g} value={g}>{g}</option>)}

@@ -11,6 +11,7 @@ import { brlZero as brl } from '../lib/format'
 import { useFechamentoVigente, oficialDoPeriodo, competenciaExata, mesBR } from '../lib/fechamentoOficial'
 import './cmv.css'
 import { inicioDiaUtc, inicioDiaSeguinteUtc, diaLocal } from '../lib/date'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Insumo = { id: string; nome?: string; categoria?: string; unidade_medida?: string; unidade_compra?: string; rendimento_pct?: number }
 type ItemFicha = { ficha_id: string; insumo_id?: string | null; produto_id?: string | null; quantidade_g?: number }
@@ -283,7 +284,7 @@ export function CmvTeoricoReal() {
       <div className="ds-filterbar">
         <div className="ds-field" style={{ minWidth: 130 }}>
           <label>Período</label>
-          <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
+          <PeriodoSelect value={periodoSel} options={PERIODO_OPTS} onChange={setPeriodo} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

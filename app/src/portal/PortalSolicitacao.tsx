@@ -9,6 +9,7 @@ import { num } from '../lib/format'
 import { NumInput } from '../components/NumInput'
 import { QTD_ESTRITA } from '../lib/qtd'
 import { hojeStr, inicioDiaUtc, inicioDiaSeguinteUtc, diaLocal } from '../lib/date'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Portal › Solicitação de Compra — o gerente seleciona insumos por grupo,
 // informa quantidades e envia a solicitação para Compras. Fiel ao loja.html.
@@ -268,7 +269,7 @@ function MinhasSolicitacoes({ lista, total, onVer, fStatus, setFStatus, fPeriodo
           <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} style={fieldSt}><option value="">Todas</option><option value="solicitado">Aguardando</option><option value="processado">Processado</option><option value="cancelado">Cancelado</option></select>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><label style={lblSt}>Período</label>
-          <select value={fPeriodo} onChange={(e) => aplicarPeriodo(e.target.value)} style={fieldSt}><option value="atual">Mês atual</option><option value="anterior">Mês anterior</option><option value="custom">Personalizado</option><option value="tudo">Tudo</option></select>
+          <PeriodoSelect className="psel-portal" value={fPeriodo} onChange={aplicarPeriodo} options={[{ value: 'atual', label: 'Mês atual' }, { value: 'anterior', label: 'Mês anterior' }, { value: 'custom', label: 'Personalizado' }, { value: 'tudo', label: 'Todos os períodos' }]} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><label style={lblSt}>De</label><input type="date" value={fDe} onChange={(e) => { setFDe(e.target.value); setFPeriodo('custom') }} style={fieldSt} /></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}><label style={lblSt}>Até</label><input type="date" value={fAte} onChange={(e) => { setFAte(e.target.value); setFPeriodo('custom') }} style={fieldSt} /></div>

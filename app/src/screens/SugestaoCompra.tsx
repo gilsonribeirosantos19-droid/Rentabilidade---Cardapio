@@ -13,6 +13,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import { brl, escapeHtml } from '../lib/format'
 import './sugestao.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // dropdowns com busca da toolbar (rótulo ↔ valor)
 const PA_OPTS = ['Últimos 30 dias', 'Últimos 60 dias', 'Últimos 90 dias']
@@ -272,7 +273,7 @@ export function SugestaoCompra() {
     <div className="sug-screen">
       <div className="sug-toolbar">
         <NoCabecalho><LojaFiltro lojas={lojas} value={lojaFil} onChange={setLojaFil} todasLabel={`Todas as lojas (${lojas.length || '—'})`} /></NoCabecalho>
-        <div className="fld"><label>Período de análise</label><SearchSelect value={PA_LBL[periodoDias]} options={PA_OPTS} placeholder="Período" onChange={(l) => setPeriodoDias(PA_VAL[l] || 30)} /></div>
+        <div className="fld"><label>Período de análise</label><PeriodoSelect value={PA_LBL[periodoDias]} options={PA_OPTS} onChange={(l) => setPeriodoDias(PA_VAL[l] || 30)} /></div>
         <div className="fld"><label>Cobertura desejada</label><SearchSelect value={CB_LBL[coberturaDias]} options={CB_OPTS} placeholder="Cobertura" onChange={(l) => setCoberturaDias(CB_VAL[l] || 7)} /></div>
         <div className="fld"><label>Categoria</label><SearchSelect value={cat} options={cats} placeholder="Todas" onChange={setCat} /></div>
         <div className="fld"><label>Buscar item</label><input placeholder="Código ou descrição..." value={busca} onChange={(e) => setBusca(e.target.value)} /></div>

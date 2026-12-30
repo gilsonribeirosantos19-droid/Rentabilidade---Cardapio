@@ -21,6 +21,7 @@ import { NUM_ESTRITO, QTD_ESTRITA } from '../lib/qtd'
 import { R1cNotaDecisao, R1cPendencias, type R1cDecItem, type R1cRecusaNota } from '../components/R1c'
 import { NfeUnidadeModal, type UnidPend } from '../components/NfeUnidadeModal'
 import { ultimaPorVinculo, divergenciasUnidade, fatorInformadoValido, type HistUnid } from '../lib/nfeUnidade'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Período: rótulos do dropdown com busca ↔ valor interno
 const PER_OPTS = ['Todos', 'Mês Atual', 'Mês Anterior', 'Período']
@@ -409,7 +410,7 @@ export function MonitorNfe() {
         </div>
         <div className="ds-field"><label>Período</label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ minWidth: 150 }}><SearchSelect value={PER_LBL[periodo] || 'Período'} options={PER_OPTS} placeholder="Período" onChange={(l) => setPreset(PER_VAL[l] || 'periodo')} /></div>
+            <div style={{ minWidth: 150 }}><PeriodoSelect value={PER_LBL[periodo] || 'Período'} options={PER_OPTS} onChange={(l) => setPreset(PER_VAL[l] || 'periodo')} /></div>
             <input type="date" className="field" title="De" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('periodo') }} />
             <span style={{ color: '#94a3b8', fontSize: 12 }}>até</span>
             <input type="date" className="field" title="Até" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('periodo') }} />

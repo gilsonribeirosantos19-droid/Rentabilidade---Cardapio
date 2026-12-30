@@ -13,6 +13,7 @@ import { NumInput } from '../components/NumInput'
 import { useValidacaoEstoque, traduzirErroValidacao, type CfgValidacao, type ItemConferencia } from '../lib/validacaoEstoque'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import { analisarQtd, msgAmbiguo, fmtQtdUn, QTD_ESTRITA, NUM_ESTRITO } from '../lib/qtd'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Portal › Estoque — 3 sub-abas: Relatório (posição atual + estoque inicial da
 // última contagem), Movimentação (lança entrada/saída) e Histórico. Fiel ao loja.html.
@@ -171,7 +172,7 @@ function Relatorio({ insumos, saldoMap, inicialMap, grupos, gruposItens, insMap,
   return (
     <>
       <div className="pf-bar">
-        <div className="pf-fld"><label>Período</label><select className="p-field" value={periodo} onChange={(e) => onPeriodo(e.target.value)}><option value="contagem">Desde a última contagem</option><option value="atual">Mês atual</option><option value="anterior">Mês anterior</option><option value="personalizado">Personalizado</option></select></div>
+        <div className="pf-fld"><label>Período</label><PeriodoSelect className="psel-portal" value={periodo} onChange={onPeriodo} options={[{ value: 'contagem', label: 'Desde a última contagem' }, { value: 'atual', label: 'Mês atual' }, { value: 'anterior', label: 'Mês anterior' }, { value: 'personalizado', label: 'Personalizado' }]} /></div>
         <div className="pf-fld"><label>De</label><input type="date" className="p-field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('personalizado') }} /></div>
         <div className="pf-fld"><label>Até</label><input type="date" className="p-field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('personalizado') }} /></div>
         <div className="pf-fld"><label>Grupo</label><div style={{ minWidth: 180 }}><SearchSelect value={grupo} onChange={setGrupo} options={categorias} placeholder="Todos os grupos" /></div></div>
@@ -593,7 +594,7 @@ function Historico({ insumos, grupos, gruposItens, insMap, grupoNome, tenantId, 
   return (
     <>
       <div className="pf-bar">
-        <div className="pf-fld"><label>Período</label><select className="p-field" value={periodo} onChange={(e) => onPeriodo(e.target.value)}><option value="atual">Mês atual</option><option value="anterior">Mês anterior</option><option value="personalizado">Personalizado</option></select></div>
+        <div className="pf-fld"><label>Período</label><PeriodoSelect className="psel-portal" value={periodo} onChange={onPeriodo} options={[{ value: 'atual', label: 'Mês atual' }, { value: 'anterior', label: 'Mês anterior' }, { value: 'personalizado', label: 'Personalizado' }]} /></div>
         <div className="pf-fld"><label>De</label><input type="date" className="p-field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('personalizado') }} /></div>
         <div className="pf-fld"><label>Até</label><input type="date" className="p-field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('personalizado') }} /></div>
         <div className="pf-fld"><label>Grupo</label><select className="p-field" value={grupo} onChange={(e) => setGrupo(e.target.value)}><option value="">Todos</option>{grupos.map((g: Grupo) => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></div>

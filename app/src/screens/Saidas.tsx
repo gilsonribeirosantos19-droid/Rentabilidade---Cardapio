@@ -15,6 +15,7 @@ import { useValidacaoEstoque, traduzirErroValidacao } from '../lib/validacaoEsto
 import { QTD_ESTRITA } from '../lib/qtd'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import Paginacao from '../components/Paginacao'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
 type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string; transferencia_id?: string | null }
@@ -202,7 +203,7 @@ export function Saidas() {
         <div className="ds-field"><label>Tipo</label><div className="fbar-ss" style={{ minWidth: 140 }}><SearchSelect value={STIPO_LBL[fTipo] || ''} options={STIPO_OPTS} placeholder="Todos" onChange={(l) => { setFTipo(STIPO_VAL[l] || ''); setPag(1) }} /></div></div>
         <div className="ds-field"><label>Responsável</label><div className="fbar-ss" style={{ minWidth: 150 }}><SearchSelect value={fResp} options={resps} placeholder="Todos" onChange={(v) => { setFResp(v); setPag(1) }} /></div></div>
         <div className="ds-field"><label>Motivo</label><div className="fbar-ss" style={{ minWidth: 140 }}><SearchSelect value={fMotivo} options={motivos} placeholder="Todos" onChange={(v) => { setFMotivo(v); setPag(1) }} /></div></div>
-        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 125 }}><SearchSelect value={periodoSel} options={SPER_OPTS} placeholder="Período" onChange={(l) => setPreset(SPER_VAL[l] ? l : 'Período')} /></div></div>
+        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 125 }}><PeriodoSelect value={periodoSel} options={SPER_OPTS} onChange={(l) => setPreset(SPER_VAL[l] ? l : 'Período')} /></div></div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>
         {/* espaçador: numa linha só empurra a ação pra direita; se a barra quebrar, a 2ª linha começa pela esquerda */}

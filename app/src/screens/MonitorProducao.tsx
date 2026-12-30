@@ -6,6 +6,7 @@ import { useLoja } from '../lib/loja'
 import { brl } from '../lib/format'
 import { fmtDH, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './config.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Produção › Planejar › Monitor de Produção — lista todas as ordens (Produção +
 // Porcionamento) do período, status A Produzir / Finalizada. Fonte real.
@@ -63,7 +64,7 @@ export function MonitorProducao() {
 
       <div className="cfg-card" style={{ padding: 12, marginBottom: 12 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'end', flexWrap: 'wrap' }}>
-          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Período</label><select value={periodo} onChange={(e) => setPeriodo(e.target.value as 'hoje' | 'semana' | 'mes')}><option value="hoje">Hoje</option><option value="semana">Esta semana</option><option value="mes">Este mês</option></select></div>
+          <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Período</label><PeriodoSelect value={periodo} onChange={(v) => setPeriodo(v as 'hoje' | 'semana' | 'mes')} options={[{ value: 'hoje', label: 'Hoje' }, { value: 'semana', label: 'Esta semana' }, { value: 'mes', label: 'Mês atual' }]} /></div>
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Tipo</label><select value={tipoFil} onChange={(e) => setTipoFil(e.target.value)}><option value="">Todos</option><option value="producao">Ordem de Produção</option><option value="porcionamento">Ordem de Porcionamento</option></select></div>
           <div className="cfg-fg" style={{ marginBottom: 0 }}><label>Status</label><select value={statusFil} onChange={(e) => setStatusFil(e.target.value)}><option value="">Todos</option><option value="aberta">A Produzir</option><option value="finalizada">Finalizada</option></select></div>
         </div>

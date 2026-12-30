@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth'
 import { usePortalLoja } from './portalLoja'
 import { useAutoSalvarContagem, textoStatus } from '../lib/invRascunho'
 import { leitorQtd, msgAmbiguo, analisarQtd, QTD_ESTRITA } from '../lib/qtd'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Portal › Inventário — consulta inventários da loja e preenche a contagem.
 // Fiel ao loja.html: salvar só GRAVA a contagem (o estoque só ajusta ao FECHAR o inventário).
@@ -35,6 +36,7 @@ export function PortalInventario() {
   const [applied, setApplied] = useState({ dataIni, dataFim, sit } as { dataIni: string; dataFim: string; sit: typeof sit })
 
   const { toast, setToast, showToast } = useToastErr(3200, 6000)
+  const [perSel, setPerSel] = useState('mes_atual')   // só o que o seletor mostra (antes: select não controlado)
   const setPeriodo = (t: string) => {
     const d = new Date()
     if (t === 'mes_atual') { setDataIni(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}-01`); setDataFim(new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA')) }
@@ -145,7 +147,7 @@ export function PortalInventario() {
       <div className="p-sub">Consulte os inventários da sua loja e preencha a contagem dos itens.</div>
 
       <div className="pf-bar">
-        <div className="pf-fld"><label>Período</label><select className="p-field" defaultValue="mes_atual" onChange={(e) => setPeriodo(e.target.value)}><option value="personalizado">Personalizado</option><option value="mes_atual">Mês Atual</option><option value="mes_anterior">Mês Anterior</option></select></div>
+        <div className="pf-fld"><label>Período</label><PeriodoSelect className="psel-portal" value={perSel} onChange={(v) => { setPerSel(v); setPeriodo(v) }} options={[{ value: 'personalizado', label: 'Personalizado' }, { value: 'mes_atual', label: 'Mês atual' }, { value: 'mes_anterior', label: 'Mês anterior' }]} /></div>
         <div className="pf-fld"><label>De *</label><input type="date" className="p-field" value={dataIni} onChange={(e) => setDataIni(e.target.value)} /></div>
         <div className="pf-fld"><label>Até *</label><input type="date" className="p-field" value={dataFim} onChange={(e) => setDataFim(e.target.value)} /></div>
         <div className="pf-fld"><label>Situação</label>

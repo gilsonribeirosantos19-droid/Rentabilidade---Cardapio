@@ -8,9 +8,9 @@ import { supabase, fetchAll } from '../lib/db'
 import { useCustoVendas } from '../lib/useCustoVendas'
 import { CustoMarca, AVISO_SEM_MARCA, INCERTO_STYLE } from '../components/CustoMarca'
 import { indicadorIncerto, textoCondicoes } from '../lib/custoSituacao'
-import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './faturamento.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Engenharia de Cardápio — análise POR PRODUTO (modelo Everest).
 // VENDAS reais do iComanda POR DIA (icomanda_vendas_dia) → filtra por dia/período de verdade.
@@ -241,7 +241,7 @@ export function EngenhariaCardapio() {
       <div className="ds-filterbar">
         <NoCabecalho><LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
-          <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
+          <PeriodoSelect value={periodoSel} options={PERIODO_OPTS} onChange={setPeriodo} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

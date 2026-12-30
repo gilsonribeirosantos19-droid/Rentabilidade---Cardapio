@@ -13,6 +13,7 @@ import { brl } from '../lib/format'
 import { isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './fiscal.css'
 import Paginacao from '../components/Paginacao'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Nfe = { id: string; numero?: string; serie?: string; data_emissao?: string; processada_em?: string; data_vencimento?: string; nome_emitente?: string; cnpj_emitente?: string; valor_total?: number; chave_acesso?: string; loja_id?: string | null }
 type NfeItem = { id?: string; descricao_nfe?: string; codigo_item_fornecedor?: string; quantidade?: number; unidade_nfe?: string; valor_unitario?: number; valor_total?: number }
@@ -147,7 +148,7 @@ export function EntradasProcessadas() {
         <SearchSelect value={fForn ? (fornNomeOf[fForn] || '') : ''} options={fornNomes} placeholder="Fornecedor: Todos" onChange={(nm) => { setFForn(nm === 'Todos os fornecedores' ? '' : (fornByNome[nm] || '')); setPag(1) }} />
         {lojas.length > 1 && <NoCabecalho><LojaFiltro lojas={lojas} value={fLoja} onChange={(id) => { setFLoja(id); setPag(1) }} /></NoCabecalho>}
         <input className="field" style={{ width: 150 }} placeholder="Nº ou valor da NF-e…" title="Busca pelo número da NF-e ou pelo valor da nota (ex.: 1250 ou 1.250,50)" value={fNum} onChange={(e) => { setFNum(e.target.value); setPag(1) }} />
-        <div style={{ minWidth: 150 }}><SearchSelect value={PER_LBL[periodo] || 'Período'} options={PER_OPTS} placeholder="Período" onChange={(l) => aplicarPeriodo(PER_VAL[l] || 'periodo')} /></div>
+        <div style={{ minWidth: 150 }}><PeriodoSelect value={PER_LBL[periodo] || 'Período'} options={PER_OPTS} onChange={(l) => aplicarPeriodo(PER_VAL[l] || 'periodo')} /></div>
         <input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('periodo') }} />
         <span style={{ fontSize: 12, color: '#94a3b8' }}>até</span>
         <input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('periodo') }} />

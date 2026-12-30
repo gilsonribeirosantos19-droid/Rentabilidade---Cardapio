@@ -13,6 +13,7 @@ import './impacto.css'
 import { NumInput } from '../components/NumInput'
 import { NUM_ESTRITO } from '../lib/qtd'
 import { inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Gestão › Impacto na Margem — quanto a variação do preço de COMPRA dos insumos tirou (ou devolveu)
 // da margem, com o volume que foi VENDIDO no mês. Só leitura (não mexe em custo médio/CMV).
@@ -293,17 +294,15 @@ export function ImpactoMargem() {
     <div className="imp-screen">
       <div className="imp-filters">
         <div className="imp-fg"><label htmlFor="imp-modo">Comparar por</label>
-          <select id="imp-modo" className="imp-field sm" value={modo} onChange={(e) => trocarModo(e.target.value as ModoPeriodo | 'pers')}>
-            <option value="mes">Mês</option><option value="tri">Trimestre</option><option value="sem">Semestre</option><option value="ano">Ano</option><option value="pers">Personalizado</option>
-          </select></div>
+          <PeriodoSelect id="imp-modo" value={modo} onChange={(v) => trocarModo(v as ModoPeriodo | 'pers')} options={[{ value: 'mes', label: 'Mês' }, { value: 'tri', label: 'Trimestre' }, { value: 'sem', label: 'Semestre' }, { value: 'ano', label: 'Ano' }, { value: 'pers', label: 'Personalizado' }]} /></div>
         <div className="imp-fg"><label htmlFor="imp-mesb">Período analisado</label>
           {modo === 'pers'
             ? <div className="imp-dates"><input type="date" className="imp-field" value={pers.bIni} onChange={(e) => setPers({ ...pers, bIni: e.target.value })} /><span>até</span><input type="date" className="imp-field" value={pers.bFim} onChange={(e) => setPers({ ...pers, bFim: e.target.value })} /></div>
-            : <select id="imp-mesb" className="imp-field" value={keyB} onChange={(e) => { const v = e.target.value; setKeyB(v); const i = lista.indexOf(v); if (i >= 0 && lista[i + 1]) setKeyA(lista[i + 1]) }}>{lista.map((m) => <option key={m} value={m}>{rotuloPeriodo(m)}</option>)}</select>}</div>
+            : <PeriodoSelect id="imp-mesb" value={keyB} onChange={(v) => { setKeyB(v); const i = lista.indexOf(v); if (i >= 0 && lista[i + 1]) setKeyA(lista[i + 1]) }} options={lista.map((m) => ({ value: m, label: rotuloPeriodo(m) }))} />}</div>
         <div className="imp-fg"><label htmlFor="imp-mesa">Comparar com</label>
           {modo === 'pers'
             ? <div className="imp-dates"><input type="date" className="imp-field" value={pers.aIni} onChange={(e) => setPers({ ...pers, aIni: e.target.value })} /><span>até</span><input type="date" className="imp-field" value={pers.aFim} onChange={(e) => setPers({ ...pers, aFim: e.target.value })} /></div>
-            : <select id="imp-mesa" className="imp-field" value={keyA} onChange={(e) => setKeyA(e.target.value)}>{lista.filter((m) => m < keyB).map((m) => <option key={m} value={m}>{rotuloPeriodo(m)}</option>)}</select>}</div>
+            : <PeriodoSelect id="imp-mesa" value={keyA} onChange={setKeyA} options={lista.filter((m) => m < keyB).map((m) => ({ value: m, label: rotuloPeriodo(m) }))} />}</div>
         <div className="imp-fg"><label htmlFor="imp-cat">Categoria</label>
           <select id="imp-cat" className="imp-field" value={cat} onChange={(e) => { setCat(e.target.value); setAberto(null) }}><option value="">Todas</option>{cats.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
         <div className="imp-fg"><label>Loja</label><div className="imp-ro">{titleCase(lojaNome)} <span>(seletor do topo)</span></div></div>

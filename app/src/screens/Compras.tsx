@@ -12,6 +12,7 @@ import './estoque.css'
 import { NumInput } from '../components/NumInput'
 import { QTD_ESTRITA } from '../lib/qtd'
 import Paginacao from '../components/Paginacao'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Pedido = { id: string; loja_id?: string | null; status?: string; observacao?: string | null; data_pedido?: string; created_at?: string; fornecedor_id?: string | null }
 type LojaQtd = { loja_id: string; qtd: number }
@@ -110,7 +111,7 @@ function Solicitacoes({ tenantId, shared }: { tenantId: string; shared: Shared }
     <>
       <div className="ds-filterbar">
         <div className="ds-field" style={{ minWidth: 150 }}><label>Período</label>
-          <SearchSelect value={CMP_PER_LBL[periodo] || 'Personalizado'} options={CMP_PER_OPTS} placeholder="Período" onChange={(l) => aplicarPeriodo(CMP_PER_VAL[l] || 'periodo')} />
+          <PeriodoSelect value={CMP_PER_LBL[periodo] || 'Personalizado'} options={CMP_PER_OPTS} onChange={(l) => aplicarPeriodo(CMP_PER_VAL[l] || 'periodo')} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('periodo'); setPag(1) }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('periodo'); setPag(1) }} /></div>
@@ -460,7 +461,7 @@ function PedidosGerados({ tenantId, shared, canEdit = true }: { tenantId: string
     <>
       <div className="ds-filterbar">
         <div className="ds-field" style={{ minWidth: 150 }}><label>Período</label>
-          <SearchSelect value={pgPer} options={['Personalizado', 'Mês Atual', 'Mês Anterior']} placeholder="Período" onChange={setPgPreset} />
+          <PeriodoSelect value={pgPer} options={['Personalizado', 'Mês Atual', 'Mês Anterior']} onChange={setPgPreset} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={pgDe} onChange={(e) => { setPgDe(e.target.value); setPgPer('Personalizado') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={pgAte} onChange={(e) => { setPgAte(e.target.value); setPgPer('Personalizado') }} /></div>

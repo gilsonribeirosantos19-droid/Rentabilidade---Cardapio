@@ -9,6 +9,7 @@ import { downloadCsv } from '../lib/csv'
 import { brlNum as brl } from '../lib/format'
 import { fmtDia } from '../lib/date'
 import './faturamento.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Vendas por Dia — detalhado por loja × DIA (lê o portão icomanda_recebimento, só 'processado').
 // Filtro Canal (Salão/Delivery; Balcão entra no Salão; loja delivery = só Delivery) — EXATO, reconciliado
@@ -178,7 +179,7 @@ export function VendasDiario() {
           <SearchSelect value={turnoSel} options={TURNO_FILTRO} placeholder="Turno" onChange={(v) => setTurnoSel(v || 'Almoço + Jantar')} />
         </div>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
-          <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
+          <PeriodoSelect value={periodoSel} options={PERIODO_OPTS} onChange={setPeriodo} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

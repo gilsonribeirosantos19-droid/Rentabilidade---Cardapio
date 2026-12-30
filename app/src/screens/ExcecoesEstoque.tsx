@@ -12,6 +12,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { fmtDH, isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { fmtQtdUn } from '../lib/qtd'
 import './estoque.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Excecao = {
   id: string; loja_id: string; insumo_id: string; saida_id?: string | null; operacao: string; tipo_mov?: string | null
@@ -135,7 +136,7 @@ export function ExcecoesEstoque() {
       <div className="act-bar lbl">
         <div className="ds-field"><label>Situação</label><div className="fbar-ss" style={{ minWidth: 160 }}><SearchSelect value={fSit} options={SIT_OPTS} placeholder="Todas" onChange={(v) => setFSit(v || 'Todas')} /></div></div>
         <div className="ds-field"><label>Insumo</label><div className="fbar-ss" style={{ minWidth: 180 }}><SearchSelect value={fIns} options={insNomes} placeholder="Todos" onChange={(v) => setFIns(v)} /></div></div>
-        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 140 }}><SearchSelect value={periodo} options={PER_OPTS} placeholder="Período" onChange={(v) => setPreset(v || 'Período')} /></div></div>
+        <div className="ds-field"><label>Período</label><div className="fbar-ss" style={{ minWidth: 140 }}><PeriodoSelect value={periodo} options={PER_OPTS} onChange={(v) => setPreset(v || 'Período')} /></div></div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('Período') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('Período') }} /></div>
         <div style={{ flex: '1 0 0' }} />

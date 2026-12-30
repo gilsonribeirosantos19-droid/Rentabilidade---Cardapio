@@ -5,10 +5,10 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase, fetchAll } from '../lib/db'
 import { useAuth } from '../lib/auth'
 import { useLoja } from '../lib/loja'
-import { SearchSelect } from '../components/SearchSelect'
 import { brlNum as brl } from '../lib/format'
 import { fmtDia } from '../lib/date'
 import './monitorvendas.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Recebimento de Vendas — o PORTÃO da integração com o iComanda (por loja × DIA).
 // Pré-lista TODOS os dias do período como "Não Recebido"; quando a puxada do dia
@@ -179,7 +179,7 @@ export function MonitorVendas() {
       <div className="ds-filterbar">
         <NoCabecalho><LojaFiltro lojas={lojas} selected={lojaSet} onChange={setLojaSet} /></NoCabecalho>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
-          <SearchSelect value={periodoSel} options={PERIODO_OPTS} placeholder="Período" onChange={setPeriodo} />
+          <PeriodoSelect value={periodoSel} options={PERIODO_OPTS} onChange={setPeriodo} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Personalizado') }} /></div>
         <div className="ds-field"><label>até</label><input type="date" className="field" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Personalizado') }} /></div>

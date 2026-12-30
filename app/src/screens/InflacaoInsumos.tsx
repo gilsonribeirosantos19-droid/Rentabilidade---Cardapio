@@ -7,6 +7,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { downloadCsv } from '../lib/csv'
 import './estoque.css'
 import Paginacao from '../components/Paginacao'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 import { inicioDiaUtc, diaLocal } from '../lib/date'
 
 // Período (meses): rótulo do dropdown ↔ valor numérico
@@ -89,7 +90,7 @@ export function InflacaoInsumos() {
   return (
     <div className="est-screen">
       <div className="ds-filterbar">
-        <div className="ds-field" style={{ minWidth: 160 }}><label>Período</label><SearchSelect value={NM_LBL[nMeses]} options={NM_OPTS} placeholder="Período" onChange={(l) => { setNMeses(NM_VAL[l] || 3); setPag(1) }} /></div>
+        <div className="ds-field" style={{ minWidth: 160 }}><label>Período</label><PeriodoSelect value={NM_LBL[nMeses]} options={NM_OPTS} onChange={(l) => { setNMeses(NM_VAL[l] || 3); setPag(1) }} /></div>
         <div className="ds-field ds-grow"><label>Buscar</label><input className="field" style={{ width: '100%', minWidth: 220 }} placeholder="Filtrar insumo, categoria..." value={busca} onChange={(e) => { setBusca(e.target.value); setPag(1) }} /></div>
         <div className="ds-field" style={{ minWidth: 150 }}><label>Categoria</label><SearchSelect value={cat} options={cats} placeholder="Todas" onChange={(v) => { setCat(v); setPag(1) }} /></div>
         <div className="ds-field" style={{ minWidth: 170 }}><label>Fornecedor</label><SearchSelect value={forns.find(([id]) => id === fornF)?.[1] || ''} options={forns.map(([, nome]) => nome)} placeholder="Todos" onChange={(nm) => { setFornF(forns.find(([, n]) => n === nm)?.[0] || ''); setPag(1) }} /></div>

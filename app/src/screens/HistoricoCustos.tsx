@@ -7,6 +7,7 @@ import { SearchSelect } from '../components/SearchSelect'
 import { brl } from '../lib/format'
 import { fmtDH, isoD, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import './estoque.css'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 type Hist = { id?: string; data?: string; insumo_id?: string; loja_id?: string | null; origem?: string; saldo_anterior?: number | null; custo_medio_anterior?: number | null; qtd_entrada?: number | null; custo_entrada?: number | null; novo_custo_medio?: number | null; impacto_pct?: number | null }
 type Insumo = { id: string; nome: string }
@@ -65,7 +66,7 @@ export function HistoricoCustos() {
           <SearchSelect value={origem ? (ORIGEM_LBL[origem] || '') : ''} options={ORIGEM_OPTS} placeholder="Todas as origens" onChange={(l) => setOrigem(ORIGEM_VAL[l] || '')} />
         </div>
         <div className="ds-field" style={{ minWidth: 130 }}><label>Período</label>
-          <SearchSelect value={PERIODO_LBL[periodo] || 'Período'} options={PERIODO_OPTS} placeholder="Período" onChange={(l) => aplicarPeriodo(PERIODO_VAL[l] || 'periodo')} />
+          <PeriodoSelect value={PERIODO_LBL[periodo] || 'Período'} options={PERIODO_OPTS} onChange={(l) => aplicarPeriodo(PERIODO_VAL[l] || 'periodo')} />
         </div>
         <div className="ds-field"><label>De</label><input type="date" className="field" style={{ width: 150 }} value={de} onChange={(e) => { setDe(e.target.value); setPeriodo('periodo') }} /></div>
         <div className="ds-field"><label>Até</label><input type="date" className="field" style={{ width: 150 }} value={ate} onChange={(e) => { setAte(e.target.value); setPeriodo('periodo') }} /></div>

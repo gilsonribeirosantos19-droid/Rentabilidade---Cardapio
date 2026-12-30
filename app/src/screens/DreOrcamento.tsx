@@ -9,6 +9,7 @@ import { isoD, fmtDia, inicioDiaUtc, inicioDiaSeguinteUtc } from '../lib/date'
 import { mesesEquivalentes } from '../lib/periodo'
 import { downloadCsv } from '../lib/csv'
 import { lerNumEstrito } from '../lib/qtd'
+import { PeriodoSelect } from '../components/PeriodoSelect'
 
 // Orçamento (Fase 3 do DRE): teto MENSAL por conta → orçado × realizado, com semáforo.
 // Realizado = compras do PERÍODO (entradas_estoque) agrupadas pela conta do insumo.
@@ -124,7 +125,7 @@ export function DreOrcamento() {
     <div className="dre-screen">
       <div className="dre-bar">
         <NoCabecalho><LojaFiltro lojas={lojas} value={lojaId} onChange={setLojaId} todasLabel="Todas as lojas (consolidado)" /></NoCabecalho>
-        <div className="dre-fld"><label>Período</label><select value={periodoSel} onChange={(e) => setPreset(e.target.value)}><option>Mês atual</option><option>Mês anterior</option><option>Período</option></select></div>
+        <div className="dre-fld"><label>Período</label><PeriodoSelect value={periodoSel} onChange={setPreset} options={['Mês atual', 'Mês anterior', 'Período']} /></div>
         <div className="dre-fld"><label>De</label><input className="dre-dt" type="date" value={de} onChange={(e) => { setDe(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="dre-fld"><label>Até</label><input className="dre-dt" type="date" value={ate} onChange={(e) => { setAte(e.target.value); setPeriodoSel('Período') }} /></div>
         <div className="dre-grow" />
