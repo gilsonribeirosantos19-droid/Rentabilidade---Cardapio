@@ -6,6 +6,7 @@
 
 Ordem obrigatória por loja. Nenhum passo é pulado e nenhum ajuste é feito à mão.
 
+0. **Cadastro certo na contagem.** O cadastro antigo está inativo e não aparece na lista de contagem; a loja só consegue contar no ativo. Em nomes iguais (ex.: Morango na Paraíba), o ativo é o único que aparece na lista.
 1. **Confirmação da loja.** A loja confirma, por escrito, que o físico do gêmeo foi contado inteiro no cadastro principal (o que fica). Sem confirmação, o gêmeo fica como está e não entra nos passos seguintes.
 2. **Contagem zero no gêmeo, antes do encerramento.** No inventário de 31/12, o cadastro antigo recebe a contagem 0.
 3. **Encerramento pelo motor.** Ao encerrar o inventário, o motor gera **um único ajuste por item**:
@@ -20,12 +21,12 @@ Ordem obrigatória por loja. Nenhum passo é pulado e nenhum ajuste é feito à 
 - Nenhuma baixa de gêmeo depois de o marco ser aprovado ou de o mês ser fechado, a não ser pelo tratamento de retificação.
 - A inativação só acontece com a autorização do dono.
 
-## 2. Telas da conferência de 31/12 e o filtro em branco (uso temporário)
+## 2. Telas da conferência de 31/12 (limitação temporária)
 
 Algumas telas ainda cortam o dia às 19:59 de Manaus. A correção delas é uma pendência separada (16 telas). Até essa entrega:
 
 - **Conferir pelas telas já corrigidas:** Kardex, Entradas, Saídas, Histórico de Entradas e Fechamento.
-- **Inventário:** deixar a **data final em branco** na lista. Com o filtro preenchido até 31/12, um inventário criado depois das 20h de 31/12 some da lista. O filtro em branco muda só a lista exibida; não muda a data do inventário nem o cálculo.
+- **Inventário:** a lista de inventários **não** corre risco: todo inventário é gravado às 08:00 da data inicial (conferido em 29/12: 37 de 37). Deixar a data final em branco continua permitido, mas não é necessário. Na virada, cada inventário é identificado pela **loja e pela data de referência 31/12**, conferido no banco.
 - **Telas que podem omitir movimento com data efetiva depois das 20h de 31/12:**
   - Saldo de Estoque com data base
   - Movimentação
@@ -35,10 +36,9 @@ Algumas telas ainda cortam o dia às 19:59 de Manaus. A correção delas é uma 
   - Inflação de Insumos
   - Auditoria de Conversão
   - custo da ficha por data
-  - lista de Inventários filtrada por data final
 
-  Hoje, só o ajuste de custo e a criação de inventário gravam a hora real; entradas, saídas, perdas e estornos ficam às 08:00 da data efetiva.
-- **Fim do uso temporário:** quando as 16 telas forem corrigidas e homologadas, o filtro volta ao uso normal e esta seção é retirada.
+  Hoje, só o ajuste de custo grava a hora real; entradas, saídas, perdas e estornos ficam às 08:00 da data efetiva.
+- **Fim da limitação:** quando as 16 telas forem corrigidas e homologadas, esta seção é retirada.
 
 ## 3. Como o corte de 31/12 é garantido
 
