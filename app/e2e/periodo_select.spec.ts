@@ -83,8 +83,7 @@ test('Portal no celular: Estoque e Solicitação', async ({ browser }) => {
   const page = await ctx.newPage()
   await login(page)
   await page.goto('/portal-lojas')
-  const sel = page.getByLabel('Loja')
-  if (await sel.isVisible({ timeout: 8000 }).catch(() => false)) await sel.selectOption({ index: 1 }).catch(() => {})
+  await page.locator('.p-tb').waitFor({ timeout: 20000 })
   const rel: string[] = []
   for (const [aba, nome] of [['Inventário', '20_portal_inventario_celular'], ['Estoque', '21_portal_estoque_celular'], ['Compras', '22_portal_solicitacao_celular']] as const) {
     try {

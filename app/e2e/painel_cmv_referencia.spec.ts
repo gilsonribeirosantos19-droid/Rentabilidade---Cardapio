@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { login, temCredenciais, E2E_EMAIL, E2E_SENHA } from './helpers'
+import { login, temCredenciais, E2E_EMAIL, E2E_SENHA, portalIr, portalLoja } from './helpers'
 
 // CMV MANUAL da TV com mês de referência (dono 26/12). SÓ tenant de Testes, Loja Teste 2.
 // ⚠ GRAVA no Testes: os indicadores da Loja Teste 2 (painel_indicadores). Confere: recusa sem mês,
@@ -28,10 +28,9 @@ test.describe.serial('CMV manual da TV com mês de referência (Testes)', () => 
     const antes = await cmvRow()
     await login(page)
     await page.goto('/portal-lojas')
-    await page.locator('.p-navitem').filter({ hasText: 'Operações' }).first().click()
-    await page.locator('.p-navitem').filter({ hasText: 'Indicadores' }).first().click()
+    await portalIr(page, 'Operações', 'Indicadores')
     const carregou = page.waitForResponse((r) => r.url().includes('/rest/v1/painel_indicadores') && r.url().includes(L1) && r.request().method() === 'GET')
-    await page.locator('select.p-top-loja').selectOption(L1)
+    await portalLoja(page, 'Loja Teste 2')
     await carregou                       // espera a tela carregar os indicadores da loja antes de digitar
     await page.waitForTimeout(500)
     const linha = page.locator('tr').filter({ hasText: '% do mês' })

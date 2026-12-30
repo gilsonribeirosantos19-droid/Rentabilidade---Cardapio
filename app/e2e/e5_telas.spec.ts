@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { login, abrirTela, E2E_EMAIL, E2E_SENHA, temCredenciais } from './helpers'
+import { login, abrirTela, E2E_EMAIL, E2E_SENHA, temCredenciais, portalLoja, portalIr } from './helpers'
 
 // Fase 5 (contra-lançamento) — HOMOLOGAÇÃO DAS TELAS no tenant de TESTES (único com os fluxos ligados).
 // Os 4 fluxos pela tela: excluir entrada manual (Entradas), editar saída e excluir saída (Portal › Estoque › Histórico),
@@ -118,10 +118,8 @@ test.describe('Fase 5 — contra-lançamento pelas telas (tenant de Testes)', ()
   test('2 · editar saída e depois excluir pelo Portal → original preservado + correções ligadas; saldo pela diferença', async ({ page }) => {
     await login(page)
     await page.goto('/portal-lojas')
-    const sel = page.getByLabel('Loja')
-    if (await sel.isVisible({ timeout: 8000 }).catch(() => false)) await sel.selectOption({ label: loja.nome })
-    await page.locator('.p-navitem').filter({ hasText: 'Operações' }).first().click()
-    await page.locator('.p-sec-nav .p-navitem').filter({ hasText: 'Estoque' }).click()
+    await portalLoja(page, loja.nome)
+    await portalIr(page, 'Operações', 'Estoque')
     await page.getByRole('button', { name: 'Histórico', exact: true }).click()
     const linha = page.locator('tbody tr').filter({ hasText: nome('B') }).filter({ hasText: '-5' })
     await expect(linha).toHaveCount(1, { timeout: 30000 })

@@ -43,3 +43,20 @@ export async function abrirTela(page: Page, modulo: string, tela: string, grupo?
   }
   await page.locator('.secbar').getByText(tela, { exact: true }).first().click()
 }
+
+// Portal do Gerente (casca no padrão do ERP, 30/12): escolher a loja no cabeçalho e abrir uma tela pelo menu.
+export async function portalLoja(page: Page, nome: string | RegExp) {
+  const b = page.locator('button.tb2-unit')
+  if (await b.isVisible({ timeout: 8000 }).catch(() => false)) {
+    await b.click()
+    await page.locator('.p-unit-pop li').filter({ hasText: nome }).first().click()
+  }
+}
+export async function portalIr(page: Page, modulo: string, tela: string) {
+  const h = page.locator('.p-hamb')
+  if (await h.isVisible().catch(() => false)) await h.click()   // celular: abre a gaveta do menu
+  const atual = page.locator('.secbar .sback b')
+  const aberto = (await atual.count()) ? ((await atual.textContent()) || '').trim() : ''
+  if (aberto !== modulo) await page.locator('.modbar .mod').filter({ hasText: modulo }).first().click()
+  await page.locator('.secbar .sitem').filter({ hasText: tela }).first().click()
+}

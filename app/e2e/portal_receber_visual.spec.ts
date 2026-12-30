@@ -1,5 +1,5 @@
 import { test, expect, type Page, type Route } from '@playwright/test'
-import { login, temCredenciais } from './helpers'
+import { login, temCredenciais, portalIr } from './helpers'
 
 // Visual da conferência "Receber mercadoria" (Portal). NÃO grava nada: as consultas da tela são
 // respondidas no próprio navegador com dados ilustrativos (nota, itens, vínculos). O login é o do robô.
@@ -37,10 +37,7 @@ async function simular(page: Page, modo: 'confirma' | 'sim') {
 
 async function abrirLista(page: Page) {
   await page.goto('/portal-lojas')
-  const nav = page.locator('.p-navitem').filter({ hasText: 'Receber Mercadoria' }).first()
-  if (!(await nav.isVisible({ timeout: 8000 }).catch(() => false))) { const h = page.locator('.p-hamb'); if (await h.isVisible().catch(() => false)) await h.click() }
-  if (!(await nav.isVisible({ timeout: 3000 }).catch(() => false))) await page.locator('.p-navitem').filter({ hasText: 'Operações' }).first().click()
-  await page.locator('.p-navitem').filter({ hasText: 'Receber Mercadoria' }).first().click()
+  await portalIr(page, 'Operações', 'Receber Mercadoria')
   await expect(page.locator('table.prec-ltbl tbody tr')).toHaveCount(11, { timeout: 20000 })
 }
 async function abrirConferencia(page: Page) {

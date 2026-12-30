@@ -272,3 +272,36 @@
   .portal .prec-ltbl td.prec-l-forn { white-space: nowrap; }
   .portal .prec-receber { height: 38px; font-size: 14px; }
 }
+
+/* ===== Casca no padrão do ERP (30/12): menu 2 níveis (.modbar/.secbar) + cabeçalho .tb2 — classes do shell.css ===== */
+.portal.shell .p-side { display: flex; flex-shrink: 0; height: 100vh; }
+.portal .p-mod { outline: none; }
+.portal .p-mod:focus-visible, .portal .secbar .sitem:focus-visible, .portal .sbk:focus-visible { box-shadow: 0 0 0 2px var(--orange); }
+.portal .p-msair { margin-left: auto; background: none; border: none; color: #f87171; cursor: pointer; padding: 4px 6px; border-radius: 6px; flex-shrink: 0; display: grid; place-items: center; }
+.portal .p-msair:hover { background: rgba(239, 68, 68, .14); }
+.portal.shell.dived .p-msair { display: none; }
+.portal .p-tb { gap: 12px; }
+.portal .p-tb .crumb { flex: 1; min-width: 0; }
+.portal .p-tb .tb2-title { min-width: 0; }
+.portal .p-tb .tb2-title small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.portal .p-unit-fixa { cursor: default; }
+.portal .p-unit-fixa:hover { border-color: var(--border-2); }
+.portal .p-unit-pop { left: auto; right: 0; }
+.portal .p-tb .p-conn { margin-left: 0; white-space: nowrap; }
+.portal .p-umenu { position: absolute; right: 0; top: 40px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 12px 30px rgba(15, 39, 68, .16); min-width: 200px; z-index: 50; padding: 4px; }
+.portal .p-umenu button { display: flex; align-items: center; gap: 9px; width: 100%; text-align: left; background: none; border: none; border-radius: 7px; padding: 10px 12px; font: inherit; font-size: 13px; font-weight: 600; color: #334155; cursor: pointer; }
+.portal .p-umenu button:hover, .portal .p-umenu button:focus-visible { background: #f1f5f9; outline: none; }
+.portal .p-umenu button.sair { color: var(--red); }
+.portal .p-umenu button.sair:hover, .portal .p-umenu button.sair:focus-visible { background: #fef2f2; }
+@media (max-width: 700px) {
+  .portal.shell .p-side { position: fixed; z-index: 60; top: 0; left: -300px; transition: left .2s; }
+  .portal.shell.p-open .p-side { left: 0; }
+  .portal .p-tb { padding: 0 10px; gap: 8px; }
+  .portal .p-tb .tb2-title b { font-size: 15px; }
+  .portal .p-tb .tb2-title small { display: none; }
+  .portal .p-tb .tb2-unit { min-width: 0; max-width: 150px; padding: 0 8px; gap: 6px; }
+  .portal .p-tb .tb2-unit-t small { display: none; }
+  .portal .p-tb .tb2-unit-t b { max-width: 96px; }
+  .portal .p-tb .p-conn-t, .portal .p-tb .tb2-sep, .portal .p-tb .tb2-ut { display: none; }
+  .portal .p-tb .tb2-user { padding: 0 2px; gap: 4px; }
+}

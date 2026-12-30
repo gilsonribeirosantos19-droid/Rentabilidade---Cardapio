@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { login, abrirTela, temCredenciais, E2E_EMAIL, E2E_SENHA } from './helpers'
+import { login, abrirTela, temCredenciais, E2E_EMAIL, E2E_SENHA, portalLoja, portalIr } from './helpers'
 
 // Recebimento pela loja — 3 opções (27/12) — Portal + Monitor no tenant de TESTES (0001).
 // ⚠ GRAVA no tenant de Testes (insumo "Teste Receb Tela …", vínculo, notas marcadas TESTE_RECEBT) e troca
@@ -39,10 +39,8 @@ const entradas = async (num: string) => ((await sb.from('entradas_estoque').sele
 
 async function abrirPortalReceber(page: Page) {
   await page.goto('/portal-lojas')
-  const sel = page.getByLabel('Loja')
-  if (await sel.isVisible({ timeout: 8000 }).catch(() => false)) await sel.selectOption({ label: loja.nome })
-  await page.locator('.p-navitem').filter({ hasText: 'Operações' }).first().click()
-  await page.locator('.p-sec-nav .p-navitem').filter({ hasText: 'Receber Mercadoria' }).click()
+  await portalLoja(page, loja.nome)
+  await portalIr(page, 'Operações', 'Receber Mercadoria')
 }
 async function receberNota(page: Page, numero: string, qtd?: string, motivo?: string) {
   const linha = page.locator('tr').filter({ hasText: numero })

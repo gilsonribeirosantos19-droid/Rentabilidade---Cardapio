@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { ChevronLeft, ChevronDown, Store, Check, LogOut, Undo2, ClipboardList, ChefHat, Tag, ClipboardCheck, Truck, ShoppingCart, Warehouse, ChartColumn, TriangleAlert, Package, Scale, CookingPot, Printer, Tags, ScanLine, LayoutDashboard, FileText, CalendarClock, Settings, type LucideIcon } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -19,6 +20,7 @@ import { EtiquetasRelatorios } from '../screens/EtiquetasRelatorios'
 import { EtiquetasPrazos } from '../screens/EtiquetasPrazos'
 import { EtiquetasConfig } from '../screens/EtiquetasConfig'
 import { PortalLojaProvider, usePortalLoja } from './portalLoja'
+import '../shell/shell.css'   // mesma estrutura visual do ERP (menu 2 níveis + cabeçalho)
 import './portal.css'
 
 // Portal do Gerente — casca (sidebar escura + navegação). Migração fiel do loja.html.
@@ -58,6 +60,17 @@ const ICONS: Record<string, ReactNode> = {
   indicadores: ico('M3 3v18h18|M18 17V9|M13 17V5|M8 17v-3'),
   etiquetas: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" /><line x1="7" y1="7" x2="7.01" y2="7" /></svg>,
 }
+// ícones no padrão do ERP (lucide, traço 1.75) — módulo e cada tela
+const MOD_IC: Record<string, LucideIcon> = { ops: ClipboardList, prod: ChefHat, etq: Tag }
+const TAB_IC: Record<TabKey, LucideIcon> = {
+  inventario: ClipboardCheck, receber: Truck, solicitacao: ShoppingCart, 'requisicao-cd': Warehouse, indicadores: ChartColumn, perdas: TriangleAlert, estoque: Package,
+  'pcp-porcionamento': Scale, 'pcp-producao': CookingPot, 'etq-emitir': Printer, 'etq-lista': Tags, 'etq-baixa': ScanLine, 'etq-dashboard': LayoutDashboard,
+  'etq-relatorios': FileText, 'etq-prazos': CalendarClock, 'etq-config': Settings,
+}
+const ICP = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const
+const roleLabel = (r: string) => (r.startsWith('admin') ? 'Administrador' : r === 'supervisor' ? 'Supervisor' : 'Gerente de loja')
+const tecla = (fn: () => void) => (e: { key: string; preventDefault: () => void }) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn() } }
+
 const PCP_SUB: TabKey[] = ['pcp-porcionamento', 'pcp-producao']
 const ETQ_SUB: TabKey[] = ['etq-emitir', 'etq-lista', 'etq-baixa', 'etq-dashboard', 'etq-relatorios', 'etq-prazos', 'etq-config']
 
@@ -88,66 +101,124 @@ function PortalShellInner() {
     ...(etqAtivo ? [{ id: 'etq', label: 'Etiquetas', icon: ICONS.etiquetas, items: ETQ_SUB }] : []),
   ]
   const active = MODULES.find((m) => m.id === dived)
-  const inicial = (usuario?.nome || '?')[0].toUpperCase()
+  const nomeU = usuario?.nome || usuario?.email || '—'
+  const inicial = (nomeU[0] || '?').toUpperCase()
+  const roleTxt = roleLabel(perfil)
+  const [userMenu, setUserMenu] = useState(false)
+  const [lojaMenu, setLojaMenu] = useState(false)
+  const podeTrocarLoja = !travada && lojas.length > 1
+  // SÓ 1 módulo destacado: o aberto no menu (dived) ou, sem ele, o dono da tela atual (igual ao ERP)
+  const modAtual = dived ?? MODULES.find((m) => m.items.includes(tab))?.id
+  const sair = () => signOut()
+  const voltarErp = () => { window.location.href = '/' }
 
   const go = (k: TabKey) => { setTab(k); setOpen(false) }
 
   return (
-    <div className="portal">
+    <div className={'portal shell' + (dived ? ' dived' : '') + (open ? ' p-open' : '')}>
       {open && <div className="p-backdrop" onClick={() => setOpen(false)} />}
-      <aside className={'p-sidebar' + (dived ? ' dived' : '') + (open ? ' open' : '')}>
-        {!dived ? (
-          <>
-            <div className="p-logo"><div className="p-brand"><img className="p-mk" src="/aiko_marca.png" alt="AIKO" /><div className="p-wm"><b>AIKO</b><span className="p-uline" /></div></div><div className="s">Portal do Gerente</div></div>
-            <div className="p-loja"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg><span>{lojaNome}</span></div>
-            <nav className="p-nav">
-              {MODULES.map((m) => (
-                <button key={m.id} className="p-navitem" onClick={() => setDived(m.id)}>{m.icon}{m.label}<span className="p-ch">›</span></button>
-              ))}
-            </nav>
-            <div className="p-foot">
-              <div className="p-user"><div className="p-avatar">{inicial}</div><div><div className="n">{usuario?.nome || '—'}</div><div className="p">{isAdmin ? 'Administrador' : perfil === 'supervisor' ? 'Supervisor' : 'Gerente'}</div></div></div>
-              {isAdmin && <button className="p-sair" style={{ color: '#9fb4d8' }} onClick={() => { window.location.href = '/' }}>⬑ Voltar ao ERP</button>}
-              <button className="p-sair" onClick={() => signOut()}>⎋ Sair</button>
+      <aside className="p-side">
+        {/* coluna de módulos — mesma estrutura/classes do ERP (shell.css) */}
+        <nav className="modbar" aria-label="Módulos">
+          <div className="mlogo">
+            <img className="mk-img" src="/aiko_marca.png" alt="AIKO" />
+            <div className="txt"><b>AIKO</b><span className="m-uline" /></div>
+          </div>
+          <div className="mgrp"><span>Portal do Gerente</span></div>
+          {MODULES.map((m) => {
+            const Mi = MOD_IC[m.id] ?? ClipboardList
+            return (
+              <div key={m.id} className={'mod p-mod' + (m.id === modAtual ? ' on' : '')} role="button" tabIndex={0} title={m.label}
+                onClick={() => setDived(m.id)} onKeyDown={tecla(() => setDived(m.id))}>
+                <Mi size={17} strokeWidth={1.75} aria-hidden /><span className="l">{m.label}</span>
+              </div>
+            )
+          })}
+          <div className="mgrow" />
+          <div className="muser">
+            <div className="mavatar">{inicial}</div>
+            <div className="muinfo"><div className="muname">{nomeU}</div><div className="murole">{roleTxt}</div></div>
+            <button className="p-msair" title="Sair" aria-label="Sair" onClick={sair}><LogOut size={16} strokeWidth={1.75} aria-hidden /></button>
+          </div>
+        </nav>
+        {/* coluna de seções (dentro do módulo) */}
+        {active && (
+          <nav className="secbar" aria-label={active.label}>
+            <div className="sback">
+              <button className="sbk" title="Voltar aos módulos" aria-label="Voltar aos módulos" onClick={() => setDived(null)}><ChevronLeft size={15} strokeWidth={2} aria-hidden /></button>
+              {(() => { const Mi = MOD_IC[active.id] ?? ClipboardList; return <Mi className="smod-ic" size={17} strokeWidth={1.75} aria-hidden /> })()}
+              <b>{active.label}</b>
             </div>
-          </>
-        ) : (
-          <>
-            <div className="p-rail">
-              <div className="p-rail-logo"><img className="p-mk" src="/aiko_marca.png" alt="AIKO" /></div>
-              {MODULES.map((m) => (
-                <button key={m.id} className={'p-rail-item' + (dived === m.id ? ' on' : '')} onClick={() => setDived(m.id)} title={m.label}>{m.icon}</button>
-              ))}
-              <div style={{ flex: 1 }} />
-              <div className="p-avatar" style={{ width: 30, height: 30, fontSize: 12, marginBottom: 6 }}>{inicial}</div>
-              <button className="p-rail-item" onClick={() => signOut()} title="Sair">⎋</button>
-            </div>
-            <div className="p-sec">
-              <button className="p-sback" onClick={() => setDived(null)}><span>‹</span><b>{active?.label}</b></button>
-              <div className="p-loja" style={{ margin: '0 10px 6px' }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><polyline points="9 22 9 12 15 12 15 22" /></svg><span>{lojaNome}</span></div>
-              <nav className="p-sec-nav">
-                {active?.items.map((k) => (
-                  <button key={k} className={'p-navitem' + (tab === k ? ' on' : '')} onClick={() => go(k)}>{LABEL[k]}</button>
-                ))}
-              </nav>
-            </div>
-          </>
+            {active.items.map((k) => {
+              const Ti = TAB_IC[k]
+              return (
+                <div key={k} className={'sitem stop' + (tab === k ? ' on' : '')} role="button" tabIndex={0} title={LABEL[k]}
+                  aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)} onKeyDown={tecla(() => go(k))}>
+                  <Ti {...ICP} className="sg-ic" /><span className="sg-l">{LABEL[k]}</span>
+                </div>
+              )
+            })}
+          </nav>
         )}
       </aside>
 
       <div className="p-main">
-        <div className="p-topbar">
-          <button className="p-hamb" onClick={() => setOpen(true)}>☰</button>
-          <div className="p-th">
-            <div className="p-title">{LABEL[tab]}</div>
-            <div className="p-subtitle">{tab === 'receber' && modoReceb === 'confirma' ? 'Confira as notas que chegaram e confirme o recebimento. O Compras lança no estoque.' : DESC[tab]}</div>
+        {/* cabeçalho no padrão do ERP (GlobalHeader): título + traço laranja · unidade · usuário */}
+        <div className="topbar tb2 p-tb">
+          <button className="p-hamb" aria-label="Abrir menu" onClick={() => setOpen(true)}>☰</button>
+          <div className="crumb">
+            <div className="tb2-title"><b>{LABEL[tab]}</b><small>{tab === 'receber' && modoReceb === 'confirma' ? 'Confira as notas que chegaram e confirme o recebimento. O Compras lança no estoque.' : DESC[tab]}</small></div>
           </div>
-          {(!travada && lojas.length > 1) && (
-            <select className="p-top-loja" value={lojaAtual} onChange={(e) => setLojaAtual(e.target.value)} aria-label="Loja">
-              {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
-            </select>
-          )}
-          <div className="p-conn"><span className="p-dot" /> conectado</div>
+          <div className="tr">
+            <div style={{ position: 'relative' }}>
+              {podeTrocarLoja ? (
+                <button className={'tb2-unit' + (lojaMenu ? ' on' : '')} title="Unidade operacional" aria-label="Loja" aria-haspopup="listbox" aria-expanded={lojaMenu} onClick={() => setLojaMenu((o) => !o)}>
+                  <Store size={17} strokeWidth={1.75} aria-hidden />
+                  <span className="tb2-unit-t"><small>Unidade operacional</small><b>{lojaNome || '—'}</b></span>
+                  <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+                </button>
+              ) : (
+                <div className="tb2-unit p-unit-fixa" title="Unidade operacional" aria-label="Loja">
+                  <Store size={17} strokeWidth={1.75} aria-hidden />
+                  <span className="tb2-unit-t"><small>Unidade operacional</small><b>{lojaNome || '—'}</b></span>
+                </div>
+              )}
+              {lojaMenu && podeTrocarLoja && (
+                <>
+                  <div onClick={() => setLojaMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                  <ul className="tb2-unit-pop p-unit-pop" role="listbox" aria-label="Loja" onKeyDown={(e) => { if (e.key === 'Escape') setLojaMenu(false) }}>
+                    {lojas.map((l) => {
+                      const sel = lojaAtual === l.id
+                      const escolhe = () => { setLojaAtual(l.id); setLojaMenu(false) }
+                      return (
+                        <li key={l.id} role="option" aria-selected={sel} className={sel ? 'sel' : undefined} tabIndex={0} onClick={escolhe} onKeyDown={tecla(escolhe)}>
+                          <Store size={15} strokeWidth={1.75} aria-hidden /><span>{l.nome}</span>{sel && <Check size={15} strokeWidth={2} aria-hidden className="ck" />}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </>
+              )}
+            </div>
+            <div className="p-conn"><span className="p-dot" /> <span className="p-conn-t">conectado</span></div>
+            <span className="tb2-sep" />
+            <div style={{ position: 'relative' }}>
+              <button className="tb2-user" aria-haspopup="menu" aria-expanded={userMenu} onClick={() => setUserMenu((o) => !o)}>
+                <span className="tb2-av">{inicial}</span>
+                <span className="tb2-ut"><b>{nomeU.trim().split(/\s+/)[0]}</b><small>{roleTxt}</small></span>
+                <ChevronDown size={15} strokeWidth={1.75} aria-hidden />
+              </button>
+              {userMenu && (
+                <>
+                  <div onClick={() => setUserMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
+                  <div className="p-umenu" role="menu">
+                    {isAdmin && <button role="menuitem" onClick={voltarErp}><Undo2 size={15} strokeWidth={1.75} aria-hidden /> Voltar ao ERP</button>}
+                    <button role="menuitem" className="sair" onClick={sair}><LogOut size={15} strokeWidth={1.75} aria-hidden /> Sair</button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
         <div className="p-content">
           {tab === 'inventario' ? <PortalInventario /> : tab === 'receber' ? <PortalReceber /> : tab === 'solicitacao' ? <PortalSolicitacao /> : tab === 'requisicao-cd' ? <PortalRequisicaoCD /> : tab === 'indicadores' ? <PortalIndicadores /> : tab === 'perdas' ? <PortalPerdas /> : tab === 'estoque' ? <PortalEstoque /> : tab === 'pcp-porcionamento' ? <PortalPcp view="porcionamento" /> : tab === 'pcp-producao' ? <PortalPcp view="producao" /> : tab === 'etq-emitir' ? <EtiquetasEmitir lojaId={lojaAtual || null} /> : tab === 'etq-lista' ? <EtiquetasLista lojaId={lojaAtual || null} /> : tab === 'etq-baixa' ? <EtiquetasBaixa /> : tab === 'etq-dashboard' ? <EtiquetasDashboard lojaId={lojaAtual || null} /> : tab === 'etq-relatorios' ? <EtiquetasRelatorios lojaId={lojaAtual || null} lojas={lojas} /> : tab === 'etq-prazos' ? <EtiquetasPrazos /> : tab === 'etq-config' ? <EtiquetasConfig lojas={lojas} /> : (
