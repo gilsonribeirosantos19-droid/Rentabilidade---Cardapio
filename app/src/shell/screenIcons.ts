@@ -20,6 +20,7 @@ const SCREEN_ICON: Record<string, LucideIcon> = {
   'estoque/movimentacao': ArrowLeftRight,
   'estoque/kardex': ScrollText,
   'estoque/excecoes': ShieldCheck,
+  'estoque/conferencia-custo': Gauge,
   'estoque/rel-entradas': History,
   'estoque/rel-consumo': Utensils,
   'estoque/rel-custos': TrendingUp,

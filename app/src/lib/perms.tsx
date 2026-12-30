@@ -45,6 +45,7 @@ export function usePerms() {
   // Tela que NÃO está na matriz salva (ex.: recém-criada) → não bloqueia.
   const podeVer = (navKey: string): boolean => {
     if (navKey === 'estoque/excecoes' && !excAcesso) return false
+    if (navKey === 'estoque/conferencia-custo' && !isAdmin) return false   // só administrador (dono)
     if (isAdmin || !configurado || ALWAYS_KEYS.has(navKey)) return true
     const r = byKey.get(navKey)
     if (!r) return true

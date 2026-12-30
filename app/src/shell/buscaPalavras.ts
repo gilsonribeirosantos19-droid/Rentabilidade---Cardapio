@@ -18,6 +18,7 @@ export const PALAVRAS_TELA: Record<string, string> = {
   'estoque/abc': 'curva abc classificacao estoque valor pareto',
   'estoque/inflacao': `inflacao aumento variacao de preco reajuste ${CUSTO}`,
   'estoque/resumo': 'resumo estoque valor total posicao',
+  'estoque/conferencia-custo': 'conferencia custo noturna reproducao documentos divergencia custo medio',
   'estoque/excecoes': 'excecoes excecao alerta divergencia revisao estoque negativo',
   'ajustes/estoque': 'ajuste acerto correcao quantidade saldo estoque',
   'ajustes/custo': `ajuste correcao acerto ${CUSTO}`,
