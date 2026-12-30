@@ -28,6 +28,7 @@ const TELAS: [string, string, string | undefined, string][] = [
 async function conferirAberto(page: Page, nome: string) {
   const btn = page.locator('.psel-btn:visible').first()
   await expect(btn).toBeVisible({ timeout: 20000 })
+  if (nome === '01_monitor_nfe' || nome === '05_movimentacao') { const bar = page.locator('.f1:visible, .ds-filterbar:visible').first(); await page.waitForTimeout(800); await bar.screenshot({ path: SHOT + nome + '_barra.png' }).catch(() => {}) }
   await btn.click()
   const pop = page.locator('.psel-pop')
   await expect(pop).toBeVisible()
