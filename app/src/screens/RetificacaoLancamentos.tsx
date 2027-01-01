@@ -40,7 +40,6 @@ const mes = (c: string) => c.split('-').reverse().join('/')
 export function RetificacaoLancamentos() {
   const { tenantId } = useAuth()
   const { podeEditar } = usePerms()
-  const canEdit = podeEditar('ajustes/retificacao')
   const qc = useQueryClient()
   const [lojaId, setLojaId] = useState('')
   const [insumoId, setInsumoId] = useState('')
@@ -53,6 +52,12 @@ export function RetificacaoLancamentos() {
 
   const { data: insumos = [] } = useQuery({ queryKey: ['rt-ins', tenantId], enabled: !!tenantId, queryFn: () => fetchAll<Insumo>((f, t) => supabase.from('insumos').select('id,nome,unidade_medida').eq('tenant_id', tenantId).eq('ativo', true).order('nome').order('id').range(f, t)) })
   const { data: lojas = [] } = useQuery({ queryKey: ['rt-lojas', tenantId], enabled: !!tenantId, queryFn: async () => { const { data } = await supabase.from('lojas').select('id,nome').eq('tenant_id', tenantId).order('nome'); return (data ?? []) as Loja[] } })
+  // a tela só libera quem tem a permissão especial "Retificar lançamentos" em alguma loja (o banco exige a mesma coisa ao gravar);
+  // tela recém-criada não tem linha na matriz dos grupos, então a matriz sozinha não basta para travar quem é só leitura
+  const { data: esp = {} } = useQuery({ queryKey: ['rt-esp', tenantId, lojas.map((l) => l.id).join(',')], enabled: !!tenantId && lojas.length > 0, staleTime: 60_000,
+    queryFn: async () => { const out: Record<string, boolean> = {}; for (const l of lojas) { const { data, error } = await supabase.rpc('tem_permissao_especial', { p_permissao: 'retificar_lancamentos', p_loja: l.id }); out[l.id] = !error && !!data } return out } })
+  const canEdit = podeEditar('ajustes/retificacao') && Object.values(esp).some(Boolean)
+  const podeNaLoja = !!lojaId && !!esp[lojaId]
   const pronto = !!tenantId && !!lojaId && !!insumoId
   const { data: ents = [] } = useQuery({ queryKey: ['rt-ent', tenantId, lojaId, insumoId], enabled: pronto, queryFn: () => fetchAll<Ent>((f, t) => supabase.from('entradas_estoque').select('id,tipo,quantidade,custo_unitario,criado_em,observacao,estorno_de,nfe_numero').eq('tenant_id', tenantId).eq('loja_id', lojaId).eq('insumo_id', insumoId).order('criado_em').order('id').range(f, t)) })
   const { data: sais = [] } = useQuery({ queryKey: ['rt-sai', tenantId, lojaId, insumoId], enabled: pronto, queryFn: () => fetchAll<Sai>((f, t) => supabase.from('saidas_estoque').select('id,tipo,quantidade,criado_em,motivo,estorno_de').eq('tenant_id', tenantId).eq('loja_id', lojaId).eq('insumo_id', insumoId).order('criado_em').order('id').range(f, t)) })
@@ -141,12 +146,13 @@ export function RetificacaoLancamentos() {
       <div className="adj-tbar" style={{ maxWidth: 1100 }}>
         {canEdit ? <>
           <button className="adj-tbtn txt" title="Calcular o efeito sem gravar nada" disabled={!instalado || simMut.isPending || !marcadas.length} onClick={() => simMut.mutate()}>{simMut.isPending ? 'Simulando…' : 'Simular'}</button>
-          <button className="adj-tbtn txt pri" title={!sim?.ok ? 'Simule sem bloqueios antes de confirmar' : 'Gravar a retificação'} disabled={!sim?.ok || aplicarMut.isPending || motivo.trim().length < 15} onClick={() => aplicarMut.mutate()}>{aplicarMut.isPending ? 'Gravando…' : 'Confirmar retificação'}</button>
+          <button className="adj-tbtn txt pri" title={!sim?.ok ? 'Simule sem bloqueios antes de confirmar' : 'Gravar a retificação'} disabled={!sim?.ok || !podeNaLoja || aplicarMut.isPending || motivo.trim().length < 15} onClick={() => aplicarMut.mutate()}>{aplicarMut.isPending ? 'Gravando…' : 'Confirmar retificação'}</button>
           <button className="adj-tbtn txt" onClick={limpar}>Limpar</button>
         </> : <span style={{ fontSize: 12, fontWeight: 600, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd9a4', padding: '5px 11px', borderRadius: 20 }}>👁 Somente leitura</span>}
       </div>
 
       {!instalado && <div className="rt-aviso warn" style={{ maxWidth: 1100 }}>A retificação ainda não está instalada nesta empresa.</div>}
+      {canEdit && !!lojaId && !podeNaLoja && <div className="rt-aviso warn" style={{ maxWidth: 1100 }}>Nesta loja você não tem a permissão especial <b>Retificar lançamentos</b>: dá para simular, mas não para confirmar. Procure o administrador.</div>}
       <div className="rt-aviso" style={{ maxWidth: 1100 }}>
         Corrige um lançamento errado <b>pela origem</b>: o original fica guardado, o sistema grava um estorno ligado a ele e o lançamento correto ao lado,
         e recalcula o custo pela data. Contagens de inventário e o saldo de hoje não mudam. Exige a permissão especial <b>Retificar lançamentos</b> na loja.
@@ -217,7 +223,7 @@ export function RetificacaoLancamentos() {
             <tbody>{(sim.meses || []).map((m) => <tr key={m.competencia}><td>{mes(m.competencia)}</td><td className="r mono">{brl(m.compras_antes)}</td><td className="r mono">{brl(m.compras_depois)}</td><td className="r mono">{cst(m.custo_fim_mes_antes)} → {cst(m.custo_fim_mes_depois)}</td><td className="r mono">{brl(m.cmv_efeito)}</td><td>{m.fechada ? <span className="rt-tag err">fechado</span> : ''}</td></tr>)}</tbody>
           </table></div>
         </>}
-        {sim.ok && canEdit && <div className="adj-grid" style={{ marginTop: 14 }}>
+        {sim.ok && canEdit && podeNaLoja && <div className="adj-grid" style={{ marginTop: 14 }}>
           <div className="adj-fg" style={{ gridColumn: '1 / -1' }}><label>Motivo *</label><input placeholder="O que estava errado (ex.: nota 1234 lançada em gramas no lugar de kg)" value={motivo} onChange={(e) => setMotivo(e.target.value)} /></div>
           <div className="adj-fg" style={{ gridColumn: '1 / -1' }}><label>Evidência</label><input placeholder="Documento que comprova (ex.: nota do fornecedor, foto da etiqueta)" value={evid} onChange={(e) => setEvid(e.target.value)} /></div>
         </div>}
