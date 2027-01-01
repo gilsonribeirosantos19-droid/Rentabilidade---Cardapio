@@ -54,6 +54,7 @@ export const MODULES: Module[] = [
       { group: 'Ajustes', items: [
         { label: 'Ajuste de Estoque', key: 'ajustes/estoque' },
         { label: 'Ajuste de Custo Médio', key: 'ajustes/custo' },
+        { label: 'Retificação de Lançamentos', key: 'ajustes/retificacao' },
         { label: 'Recalcular', key: 'ajustes/recalcular' },
       ] },
     ],
@@ -231,6 +232,7 @@ const SCREEN_HEAD: Record<string, [string, string]> = {
   'estoque/resumo': ['Resumo de Estoque', 'Visão consolidada do estoque por categoria'],
   'ajustes/estoque': ['Ajuste de Estoque', 'Correção manual de saldos de estoque'],
   'ajustes/custo': ['Ajuste de Custo Médio', 'Correção manual do custo médio dos insumos'],
+  'ajustes/retificacao': ['Retificação de Lançamentos', 'Corrige um lançamento errado pela origem, preservando o original'],
   'ajustes/recalcular': ['Recalcular', 'Reprocessamento de saldos e custos médios'],
   'compras/sugestao': ['Sugestão de Compras', 'Necessidade de compra calculada pelo estoque'],
   'compras/cotacao': ['Cotação de Compras', 'Comparação de preços entre fornecedores'],

@@ -22,6 +22,7 @@ export const PALAVRAS_TELA: Record<string, string> = {
   'estoque/excecoes': 'excecoes excecao alerta divergencia revisao estoque negativo',
   'ajustes/estoque': 'ajuste acerto correcao quantidade saldo estoque',
   'ajustes/custo': `ajuste correcao acerto ${CUSTO}`,
+  'ajustes/retificacao': `retificacao retificar corrigir lancamento errado estorno origem ${CUSTO}`,
   'ajustes/recalcular': `recalcular recalculo reprocessar ${CUSTO}`,
   'compras/sugestao': 'sugestao compra compras reposicao minimo pedido necessidade',
   'compras/cotacao': 'cotacao orcamento preco fornecedores comparar',

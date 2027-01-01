@@ -44,6 +44,7 @@ const InflacaoInsumos = lz(() => import('../screens/InflacaoInsumos'), 'Inflacao
 const ResumoEstoque = lz(() => import('../screens/ResumoEstoque'), 'ResumoEstoque')
 const AjusteEstoque = lz(() => import('../screens/AjusteEstoque'), 'AjusteEstoque')
 const AjusteCustoMedio = lz(() => import('../screens/AjusteCustoMedio'), 'AjusteCustoMedio')
+const RetificacaoLancamentos = lz(() => import('../screens/RetificacaoLancamentos'), 'RetificacaoLancamentos')
 const Recalcular = lz(() => import('../screens/Recalcular'), 'Recalcular')
 const Compras = lz(() => import('../screens/Compras'), 'Compras')
 const Divergencias = lz(() => import('../screens/Divergencias'), 'Divergencias')
@@ -129,6 +130,7 @@ function ScreenFor({ k, label, isAdmin }: { k: string; label: string; isAdmin: b
   if (k === 'estoque/resumo') return <ResumoEstoque />
   if (k === 'ajustes/estoque') return <AjusteEstoque />
   if (k === 'ajustes/custo') return <AjusteCustoMedio />
+  if (k === 'ajustes/retificacao') return <RetificacaoLancamentos />
   if (k === 'ajustes/recalcular') return <Recalcular />
   if (k === 'compras/pedidos') return <Compras />
   if (k === 'compras/sugestao') return <SugestaoCompra />

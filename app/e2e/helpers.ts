@@ -36,7 +36,8 @@ export async function login(page: Page) {
 export async function abrirTela(page: Page, modulo: string, tela: string, grupo?: string) {
   await page.locator('.modbar .mod').filter({ hasText: modulo }).first().click()
   if (grupo) {
-    const grp = page.locator('.secbar .sgrp').filter({ hasText: grupo })
+    // cabeçalho do grupo EXATO: a tela "Retificação de Lançamentos" (grupo Ajustes) não pode casar com o grupo "Lançamentos"
+    const grp = page.locator('.secbar .sgrp').filter({ has: page.locator('.sgrp-h', { hasText: new RegExp('^\\s*' + grupo + '\\s*$') }) }).first()
     if (((await grp.getAttribute('class')) || '').includes('col')) {
       await grp.locator('.sgrp-h').click()   // grupo recolhido → expande
     }

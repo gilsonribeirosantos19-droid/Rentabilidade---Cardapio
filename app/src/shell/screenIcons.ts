@@ -29,6 +29,7 @@ const SCREEN_ICON: Record<string, LucideIcon> = {
   'estoque/resumo': LayoutList,
   'ajustes/estoque': SlidersHorizontal,
   'ajustes/custo': Calculator,
+  'ajustes/retificacao': FileClock,
   'ajustes/recalcular': RefreshCw,
   'compras/sugestao': Lightbulb,
   'compras/cotacao': Scale,
