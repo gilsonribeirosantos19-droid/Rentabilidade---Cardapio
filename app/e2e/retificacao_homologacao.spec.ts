@@ -11,7 +11,7 @@ import { login, abrirTela, temCredenciais } from './helpers'
 const ITEM = process.env.RETIF_ITEM || 'TESTE_RETIF_TELA Item'
 const L1 = 'Loja Teste 1 (Matriz)'
 const L2 = 'Loja Teste 2 (Filial)'
-const DIR = 'e2e-evidencias/retificacao_homol/'
+const DIR = process.env.RETIF_DIR || 'e2e-evidencias/retificacao_homol/'
 const L1_ID = '4f0f604a-b378-438f-a058-e9d67db48fe0'
 // só URL e chave PUBLICÁVEL do app (as mesmas do navegador)
 const ENV: Record<string, string> = Object.fromEntries(fs.readFileSync('.env.local', 'utf8').split(/\r?\n/).filter((l) => /^VITE_SUPA_(URL|KEY)=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).trim().replace(/^["']|["']$/g, '')]))
