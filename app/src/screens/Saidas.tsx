@@ -16,9 +16,10 @@ import { QTD_ESTRITA } from '../lib/qtd'
 import { useConferenciaEstoque } from '../components/ConferenciaEstoque'
 import Paginacao from '../components/Paginacao'
 import { PeriodoSelect } from '../components/PeriodoSelect'
+import { useCorrecoesTransf } from '../lib/correcaoTransf'
 
 type Insumo = { id: string; nome: string; unidade_medida?: string; unidade_compra?: string }
-type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string; transferencia_id?: string | null }
+type Saida = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; tipo?: string; motivo?: string | null; responsavel?: string | null; criado_em?: string; transferencia_id?: string | null; custo_unitario?: number | null }
 // E2.7 · transferência pelo motor: simulação (só leitura) → confirmação → gravação com chave contra repetição
 type TransfProb = { codigo: string; mensagem: string }
 type TransfSim = { ok?: boolean; problemas?: TransfProb[]; item?: string; origem?: string; destino?: string; quantidade?: number; custo_unitario?: number | null; valor?: number | null
@@ -81,6 +82,8 @@ export function Saidas() {
   // registros de transferência (E2.7): só para saber qual saída é a ORIGINAL (botão Estornar). Sem a tabela → lista vazia.
   const { data: transfRegs = [] } = useQuery({ queryKey: ['sai-transf', tenantId], enabled: !!tenantId, queryFn: async () => { const { data, error } = await supabase.from('transferencias_estoque').select('id,saida_id,situacao').eq('tenant_id', tenantId); return error ? [] : (data ?? []) as TransfReg[] } })
   const transfPorSaida = useMemo(() => new Map(transfRegs.map((t) => [t.saida_id, t])), [transfRegs])
+  // E2.8: transferência com custo corrigido pela retificação — a linha vigente é a saída nova; o original fica guardado
+  const { porSaidaNova: corrPorSaida } = useCorrecoesTransf(tenantId)
   const permiteNeg = useMemo(() => (params.find((p) => p.chave === 'permitir_negativo')?.valor) !== 'nao', [params])
   // Validação emergencial (Fase 1): ligada por tenant no banco. Desligada = comportamento antigo.
   const { cfg: valid, pronto: validPronto } = useValidacaoEstoque(tenantId, lojaId)
@@ -181,7 +184,18 @@ export function Saidas() {
     onError: (e: Error) => setTransf((p) => (p ? { ...p, erro: msgTransfNaoInstalada(e.message), incerto: semResposta(e.message) } : p)),
   })
 
-  const detRows = (s: Saida): [string, string][] => { const ins = insMap[s.insumo_id]; const u = ins?.unidade_medida || ins?.unidade_compra || 'un'; return [['Insumo', ins?.nome || '—'], ['Quantidade', `${qtd(s.quantidade)} ${u}`], ['Tipo', s.tipo || '—'], ['Motivo', s.motivo || '—'], ['Responsável', s.responsavel || '—'], ['Data', fmtDH(s.criado_em)]] }
+  const detRows = (s: Saida): [string, string][] => {
+    const ins = insMap[s.insumo_id]; const u = ins?.unidade_medida || ins?.unidade_compra || 'un'
+    const base: [string, string][] = [['Insumo', ins?.nome || '—'], ['Quantidade', `${qtd(s.quantidade)} ${u}`], ['Tipo', s.tipo || '—'], ['Motivo', s.motivo || '—'], ['Responsável', s.responsavel || '—'], ['Data', fmtDH(s.criado_em)]]
+    if (s.tipo !== 'transferencia') return base
+    const c = corrPorSaida.get(s.id)
+    if (!c) return [...base, ['Custo unitário', brl(s.custo_unitario)], ['Valor', brl((s.custo_unitario || 0) * (s.quantidade || 0))]]
+    return [...base,
+      ['Custo original (gravado na transferência)', brl(c.custo_antes)], ['Custo corrigido (retificação)', brl(c.custo_depois)],
+      ['Valor original', brl(c.custo_antes * c.quantidade)], ['Valor corrigido', brl(c.custo_depois * c.quantidade)],
+      ['Corrigida em', fmtDH(c.criado_em) + ' · pela retificação da loja de origem'],
+      ['Histórico', 'Saída original e estorno guardados; o registro da transferência não muda. Quantidades não mudaram.']]
+  }
   const setPreset = (label: string) => {
     const l = label || 'Período'; setPeriodoSel(l)
     const n = new Date()
@@ -236,7 +250,9 @@ export function Saidas() {
                     <td style={{ color: '#64748b' }}>{u}</td>
                     <td style={{ color: '#64748b' }}>{s.responsavel || '—'}</td>
                     <td className="c" style={{ whiteSpace: 'nowrap' }}><button className="icon-btn" title="Ver detalhes" onClick={() => setDetalhe(s)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg></button>
-                      {(() => { const tr = s.tipo === 'transferencia' ? transfPorSaida.get(s.id) : undefined; if (!tr) return null
+                      {(() => { const cr = s.tipo === 'transferencia' ? corrPorSaida.get(s.id) : undefined
+                        if (cr) return <span className="badge-pill" title={`Custo corrigido pela retificação em ${fmtDH(cr.criado_em)}: ${brl(cr.custo_antes)} → ${brl(cr.custo_depois)}. O estorno desta transferência fica bloqueado: qualquer nova correção segue pela retificação.`} style={{ background: '#ecfdf5', color: '#047857', marginLeft: 6 }}>Custo corrigido</span>
+                        const tr = s.tipo === 'transferencia' ? transfPorSaida.get(s.id) : undefined; if (!tr) return null
                         return tr.situacao === 'estornada'
                           ? <span className="badge-pill" style={{ background: '#f1f5f9', color: '#64748b', marginLeft: 6 }}>Estornada</span>
                           : canEdit ? <button className="icon-btn" title="Estornar transferência (contra-lançamento nas duas lojas)" style={{ marginLeft: 4 }} onClick={() => setEstorno(s)}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg></button> : null })()}

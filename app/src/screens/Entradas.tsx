@@ -19,6 +19,7 @@ import Paginacao from '../components/Paginacao'
 import { interpretarEntrada, proximoPasso, justOk, type R1cResultado, type R1cPar } from '../lib/r1c'
 import { R1cAviso, R1cPares, R1cJustificativa, R1cPendencias } from '../components/R1c'
 import { PeriodoSelect } from '../components/PeriodoSelect'
+import { useCorrecoesTransf } from '../lib/correcaoTransf'
 
 type Insumo = { id: string; nome: string; categoria?: string; unidade_medida?: string; unidade_compra?: string }
 type Entrada = { id: string; insumo_id: string; loja_id?: string | null; quantidade?: number; quantidade_fornecedor?: number; fator_conversao?: number; unidade_compra?: string; custo_unitario?: number; custo_total?: number; tipo?: string; fornecedor_id?: string | null; fornecedor_nome?: string | null; lote?: string | null; validade?: string | null; observacao?: string | null; criado_em?: string }
@@ -82,6 +83,8 @@ export function Entradas() {
     queryFn: async () => { const { data, error } = await supabase.rpc('tem_permissao_especial', { p_permissao: 'excluir_entrada_com_dependencias', p_loja: lojaId }); return !error && !!data },
   })
 
+  // E2.8: entrada por transferência com custo corrigido em cadeia — a linha vigente é o lançamento novo da retificação
+  const { porEntradaNova: corrPorEntrada } = useCorrecoesTransf(tenantId)
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
   const getSaldo = (insId: string): Saldo => saldos.find((s) => s.insumo_id === insId && (!lojaId || s.loja_id === lojaId)) || { insumo_id: insId, quantidade: 0, custo_medio: 0 }
   const entradasL = useMemo(() => lojaId ? entradas.filter((e) => (e.loja_id || null) === lojaId) : entradas, [entradas, lojaId])
@@ -184,7 +187,13 @@ export function Entradas() {
     onError: (e: Error) => { if (e.message !== '__cancel__') showToast(e.message, 'err') },
   })
 
-  const detRows = (e: Entrada): [string, string][] => { const ins = insMap[e.insumo_id]; return [['Insumo', ins?.nome || '—'], ['Fornecedor', e.fornecedor_nome || '—'], ['Quantidade', qtd(e.quantidade)], ['Custo unit.', brl(e.custo_unitario)], ['Custo total', brl(e.custo_total)], ['Lote', e.lote || '—'], ['Validade', fmtDate(e.validade)], ['Tipo', e.tipo || '—'], ['Data', fmtDH(e.criado_em)]] }
+  const detRows = (e: Entrada): [string, string][] => { const ins = insMap[e.insumo_id]; const c = corrPorEntrada.get(e.id)
+    if (c) return [['Insumo', ins?.nome || '—'], ['Tipo', 'Transferência recebida'], ['Quantidade', qtd(e.quantidade)],
+      ['Custo original (gravado na transferência)', brl(c.custo_antes)], ['Custo corrigido (retificação)', brl(c.custo_depois)],
+      ['Valor original', brl(c.custo_antes * c.quantidade)], ['Valor corrigido', brl(c.custo_depois * c.quantidade)],
+      ['Corrigida em', fmtDH(c.criado_em) + ' · em cadeia, pela retificação da loja de origem'],
+      ['Histórico', 'Entrada original e estorno guardados; o registro da transferência não muda. Quantidades não mudaram.'], ['Data', fmtDH(e.criado_em)]]
+    return [['Insumo', ins?.nome || '—'], ['Fornecedor', e.fornecedor_nome || '—'], ['Quantidade', qtd(e.quantidade)], ['Custo unit.', brl(e.custo_unitario)], ['Custo total', brl(e.custo_total)], ['Lote', e.lote || '—'], ['Validade', fmtDate(e.validade)], ['Tipo', e.tipo || '—'], ['Data', fmtDH(e.criado_em)]] }
   const duplicar = (e: Entrada) => { setDup({ insumo_id: e.insumo_id, fornecedor_id: e.fornecedor_id || '', data: hojeStr(), qtd: String(e.quantidade_fornecedor || e.quantidade || ''), unidade: e.unidade_compra || '', fator: String(e.fator_conversao || 1), custo: String(e.custo_unitario || ''), lote: e.lote || '', validade: '', obs: '' }); setModal(true) }
   const setPreset = (label: string) => { const l = label || 'Período'; setPeriodoSel(l); const n = new Date(); if (l === 'Mês Atual') { setDe(isoD(new Date(n.getFullYear(), n.getMonth(), 1))); setAte(isoD(n)) } else if (l === 'Mês Anterior') { setDe(isoD(new Date(n.getFullYear(), n.getMonth() - 1, 1))); setAte(isoD(new Date(n.getFullYear(), n.getMonth(), 0))) } setPag(1) }
 
@@ -232,7 +241,9 @@ export function Entradas() {
                 // com saída depois: só aparece para quem tem a permissão especial na loja (o banco decide se é exceção ou bloqueio)
                 const comSaida = temSaida(e)
                 const podeExcluir = !!lojaId && !automatica && (!comSaida || podeExcecao)
-                const badge = isNfe ? { t: 'NF-e importada', bg: '#dbeafe', c: '#1d4ed8' } : e.tipo === 'ajuste' ? { t: 'Ajuste', bg: '#f1f5f9', c: '#64748b' } : { t: 'Manual', bg: '#ffedd5', c: '#ea580c' }
+                const corr = corrPorEntrada.get(e.id)
+                const badge = isNfe ? { t: 'NF-e importada', bg: '#dbeafe', c: '#1d4ed8' } : e.tipo === 'ajuste' ? { t: 'Ajuste', bg: '#f1f5f9', c: '#64748b' }
+                  : e.tipo === 'transferencia' ? (corr ? { t: 'Transf. · custo corrigido', bg: '#ecfdf5', c: '#047857' } : { t: 'Transferência', bg: '#f0f9ff', c: '#0ea5e9' }) : { t: 'Manual', bg: '#ffedd5', c: '#ea580c' }
                 return (
                   <tr key={e.id}>
                     <td className="mono" style={{ color: '#64748b', fontSize: 12 }}>{fmtDataMov(e.criado_em)}</td>

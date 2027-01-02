@@ -23,19 +23,27 @@ type Ent = { id: string; tipo?: string; quantidade: number; custo_unitario: numb
 type Sai = { id: string; tipo?: string; quantidade: number; criado_em: string; motivo?: string; estorno_de?: string | null }
 type Linha = { tabela: 'entradas_estoque' | 'saidas_estoque'; id: string; data: string; tipo: string; qtd: number; custo?: number; desc: string; elegivel: boolean; porque?: string }
 type Edit = { on: boolean; q: string; v: string; probQ?: string | null; probV?: string | null }
-type Mes = { competencia: string; compras_antes: number; compras_depois: number; custo_fim_mes_antes: number; custo_fim_mes_depois: number; cmv_efeito: number; fechada: boolean }
+type Mes = { competencia: string; compras_antes: number; compras_depois: number; custo_fim_mes_antes: number; custo_fim_mes_depois: number; cmv_efeito: number; fechada: boolean; entrada_transf_efeito?: number; saida_transf_efeito?: number }
 type Inv = { inventario_id: string; data: string; qtd_contada: number; custo_gravado: number; custo_novo: number; valor_antes: number; valor_depois: number; revaloriza: boolean }
+type Transf = { transferencia_id: string; data: string; quantidade: number; destino?: string; custo_gravado: number; custo_antes?: number | null; custo_depois?: number | null; corrige?: boolean; simulacao_destino?: Sim | null }
 type Sim = {
   ok: boolean; bloqueios: string[]; avisos: string[]; assinatura: string | null; itens?: unknown[]
   abertura_kardex?: { data?: string | null; gravado?: number | null; reconstrucao_antes?: number | null; depois?: number | null }
   hoje?: { qtd_antes: number; qtd_depois: number; custo_antes: number; custo_depois: number }
   meses?: Mes[]; inventarios?: Inv[]; transferencias_producao?: number; fichas?: number; custo_teorico_registros?: number; tem_antes_do_kardex?: boolean
+  transferencias?: Transf[]
 }
-type Ret = { id: string; insumo_id: string; loja_id: string; motivo: string; evidencia?: string | null; criado_por_nome?: string | null; criado_em: string; resultado?: { custo_antes?: number; custo_depois?: number } | null }
+type Ret = { id: string; insumo_id: string; loja_id: string; motivo: string; evidencia?: string | null; criado_por_nome?: string | null; criado_em: string; resultado?: { custo_antes?: number; custo_depois?: number } | null; origem_retificacao_id?: string | null }
 
 const n4 = (v?: number | null) => v == null ? '—' : v.toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 const cst = (v?: number | null) => v == null ? '—' : 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
 const mes = (c: string) => c.split('-').reverse().join('/')
+// E2.8 · cadeia das transferências: cada transferência corrigida traz a simulação da loja de destino (que pode ter as suas)
+type NoCadeia = { nivel: number; loja: string; t: Transf }
+const cadeia = (s: Sim | null | undefined, loja: string, nivel = 0): NoCadeia[] => (s?.transferencias || []).flatMap((t) =>
+  [{ nivel, loja, t }, ...(t.corrige && t.simulacao_destino ? cadeia(t.simulacao_destino, t.destino || 'destino', nivel + 1) : [])])
+const lojasCadeia = (s: Sim, loja: string): { loja: string; sim: Sim }[] => [{ loja, sim: s },
+  ...(s.transferencias || []).filter((t) => t.corrige && t.simulacao_destino).flatMap((t) => lojasCadeia(t.simulacao_destino as Sim, t.destino || 'destino'))]
 
 export function RetificacaoLancamentos() {
   const { tenantId } = useAuth()
@@ -61,7 +69,7 @@ export function RetificacaoLancamentos() {
   const pronto = !!tenantId && !!lojaId && !!insumoId
   const { data: ents = [] } = useQuery({ queryKey: ['rt-ent', tenantId, lojaId, insumoId], enabled: pronto, queryFn: () => fetchAll<Ent>((f, t) => supabase.from('entradas_estoque').select('id,tipo,quantidade,custo_unitario,criado_em,observacao,estorno_de,nfe_numero').eq('tenant_id', tenantId).eq('loja_id', lojaId).eq('insumo_id', insumoId).order('criado_em').order('id').range(f, t)) })
   const { data: sais = [] } = useQuery({ queryKey: ['rt-sai', tenantId, lojaId, insumoId], enabled: pronto, queryFn: () => fetchAll<Sai>((f, t) => supabase.from('saidas_estoque').select('id,tipo,quantidade,criado_em,motivo,estorno_de').eq('tenant_id', tenantId).eq('loja_id', lojaId).eq('insumo_id', insumoId).order('criado_em').order('id').range(f, t)) })
-  const { data: hist = [], error: histErr } = useQuery({ queryKey: ['rt-hist', tenantId], enabled: !!tenantId, retry: false, queryFn: async () => { const { data, error } = await supabase.from('retificacoes').select('id,insumo_id,loja_id,motivo,evidencia,criado_por_nome,criado_em,resultado').eq('tenant_id', tenantId).order('criado_em', { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Ret[] } })
+  const { data: hist = [], error: histErr } = useQuery({ queryKey: ['rt-hist', tenantId], enabled: !!tenantId, retry: false, queryFn: async () => { const { data, error } = await supabase.from('retificacoes').select('id,insumo_id,loja_id,motivo,evidencia,criado_por_nome,criado_em,resultado,origem_retificacao_id').eq('tenant_id', tenantId).order('criado_em', { ascending: false }).limit(100); if (error) throw error; return (data ?? []) as Ret[] } })
   const instalado = !histErr
 
   const insMap = useMemo(() => Object.fromEntries(insumos.map((i) => [i.id, i])) as Record<string, Insumo>, [insumos])
@@ -85,7 +93,7 @@ export function RetificacaoLancamentos() {
     sais.filter((s) => !s.estorno_de).forEach((s) => {
       const vig = (+s.quantidade || 0) + (corr[s.id] || 0)
       const fora = s.tipo === 'transferencia' || s.tipo === 'producao'
-      L.push({ tabela: 'saidas_estoque', id: s.id, data: s.criado_em, tipo: 'Saída ' + (s.tipo || ''), qtd: vig, desc: s.motivo || '', elegivel: !fora && vig > 0, porque: fora ? `${s.tipo}: fora desta etapa (cascata)` : vig <= 0 ? 'quantidade vigente zerada' : undefined })
+      L.push({ tabela: 'saidas_estoque', id: s.id, data: s.criado_em, tipo: 'Saída ' + (s.tipo || ''), qtd: vig, desc: s.motivo || '', elegivel: !fora && vig > 0, porque: fora ? (s.tipo === 'transferencia' ? 'transferência: não se edita aqui — o custo é corrigido em cadeia a partir do lançamento errado na origem' : 'produção: fora desta etapa') : vig <= 0 ? 'quantidade vigente zerada' : undefined })
     })
     return L.sort((a, b) => (Date.parse(a.data) - Date.parse(b.data)) || a.tabela.localeCompare(b.tabela) || a.id.localeCompare(b.id))
   }, [ents, sais])
@@ -130,10 +138,10 @@ export function RetificacaoLancamentos() {
         motivo: motivo.trim(), evidencia: evid.trim() || null, assinatura: sim.assinatura,
       } })
       if (error) { if (/Simule antes|não confere/i.test(error.message)) invalidarSim(); throw error }
-      return data as { custo_antes: number; custo_depois: number; itens: number; inventarios_revalorizados: number }
+      return data as { custo_antes: number; custo_depois: number; itens: number; inventarios_revalorizados: number; transferencias_corrigidas?: number }
     },
     onSuccess: (r) => {
-      showToast(`Retificação gravada: ${r.itens} lançamento(s) · custo ${cst(r.custo_antes)} → ${cst(r.custo_depois)} · ${r.inventarios_revalorizados} inventário(s) revalorizado(s).`, 'ok')
+      showToast(`Retificação gravada: ${r.itens} lançamento(s) · custo ${cst(r.custo_antes)} → ${cst(r.custo_depois)} · ${r.inventarios_revalorizados} inventário(s) revalorizado(s)${r.transferencias_corrigidas ? ` · ${r.transferencias_corrigidas} transferência(s) corrigida(s) em cadeia` : ''}.`, 'ok')
       limpar(); qc.invalidateQueries({ predicate: (q) => { const k = q.queryKey[0]; return typeof k === 'string' && /rt-|sald|mov|kardex|custo|fech/i.test(k) } })
     },
     onError: (e: Error) => showToast(e.message, 'err'),
@@ -192,7 +200,7 @@ export function RetificacaoLancamentos() {
           </table>
         </div>
         <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 6 }}>
-          Entrada: só manual (NF-e pela conversão ou estorno da nota). Saída: só reduzir a quantidade; transferência e produção ficam para a próxima etapa.
+          Entrada: só manual (NF-e pela conversão ou estorno da nota). Saída: só reduzir a quantidade. Transferência feita depois do erro é corrigida em cadeia (custo na origem e no destino, quantidades iguais); produção fica para etapa própria.
           Se a correção mexer em quantidade antes de um inventário, marque junto o ajuste da contagem que absorveu a diferença.
         </div>
       </div>
@@ -207,7 +215,7 @@ export function RetificacaoLancamentos() {
           <div><span>Saldo de hoje</span><b>{n4(sim.hoje.qtd_antes)} → {n4(sim.hoje.qtd_depois)} {un}</b></div>
           <div><span>Custo médio de hoje</span><b>{cst(sim.hoje.custo_antes)} → {cst(sim.hoje.custo_depois)}</b></div>
           {sim.tem_antes_do_kardex && sim.abertura_kardex?.data && <div><span>Abertura do Kardex ({fmtDH(sim.abertura_kardex.data)})</span><b>{cst(sim.abertura_kardex.gravado)} → {cst(sim.abertura_kardex.depois)}</b></div>}
-          <div><span>Cascata</span><b>{sim.transferencias_producao ?? 0} transf./produção · {sim.fichas ?? 0} ficha(s) · {sim.custo_teorico_registros ?? 0} custo teórico</b></div>
+          <div><span>Cascata</span><b>{(sim.transferencias || []).filter((t) => t.corrige).length} transferência(s) · {sim.transferencias_producao ?? 0} produção · {sim.fichas ?? 0} ficha(s) · {sim.custo_teorico_registros ?? 0} custo teórico</b></div>
         </div>}
         {(sim.inventarios || []).length > 0 && <>
           <div className="rt-sub">Inventários atingidos — contagem preservada, custo em nova versão</div>
@@ -216,7 +224,28 @@ export function RetificacaoLancamentos() {
             <tbody>{(sim.inventarios || []).map((x) => <tr key={x.inventario_id}><td>{x.data.split('-').reverse().join('/')}</td><td className="r mono">{n4(x.qtd_contada)}</td><td className="r mono">{cst(x.custo_gravado)}</td><td className="r mono">{cst(x.custo_novo)}</td><td className="r mono">{brl(x.valor_antes)}</td><td className="r mono">{brl(x.valor_depois)}</td></tr>)}</tbody>
           </table></div>
         </>}
-        {(sim.meses || []).length > 0 && <>
+        {cadeia(sim, lojaMap[lojaId] || 'origem').length > 0 && <>
+          <div className="rt-sub">Transferências depois da data — o custo corrigido segue para a loja de destino (quantidades não mudam; o original fica guardado)</div>
+          <div className="tbl-wrap"><table className="tbl">
+            <thead><tr><th>Data</th><th>De → Para</th><th className="r">Qtd</th><th className="r">Custo original</th><th className="r">Custo corrigido</th><th className="r">Valor original</th><th className="r">Valor corrigido</th><th className="r">Custo de hoje no destino</th></tr></thead>
+            <tbody>{cadeia(sim, lojaMap[lojaId] || 'origem').map(({ nivel, loja, t }) => <tr key={t.transferencia_id}>
+              <td className="mono" style={{ fontSize: 12 }}>{fmtDH(t.data)}</td>
+              <td style={{ paddingLeft: 8 + nivel * 16 }}>{nivel > 0 ? '↳ ' : ''}{loja} → {t.destino || '—'}{!t.corrige && <i style={{ color: '#94a3b8' }}> · sem mudança</i>}</td>
+              <td className="r mono">{n4(t.quantidade)}</td><td className="r mono">{cst(t.custo_gravado)}</td><td className="r mono">{cst(t.custo_depois)}</td>
+              <td className="r mono">{brl(t.quantidade * t.custo_gravado)}</td><td className="r mono">{brl(t.quantidade * (t.custo_depois ?? t.custo_gravado))}</td>
+              <td className="r mono">{t.simulacao_destino?.hoje ? <>{cst(t.simulacao_destino.hoje.custo_antes)} → {cst(t.simulacao_destino.hoje.custo_depois)}</> : '—'}</td></tr>)}</tbody>
+          </table></div>
+          <div className="rt-sub">Efeito por loja — as colunas de transferência são variações na valorização das transferências; o efeito final no CMV é a última coluna</div>
+          <div className="tbl-wrap"><table className="tbl">
+            <thead><tr><th>Loja</th><th>Mês</th><th className="r">Compras (variação)</th><th className="r">Transf. recebidas (variação)</th><th className="r">Transf. enviadas (variação)</th><th className="r">Custo fim do mês</th><th className="r">Efeito final no CMV</th><th></th></tr></thead>
+            <tbody>{lojasCadeia(sim, lojaMap[lojaId] || 'origem').flatMap(({ loja, sim: ls }) => (ls.meses || []).map((m) => <tr key={loja + m.competencia}>
+              <td>{loja}</td><td>{mes(m.competencia)}</td><td className="r mono">{brl(m.compras_depois - m.compras_antes)}</td>
+              <td className="r mono">{brl(m.entrada_transf_efeito ?? 0)}</td><td className="r mono">{brl(m.saida_transf_efeito ?? 0)}</td>
+              <td className="r mono">{cst(m.custo_fim_mes_antes)} → {cst(m.custo_fim_mes_depois)}</td><td className="r mono" style={{ fontWeight: 600 }}>{brl(m.cmv_efeito)}</td>
+              <td>{m.fechada ? <span className="rt-tag err">fechado</span> : ''}</td></tr>))}</tbody>
+          </table></div>
+        </>}
+        {(sim.meses || []).length > 0 && cadeia(sim, '').length === 0 && <>
           <div className="rt-sub">Por mês — CMV provisório (mês fechado bloqueia)</div>
           <div className="tbl-wrap"><table className="tbl">
             <thead><tr><th>Mês</th><th className="r">Compras antes</th><th className="r">Compras depois</th><th className="r">Custo fim do mês</th><th className="r">Efeito no CMV</th><th></th></tr></thead>
@@ -235,7 +264,7 @@ export function RetificacaoLancamentos() {
           <thead><tr><th>Data</th><th>Insumo</th><th>Loja</th><th>Motivo</th><th>Por</th><th className="r">Custo</th></tr></thead>
           <tbody>
             {hist.length === 0 ? <tr><td colSpan={6} className="empty">Nenhuma retificação registrada.</td></tr>
-              : hist.map((r) => <tr key={r.id}><td className="mono" style={{ fontSize: 12 }}>{fmtDH(r.criado_em)}</td><td>{insMap[r.insumo_id]?.nome || '—'}</td><td style={{ fontSize: 12, color: '#64748b' }}>{lojaMap[r.loja_id] || '—'}</td><td style={{ fontSize: 12 }} title={r.evidencia || ''}>{r.motivo}</td><td style={{ fontSize: 12 }}>{r.criado_por_nome || '—'}</td><td className="r mono">{cst(r.resultado?.custo_antes)} → {cst(r.resultado?.custo_depois)}</td></tr>)}
+              : hist.map((r) => <tr key={r.id}><td className="mono" style={{ fontSize: 12 }}>{fmtDH(r.criado_em)}</td><td>{insMap[r.insumo_id]?.nome || '—'}</td><td style={{ fontSize: 12, color: '#64748b' }}>{lojaMap[r.loja_id] || '—'}</td><td style={{ fontSize: 12 }} title={r.evidencia || ''}>{r.origem_retificacao_id ? <span className="rt-tag ok" style={{ marginRight: 6 }}>em cadeia</span> : null}{r.motivo}</td><td style={{ fontSize: 12 }}>{r.criado_por_nome || '—'}</td><td className="r mono">{cst(r.resultado?.custo_antes)} → {cst(r.resultado?.custo_depois)}</td></tr>)}
           </tbody>
         </table></div>
       </div>
